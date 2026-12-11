@@ -6,6 +6,7 @@ mod detail;
 mod logs;
 mod resource_style;
 mod session;
+mod terminal;
 mod text_view;
 mod theme;
 mod workspace;

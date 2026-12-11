@@ -21,7 +21,7 @@ const ROW_HEIGHT: f32 = 24.0;
 fn banner(glyph: Icon, color: u32, text: SharedString) -> Div {
     div()
         .flex_none()
-        .px_3()
+        .px(theme::scaled(theme::GUTTER))
         .py_1()
         .flex()
         .items_center()
@@ -54,8 +54,8 @@ impl Session {
                 pane.child(
                     div()
                         .flex_none()
-                        .h(theme::scaled(30.))
-                        .px_3()
+                        .h(theme::scaled(theme::BAR_HEIGHT))
+                        .px(theme::scaled(theme::GUTTER))
                         .flex()
                         .items_center()
                         .gap_2()
@@ -102,8 +102,8 @@ impl Session {
         };
         div()
             .flex_none()
-            .h(theme::scaled(30.))
-            .px_3()
+            .h(theme::scaled(theme::BAR_HEIGHT))
+            .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
             .gap_2()
@@ -136,7 +136,7 @@ impl Session {
         let message = |text: SharedString, color: u32| {
             div()
                 .size_full()
-                .p_4()
+                .p(theme::scaled(theme::GUTTER))
                 .when(color == theme::MUTED, |message| {
                     message.flex().items_center().justify_center()
                 })
@@ -172,7 +172,8 @@ impl Session {
         }
 
         let columns = self.shown_columns();
-        let width: f32 = columns.iter().map(|&ix| self.column_widths[ix]).sum();
+        let columns_width: f32 = columns.iter().map(|&ix| self.column_widths[ix]).sum();
+        let width = columns_width + 2.0 * theme::GUTTER;
         let rows = uniform_list(
             "rows",
             self.visible.len(),
@@ -222,7 +223,7 @@ impl Session {
         div()
             .flex_none()
             .h(theme::scaled(ROW_HEIGHT))
-            .px_2()
+            .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
             .text_color(rgb(theme::MUTED))
@@ -262,7 +263,7 @@ impl Session {
             .id(position)
             .h(theme::scaled(ROW_HEIGHT))
             .w_full()
-            .px_2()
+            .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
             .cursor_default()

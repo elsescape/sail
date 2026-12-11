@@ -6,8 +6,8 @@ use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    Change, ListQuery, ObjectRef, Resource, Table, kubectl::kubectl, resource::parse_discovery,
-    secret::decode_secret, selector::parse_pod_selector,
+    Change, ListQuery, ObjectRef, Resource, ShellCommand, Table, kubectl::kubectl,
+    resource::parse_discovery, secret::decode_secret, selector::parse_pod_selector,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -110,6 +110,11 @@ impl Cluster {
         let args = change.kubectl_args();
         let args: Vec<_> = args.iter().map(String::as_str).collect();
         self.kubectl(object, &args, &[&object.slash_name()]).await
+    }
+
+    /// What to run for a shell in a pod: bash if it has that, or else sh.
+    pub fn shell(&self, object: &ObjectRef) -> ShellCommand {
+        ShellCommand::new(&self.context, object)
     }
 
     async fn kubectl(&self, object: &ObjectRef, flags: &[&str], args: &[&str]) -> Result<String> {

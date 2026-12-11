@@ -1,26 +1,26 @@
 //! One tab: a connection to a cluster and what is being looked at.
 
 mod actions;
+mod bottom;
 mod changes;
 mod data;
 mod dividers;
 mod explorer;
 mod header;
 mod hints;
-mod logs_pane;
 mod navigation;
 mod panes;
 mod rows;
 mod table;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,
-    Window, deferred, div, prelude::*,
+    App, Context, Entity, EntityId, FocusHandle, Focusable, SharedString, Task,
+    UniformListScrollHandle, Window, deferred, div, prelude::*,
 };
 
 use self::{
+    bottom::{BottomSize, Shell},
     changes::{Notice, Question},
-    logs_pane::LogsSize,
     navigation::{HistoryEntry, View},
     panes::Pane,
     rows::RowKey,
@@ -66,8 +66,10 @@ pub struct Session {
     logs: Entity<Logs>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
-    /// How to show the logs of resources that have them.
-    logs_size: LogsSize,
+    bottom_size: BottomSize,
+    shells: Vec<Shell>,
+    /// The shell that the bottom pane shows, or else it shows the logs.
+    shell: Option<EntityId>,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -110,7 +112,9 @@ impl Session {
             logs: cx.new(Logs::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
-            logs_size: LogsSize::Collapsed,
+            bottom_size: BottomSize::Collapsed,
+            shells: Vec::new(),
+            shell: None,
             active: false,
             connecting: None,
             listing: None,
@@ -154,20 +158,22 @@ impl Focusable for Session {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.question {
             Some(question) => question.dialog.focus_handle(cx),
-            None => self.focus_handle.clone(),
+            None => self
+                .focused_shell(cx)
+                .unwrap_or_else(|| self.focus_handle.clone()),
         }
     }
 }
 
 impl Render for Session {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // While typing, plain keys must reach the filter instead of triggering shortcuts.
+        self.sync_focus(window, cx);
         let filtering = self.is_filtering(window, cx);
+        // While typing, plain keys must not trigger shortcuts.
+        let typing = filtering || self.question.is_some() || self.typing_in_shell(window, cx);
         let root = div()
             .track_focus(&self.focus_handle)
-            .when(!filtering && self.question.is_none(), |session| {
-                session.key_context(SESSION_CONTEXT)
-            })
+            .when(!typing, |session| session.key_context(SESSION_CONTEXT))
             .relative()
             .size_full()
             .flex()
@@ -175,7 +181,7 @@ impl Render for Session {
         Self::register_actions(root, cx)
             .child(self.render_header())
             .child(self.render_panes(filtering, window, cx))
-            .child(self.render_hints(cx))
+            .child(self.render_hints(window, cx))
             .children(
                 self.question
                     .as_ref()

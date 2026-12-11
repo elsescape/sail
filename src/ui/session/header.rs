@@ -57,7 +57,8 @@ impl Session {
         div()
             .flex_none()
             .h(theme::scaled(32.))
-            .px_1()
+            // The icons in the buttons at both ends are inset already.
+            .px_2()
             .flex()
             .items_center()
             .gap_1()

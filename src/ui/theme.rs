@@ -10,6 +10,15 @@ pub fn scaled(pixels: f32) -> Rems {
     rems(pixels / REM)
 }
 
+/// How far what is in a pane or bar is from its sides.
+pub const GUTTER: f32 = 12.0;
+/// The padding of a bar of tabs and buttons, which have [`TAB_PADDING`] of their own, so
+/// that their icons line up with everything else.
+pub const TAB_GUTTER: f32 = GUTTER - TAB_PADDING;
+pub const TAB_PADDING: f32 = 8.0;
+/// The height of the title or tabs of a pane.
+pub const BAR_HEIGHT: f32 = 30.0;
+
 pub const BACKGROUND: u32 = 0x0e0f11;
 pub const PANEL: u32 = 0x141518;
 pub const ELEVATED: u32 = 0x1c1e22;

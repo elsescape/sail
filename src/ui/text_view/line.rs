@@ -55,7 +55,7 @@ impl TextView {
             .id(ix)
             .h(theme::scaled(LINE_HEIGHT))
             .min_w_full()
-            .px_3()
+            .px(theme::scaled(theme::GUTTER))
             .flex()
             .whitespace_nowrap()
             .cursor_text()

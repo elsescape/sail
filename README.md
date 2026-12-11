@@ -1,6 +1,6 @@
 # Sail
 
-A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Anything that changes a cluster asks first.
+A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Anything that changes a cluster asks first, except for what you do in a shell.
 
 ## Running
 
@@ -26,7 +26,9 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `/` | Filter rows |
 | `⏎` / `esc` | Open (such as a deployment's pods) / go back |
 | `d` / `y` | Describe / YAML |
-| `l` / `f` | Show or hide logs / zoom them to fill the window |
+| `l` | Show or hide logs; double-click their title to fill the window |
+| `s` | Open a shell in the pod |
+| `` ⌃` `` | Switch between the table and the shell |
 | `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
@@ -43,7 +45,7 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 - `src/ui/components`: generic widgets
 - `src/ui/workspace`: the window, tabs and popups
 - `src/ui/session`: one tab and its panes
-- `src/ui/detail`, `src/ui/logs.rs`: the right and bottom panes
+- `src/ui/detail`, `src/ui/logs.rs`, `src/ui/terminal`: what the right and bottom panes show
 - `src/ui/text_view`: text that can be selected and copied
 
 Icons are from [Lucide](https://lucide.dev), see `assets/icons/LICENSE`.

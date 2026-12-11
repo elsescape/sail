@@ -1,6 +1,6 @@
 //! The left pane: common resources and their shortcuts.
 
-use gpui::{Context, FontWeight, div, prelude::*, rgb, transparent_black};
+use gpui::{Context, FontWeight, div, prelude::*, rgb};
 
 use super::{Session, panes::strip};
 use crate::{
@@ -27,16 +27,14 @@ impl Session {
             .h_full()
             .pb_2()
             .overflow_y_scroll()
-            .bg(rgb(theme::PANEL))
-            .border_1()
-            .border_color(transparent_black());
+            .bg(rgb(theme::PANEL));
         let mut section = "";
         for (ix, entry) in CATALOG.iter().enumerate() {
             if entry.section != section {
                 section = entry.section;
                 list = list.child(
                     div()
-                        .px_3()
+                        .px(theme::scaled(theme::GUTTER))
                         .pt_3()
                         .pb_1()
                         .text_size(theme::scaled(11.))
@@ -51,8 +49,8 @@ impl Session {
             list = list.child(
                 div()
                     .id(ix)
-                    .mx_1()
-                    .px_2()
+                    .mx(theme::scaled(theme::TAB_GUTTER))
+                    .px(theme::scaled(theme::TAB_PADDING))
                     .h(theme::scaled(26.))
                     .flex()
                     .items_center()

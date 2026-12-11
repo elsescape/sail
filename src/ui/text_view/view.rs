@@ -43,6 +43,7 @@ impl TextView {
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .with_width_from_item(Some(longest))
         .size_full()
+        .py_1()
         .font_family(theme::MONO)
         .text_size(theme::scaled(theme::MONO_SIZE))
         .line_height(theme::scaled(LINE_HEIGHT))
@@ -56,7 +57,8 @@ impl Render for TextView {
                 .id("message")
                 .size_full()
                 .overflow_y_scroll()
-                .p_3()
+                .px(theme::scaled(theme::GUTTER))
+                .py_2()
                 .when(color == theme::MUTED, |message| {
                     message.flex().items_center().justify_center()
                 })

@@ -3,12 +3,19 @@ use std::rc::Rc;
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 
 use super::*;
-use crate::ui::components::{dialog, picker, text_input};
+use crate::ui::{
+    components::{dialog, picker, text_input},
+    terminal,
+};
+
+/// Where shortcuts work that a shell may also need.
+const OUTSIDE_SHELLS: &str = "Workspace && !Terminal";
 
 pub fn bind_keys(cx: &mut App) {
     text_input::bind_keys(cx);
     picker::bind_keys(cx);
     dialog::bind_keys(cx);
+    terminal::bind_keys(cx);
 
     let mut bindings = Vec::new();
     for command in commands() {
@@ -17,6 +24,8 @@ pub fn bind_keys(cx: &mut App) {
             let typed = !keys.starts_with("cmd-") && !keys.starts_with("ctrl-");
             let context = if typed {
                 command.context
+            } else if is_for_shells(keys) {
+                OUTSIDE_SHELLS
             } else {
                 WORKSPACE_CONTEXT
             };
@@ -49,6 +58,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("pageup", PageUp, context),
         KeyBinding::new("ctrl-b", PageUp, context),
     ]);
+}
+
+/// Whether programs in a shell need this shortcut more than Sail does.
+///
+/// Above all, that ⌃D ends a shell must never delete a pod.
+fn is_for_shells(keys: &str) -> bool {
+    keys.strip_prefix("ctrl-")
+        .is_some_and(|key| matches!(key.as_bytes(), [key] if key.is_ascii_alphabetic()))
 }
 
 fn binding(keys: &str, action: Box<dyn Action>, context: &str, cx: &App) -> KeyBinding {
@@ -99,15 +116,42 @@ fn display_keystroke(keystroke: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{KeyContext, Keystroke};
 
     #[gpui::test]
     fn all_shortcuts_are_valid_and_unique(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
         let mut keys: Vec<_> = commands().into_iter().flat_map(|c| c.keys).collect();
+        // Opens a shell in pods, and scales what cannot have one.
+        let shared = keys.iter().position(|keys| *keys == "s").unwrap();
+        keys.remove(shared);
         keys.sort_unstable();
         let count = keys.len();
         keys.dedup();
         assert_eq!(keys.len(), count);
+    }
+
+    #[gpui::test]
+    fn shells_get_the_keys_they_need(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let is_bound = |keys: &'static str, cx: &mut gpui::TestAppContext| {
+            let contexts = [WORKSPACE_CONTEXT, terminal::KEY_CONTEXT]
+                .map(|context| KeyContext::parse(context).unwrap());
+            let keys = [Keystroke::parse(keys).unwrap()];
+            cx.update(|cx| {
+                let keymap = cx.key_bindings();
+                let (bindings, pending) = keymap.borrow().bindings_for_input(&keys, &contexts);
+                pending || !bindings.is_empty()
+            })
+        };
+        for keys in [
+            "ctrl-c", "ctrl-d", "ctrl-k", "ctrl-r", "s", "enter", "escape",
+        ] {
+            assert!(!is_bound(keys, cx), "{keys}");
+        }
+        for keys in ["cmd-w", "cmd-p", "cmd-v", "ctrl-tab", "ctrl-`"] {
+            assert!(is_bound(keys, cx), "{keys}");
+        }
     }
 
     #[test]

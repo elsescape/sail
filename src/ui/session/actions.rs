@@ -43,7 +43,13 @@ impl Session {
                 this.show_detail(Mode::Decoded, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
-            .on_action(cx.listener(|this, _: &ZoomLogs, _, cx| this.toggle_zoomed_logs(cx)))
+            .on_action(cx.listener(|this, _: &ZoomBottom, window, cx| {
+                this.toggle_zoomed_bottom(window, cx);
+            }))
+            .on_action(cx.listener(Self::open_shell))
+            .on_action(cx.listener(|this, _: &SwitchToShell, window, cx| {
+                this.switch_to_shell(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &Delete, window, cx| {
                 this.ask_to_change(Change::Delete, window, cx);
             }))
@@ -54,6 +60,10 @@ impl Session {
                 this.ask_to_change(Change::Restart, window, cx);
             }))
             .on_action(cx.listener(|this, _: &Scale, window, cx| {
+                if !this.view.resource.can_change(Change::Scale(0)) {
+                    cx.propagate();
+                    return;
+                }
                 this.ask_to_change(Change::Scale(0), window, cx);
             }))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
@@ -100,7 +110,7 @@ impl Session {
         }
         match self.pane {
             Pane::Table => self.open_selected(cx),
-            Pane::Logs | Pane::Detail => {}
+            Pane::Bottom | Pane::Detail => {}
         }
     }
 
@@ -144,7 +154,7 @@ impl Session {
         let logs = self.logs.read(cx).text().clone();
         if !self.has_logs_pane() {
             vec![detail]
-        } else if self.pane == Pane::Logs {
+        } else if self.pane == Pane::Bottom {
             vec![logs, detail]
         } else {
             vec![detail, logs]
@@ -153,7 +163,7 @@ impl Session {
 
     /// Selects all logs if they are focused, or else all details.
     pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
-        if self.pane != Pane::Logs {
+        if self.pane != Pane::Bottom || !self.has_logs_pane() {
             self.focus_pane(Pane::Detail, cx);
         }
         if let Some(text) = self.texts(cx).first() {

@@ -68,7 +68,10 @@ pub fn commands() -> Vec<Command> {
         session("Show YAML", &["y"], ShowYaml),
         session("Decode secret", &["x"], ShowDecoded),
         session("Toggle logs", &["l"], ToggleLogs),
-        session("Zoom logs", &["f"], ZoomLogs),
+        session("Zoom logs or shell", &[], ZoomBottom),
+        // Pods have shells and workloads scale, so these can share a key.
+        session("Open shell", &["s"], OpenShell),
+        session("Switch between table and shell", &["ctrl-`"], SwitchToShell),
         session("Restart…", &["r"], Restart),
         session("Scale…", &["s"], Scale),
         session("Delete…", &["ctrl-d"], Delete),

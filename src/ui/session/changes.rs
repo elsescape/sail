@@ -163,7 +163,7 @@ impl Session {
         .detach();
     }
 
-    fn notify_user(&mut self, text: String, is_error: bool, cx: &mut Context<Self>) {
+    pub(super) fn notify_user(&mut self, text: String, is_error: bool, cx: &mut Context<Self>) {
         let time = if is_error { ERROR_TIME } else { NOTICE_TIME };
         let expiry = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(time).await;

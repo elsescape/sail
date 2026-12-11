@@ -17,7 +17,7 @@ use crate::{
 
 const MIN_PANE_WIDTH: f32 = 150.0;
 /// The width of a collapsed side pane.
-const STRIP_WIDTH: f32 = 40.0;
+const STRIP_WIDTH: f32 = 39.0;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and hints around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
@@ -25,7 +25,7 @@ const CHROME_HEIGHT: f32 = 96.0;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pane {
     Table,
-    Logs,
+    Bottom,
     Detail,
 }
 
@@ -88,8 +88,8 @@ impl Session {
         if pane == Pane::Detail {
             expand_detail(cx);
         }
-        if pane != Pane::Logs {
-            self.unzoom_logs(cx);
+        if pane != Pane::Bottom {
+            self.unzoom_bottom(cx);
         }
         self.pane = pane;
         cx.notify();
@@ -99,7 +99,7 @@ impl Session {
     pub(super) fn move_by(&mut self, rows: isize, cx: &mut Context<Self>) {
         match self.pane {
             Pane::Table => self.select(self.selected.saturating_add_signed(rows), cx),
-            Pane::Logs => self.logs.read(cx).text().read(cx).scroll_by(rows, cx),
+            Pane::Bottom => self.logs.read(cx).text().read(cx).scroll_by(rows, cx),
             Pane::Detail => self.detail.read(cx).text().read(cx).scroll_by(rows, cx),
         }
         cx.notify();
@@ -108,7 +108,7 @@ impl Session {
     pub(super) fn move_to(&mut self, row: usize, cx: &mut Context<Self>) {
         match self.pane {
             Pane::Table => self.select(row, cx),
-            Pane::Logs => self.logs.read(cx).text().read(cx).scroll_to(row),
+            Pane::Bottom => self.logs.read(cx).text().read(cx).scroll_to(row),
             Pane::Detail => self.detail.read(cx).text().read(cx).scroll_to(row),
         }
         cx.notify();
@@ -116,7 +116,7 @@ impl Session {
 
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
         expand_detail(cx);
-        self.unzoom_logs(cx);
+        self.unzoom_bottom(cx);
         self.detail
             .update(cx, |detail, cx| detail.set_mode(mode, cx));
         cx.notify();
@@ -172,8 +172,8 @@ impl Session {
             .min_h_0()
             .flex()
             .on_drag_move(cx.listener(Self::drag_divider));
-        if self.has_zoomed_logs() {
-            return panes.child(self.render_logs(None, cx));
+        if self.has_zoomed_bottom() {
+            return panes.child(self.render_bottom(None, cx));
         }
         let layout = settings::layout(cx);
         let layout = fit(layout, panes_size(window, layout.zoom));
@@ -184,13 +184,13 @@ impl Session {
             .flex()
             .flex_col()
             .child(self.render_table(filtering, cx))
-            .when(self.has_collapsed_logs(), |middle| {
-                middle.child(self.render_collapsed_logs(cx))
+            .when(self.has_collapsed_bottom(), |middle| {
+                middle.child(self.render_bottom_bar(cx))
             })
-            .when(self.has_logs_pane(), |middle| {
+            .when(self.visible_tab().is_some(), |middle| {
                 middle
-                    .child(self.render_divider(Divider::Logs, cx))
-                    .child(self.render_logs(Some(layout.logs_height), cx))
+                    .child(self.render_divider(Divider::Bottom, cx))
+                    .child(self.render_bottom(Some(layout.logs_height), cx))
             });
         panes
             .map(|panes| {
@@ -234,6 +234,6 @@ mod tests {
             left_collapsed: true,
             ..layout
         };
-        assert_eq!(fit(collapsed, size(500.0, 800.0)).right_width, 310.0);
+        assert_eq!(fit(collapsed, size(500.0, 800.0)).right_width, 311.0);
     }
 }

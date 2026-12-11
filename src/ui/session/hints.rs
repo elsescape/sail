@@ -1,13 +1,23 @@
 //! The line below the panes: what the user can press.
 
-use gpui::{Action, App, div, prelude::*, rgb};
+use gpui::{Action, App, Window, div, prelude::*, rgb};
 
 use super::Session;
 use crate::k8s::Change;
 use crate::ui::{commands::*, detail::Mode, theme};
 
-fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
-    [
+type Hint = (&'static str, &'static str, Box<dyn Action>);
+
+/// What works while typing in a shell.
+fn shell_hints() -> Vec<Hint> {
+    vec![
+        ("⌃`", "back to table", SwitchToShell.boxed_clone()),
+        ("⌘P", "commands", ShowCommands.boxed_clone()),
+    ]
+}
+
+fn hints() -> Vec<Hint> {
+    vec![
         (":", "resource", SwitchResource.boxed_clone()),
         ("n", "namespace", SwitchNamespace.boxed_clone()),
         ("0", "all namespaces", AllNamespaces.boxed_clone()),
@@ -18,8 +28,8 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
         ("y", "yaml", ShowYaml.boxed_clone()),
         ("x", "decode", ShowDecoded.boxed_clone()),
         ("l", "logs", ToggleLogs.boxed_clone()),
-        ("f", "zoom logs", ZoomLogs.boxed_clone()),
         ("r", "restart", Restart.boxed_clone()),
+        ("s", "shell", OpenShell.boxed_clone()),
         ("s", "scale", Scale.boxed_clone()),
         ("⌃D", "delete", Delete.boxed_clone()),
         ("⌃K", "kill", Kill.boxed_clone()),
@@ -28,13 +38,19 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
 }
 
 impl Session {
-    pub(super) fn render_hints(&self, cx: &App) -> impl IntoElement + use<> {
+    pub(super) fn render_hints(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
         let detail = self.detail.read(cx);
         let resource = &self.view.resource;
-        let hints = hints().into_iter().filter(|(keys, _, _)| match *keys {
+        let hints = if self.typing_in_shell(window, cx) {
+            shell_hints()
+        } else {
+            hints()
+        };
+        let hints = hints.into_iter().filter(|(keys, label, _)| match *keys {
             "x" => detail.supports(Mode::Decoded),
-            "l" | "f" => resource.has_logs(),
+            "l" => resource.has_logs(),
             "r" => resource.can_change(Change::Restart),
+            "s" if *label == "shell" => resource.has_shell(),
             "s" => resource.can_change(Change::Scale(0)),
             "⌃K" => resource.can_change(Change::Kill),
             _ => true,
@@ -42,7 +58,7 @@ impl Session {
         div()
             .flex_none()
             .h(theme::scaled(26.))
-            .px_1()
+            .px(theme::scaled(theme::TAB_GUTTER))
             .flex()
             .items_center()
             .overflow_hidden()
@@ -56,7 +72,7 @@ impl Session {
                     .id(label)
                     .flex_none()
                     .h(theme::scaled(20.))
-                    .px_2()
+                    .px(theme::scaled(theme::TAB_PADDING))
                     .flex()
                     .items_center()
                     .gap_2()

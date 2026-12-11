@@ -19,7 +19,7 @@ const GROUP: &str = "divider";
 #[derive(Clone, Copy)]
 pub(super) enum Divider {
     Explorer,
-    Logs,
+    Bottom,
     Detail,
 }
 
@@ -35,7 +35,7 @@ fn reset_size(divider: Divider, cx: &mut App) {
     settings::update_layout(cx, |layout| match divider {
         Divider::Explorer => layout.left_width = normal.left_width,
         Divider::Detail => layout.right_width = normal.right_width,
-        Divider::Logs => layout.logs_height = normal.logs_height,
+        Divider::Bottom => layout.logs_height = normal.logs_height,
     });
 }
 
@@ -62,7 +62,7 @@ impl Session {
                 layout.left_width = distance(x - bounds.left());
                 layout.left_width = fit(*layout, available).left_width;
             }
-            Divider::Logs => {
+            Divider::Bottom => {
                 layout.logs_height = distance(bounds.bottom() - y);
                 layout.logs_height = fit(*layout, available).logs_height;
             }
@@ -81,14 +81,14 @@ impl Session {
     ) -> impl IntoElement + use<> {
         let id = match divider {
             Divider::Explorer => "explorer-divider",
-            Divider::Logs => "logs-divider",
+            Divider::Bottom => "bottom-divider",
             Divider::Detail => "detail-divider",
         };
         let drag = DividerDrag {
             session: cx.entity_id(),
             divider,
         };
-        let vertical = !matches!(divider, Divider::Logs);
+        let vertical = !matches!(divider, Divider::Bottom);
         // A thin line is hard to hit, so the handle reaches over the panes beside it.
         let handle = div()
             .id(id)
