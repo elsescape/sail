@@ -11,7 +11,7 @@ cargo run                  # choose a cluster from your kubeconfig
 cargo run -- dev staging   # open a tab for each context
 ```
 
-To build the macOS app, run `make app` (or `make install`, `make dmg`). `make help` lists all targets.
+To build the macOS app, run `make app` (or `make install`, or `make dist` for a disk image that runs on any Mac). `make help` lists all targets.
 
 ## Using
 

@@ -3,7 +3,10 @@
 NAME := Sail
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 TARGET_DIR := target
-BINARY := $(TARGET_DIR)/release/sail
+ARCHS := aarch64-apple-darwin x86_64-apple-darwin
+# Outside the home folder, as compiled shaders contain the path they were built in.
+UNIVERSAL_DIR ?= $(shell getconf DARWIN_USER_TEMP_DIR)sail-build
+BINARY := $(TARGET_DIR)/$(if $(UNIVERSAL),universal,release)/sail
 APP := $(TARGET_DIR)/macos/$(NAME).app
 DMG := $(TARGET_DIR)/macos/$(NAME)-$(VERSION).dmg
 ICON := $(TARGET_DIR)/macos/$(NAME).icns
@@ -30,7 +33,16 @@ check: ## Check formatting, lints and tests
 
 .PHONY: build
 build: ## Build the release binary
+ifdef UNIVERSAL
+	rustup target add $(ARCHS)
+	# Keeps the name of whoever builds this out of the binary.
+	CARGO_TARGET_DIR="$(UNIVERSAL_DIR)" RUSTFLAGS="--remap-path-prefix=$(HOME)=~" \
+		cargo build --release --locked $(ARCHS:%=--target %)
+	mkdir -p $(dir $(BINARY))
+	lipo -create -output $(BINARY) $(ARCHS:%="$(UNIVERSAL_DIR)/%/release/sail")
+else
 	cargo build --release --locked
+endif
 
 .PHONY: app
 app: build $(ICON) ## Build the macOS app
@@ -61,6 +73,10 @@ dmg: app ## Build a disk image
 	hdiutil create -quiet -volname $(NAME) -srcfolder $(TARGET_DIR)/macos/dmg -format UDZO $(DMG)
 	rm -rf $(TARGET_DIR)/macos/dmg
 	@echo "Built $(DMG)"
+
+.PHONY: dist
+dist: ## Build a disk image for both Apple silicon and Intel
+	$(MAKE) dmg UNIVERSAL=1
 
 .PHONY: clean
 clean: ## Remove the macOS build output
