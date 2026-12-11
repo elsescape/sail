@@ -46,7 +46,7 @@ use super::{
     logs::Logs,
     manifest::Manifest,
 };
-use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
+use crate::k8s::{self, CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
 use crate::settings::{self, SavedTab, SavedView};
 
 pub enum Connection {
@@ -120,9 +120,8 @@ impl Session {
         })
         .detach();
         // Nothing is dropped on quitting, which would leave programs running.
-        cx.on_app_quit(|this, cx| {
-            this.forwards.clear();
-            this.logs.update(cx, |logs, _| logs.stop());
+        cx.on_app_quit(|_, _| {
+            k8s::kill_all();
             async {}
         })
         .detach();

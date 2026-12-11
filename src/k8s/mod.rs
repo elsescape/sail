@@ -32,6 +32,7 @@ pub use event::Event;
 pub use forward::{Forward, ForwardStatus, Port, PortPair};
 pub use logs::{LogEvent, LogOptions, LogRange, LogStream};
 pub use owner::Owner;
+pub use process::kill_all;
 pub use quantity::{format_cpu, format_memory};
 pub use query::{ListQuery, ObjectRef};
 pub use resource::{CATALOG, CatalogEntry, Resource};

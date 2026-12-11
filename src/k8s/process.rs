@@ -2,7 +2,7 @@
 
 use std::{
     process::Stdio,
-    sync::{Arc, Mutex, MutexGuard, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError, Weak},
 };
 
 use anyhow::{Context as _, Result};
@@ -12,6 +12,21 @@ use tokio::{
 };
 
 use super::kubectl::kubectl;
+
+/// Every program that may be running.
+static CHILDREN: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new());
+
+/// Ends all programs, which would otherwise go on after the app has quit.
+pub fn kill_all() {
+    let children = std::mem::take(&mut *lock(&CHILDREN));
+    for child in children.iter().filter_map(Weak::upgrade) {
+        SharedChild(child).kill();
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// A program that can be ended at once, even when the app is about to quit.
 #[derive(Clone, Default)]
@@ -31,6 +46,10 @@ impl SharedChild {
         let output = child.stdout.take().context("kubectl has no output")?;
         let errors = child.stderr.take().context("kubectl has no errors")?;
         *self.lock() = Some(child);
+        let mut children = lock(&CHILDREN);
+        let own = Arc::downgrade(&self.0);
+        children.retain(|child| child.strong_count() > 0 && !child.ptr_eq(&own));
+        children.push(own);
         Ok((output, errors))
     }
 
@@ -51,7 +70,7 @@ impl SharedChild {
     }
 
     fn lock(&self) -> MutexGuard<'_, Option<Child>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.0)
     }
 }
 

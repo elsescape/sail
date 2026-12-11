@@ -60,11 +60,6 @@ impl Forwards {
     pub(super) fn is_empty(&self) -> bool {
         self.list.is_empty()
     }
-
-    /// Ends all of them at once.
-    pub(super) fn clear(&mut self) {
-        self.list.clear();
-    }
 }
 
 impl Session {
