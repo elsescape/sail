@@ -14,6 +14,7 @@ mod header;
 mod hints;
 mod jump;
 mod marks;
+mod menu;
 mod navigation;
 mod panes;
 mod rows;

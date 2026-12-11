@@ -4,7 +4,7 @@ use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 
 use super::*;
 use crate::ui::{
-    components::{dialog, picker, text_input},
+    components::{dialog, menu, picker, text_input},
     terminal, text_view,
 };
 
@@ -17,6 +17,7 @@ pub fn bind_keys(cx: &mut App) {
     text_input::bind_keys(cx);
     picker::bind_keys(cx);
     dialog::bind_keys(cx);
+    menu::bind_keys(cx);
     terminal::bind_keys(cx);
     text_view::bind_keys(cx);
 

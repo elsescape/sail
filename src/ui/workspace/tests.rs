@@ -211,3 +211,41 @@ fn windows_are_restored(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert_eq!(cx.cx.update(|cx| settings::windows(cx)).len(), 1);
 }
+
+#[gpui::test]
+fn tabs_have_menus(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point};
+
+    let (workspace, cx) = open(&["a", "b"], cx);
+    let click = |x: f32, cx: &mut VisualTestContext| {
+        let at = point(px(x), px(20.));
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let has_menu = |cx: &VisualTestContext| workspace.read_with(cx, |it, _| it.menu.is_some());
+    click(200., cx);
+    assert!(has_menu(cx));
+    assert_eq!(tabs(&workspace, cx).1, 1);
+    // Clicking elsewhere opens another.
+    click(100., cx);
+    assert!(has_menu(cx));
+    assert_eq!(tabs(&workspace, cx).1, 0);
+    cx.simulate_keystrokes("escape");
+    assert!(!has_menu(cx));
+    // The keyboard is back where it was.
+    cx.simulate_keystrokes(":");
+    assert!(has_popup(&workspace, cx));
+    cx.simulate_keystrokes("escape");
+
+    click(100., cx);
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    assert!(!has_menu(cx));
+    assert_eq!(tabs(&workspace, cx).0, ["a", "b", "a"]);
+    click(100., cx);
+    cx.simulate_keystrokes("cmd-p");
+    cx.run_until_parked();
+    assert!(!has_menu(cx));
+    assert!(has_popup(&workspace, cx));
+}

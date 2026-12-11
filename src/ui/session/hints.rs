@@ -2,8 +2,8 @@
 
 use gpui::{Action, App, Window, div, prelude::*, rgb};
 
-use super::{Pane, Session, bottom::BottomTab};
-use crate::k8s::{Change, LogRange};
+use super::{Pane, Session, bottom::BottomTab, menu::applies};
+use crate::k8s::LogRange;
 use crate::ui::{commands::*, theme};
 
 type Hint = (&'static str, &'static str, Box<dyn Action>);
@@ -111,27 +111,9 @@ impl Session {
         } else {
             hints()
         };
-        let hints = hints.into_iter().filter(|(keys, label, _)| match *keys {
-            "x" => resource.is_secret(),
-            "l" | "p" => resource.has_logs(),
-            "a" => resource.has_shell(),
-            "z" => resource.qualified_name() == "deployments.apps",
-            "o" => resource.qualified_name() == "pods",
-            "c" | "u" | "r" if matches!(*label, "cordon" | "uncordon" | "drain") => {
-                resource.can_change(Change::Cordon)
-            }
-            "t" => resource.can_change(Change::Trigger),
-            "s" if *label == "suspend" => resource.can_change(Change::Trigger),
-            "␣" => !resource.is_containers(),
-            "u" => resource.qualified_name() == "namespaces",
-            "r" => resource.can_change(Change::Restart),
-            "s" if *label == "shell" => resource.has_shell(),
-            "s" => resource.can_change(Change::Scale(0)),
-            "⇧F" => resource.can_forward(),
-            "⌃D" => resource.can_change(Change::Delete),
-            "⌃K" => resource.can_change(Change::Kill),
-            _ => true,
-        });
+        let hints = hints
+            .into_iter()
+            .filter(|(_, _, action)| applies(&**action, resource));
         div()
             .flex_none()
             .h(theme::scaled(26.))

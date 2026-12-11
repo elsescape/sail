@@ -1,6 +1,7 @@
 //! The window: tabs, the popups over them, and switching between the two.
 
 mod displays;
+mod menus;
 mod popups;
 mod quitting;
 mod restoring;
@@ -20,7 +21,7 @@ use gpui::{
     rgb,
 };
 
-use self::{popups::Popup, quitting::QuitQuestion};
+use self::{menus::OpenMenu, popups::Popup, quitting::QuitQuestion};
 use super::{commands::*, components::icon, session::Session, theme};
 use crate::{assets::Icon, settings};
 
@@ -31,6 +32,7 @@ pub struct Workspace {
     tabs: Vec<Entity<Session>>,
     active: usize,
     popup: Option<Popup>,
+    menu: Option<OpenMenu>,
     quit_question: Option<QuitQuestion>,
     /// The tab that is to show another cluster, if the user agrees.
     switching: Option<(EntityId, String)>,
@@ -68,6 +70,7 @@ impl Workspace {
             tabs: Vec::new(),
             active: 0,
             popup: None,
+            menu: None,
             quit_question: None,
             switching: None,
             dragged: None,
@@ -169,6 +172,11 @@ impl Render for Workspace {
                 self.popup
                     .as_ref()
                     .map(|popup| deferred(popup.picker.clone()).with_priority(2)),
+            )
+            .children(
+                self.menu
+                    .as_ref()
+                    .map(|open| deferred(open.menu.clone()).with_priority(2)),
             )
             .children(
                 self.quit_question

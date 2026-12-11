@@ -5,7 +5,9 @@ mod style;
 
 use std::ops::Range;
 
-use gpui::{Context, Div, SharedString, div, prelude::*, rgb, uniform_list};
+use gpui::{
+    Context, Div, MouseButton, MouseDownEvent, SharedString, div, prelude::*, rgb, uniform_list,
+};
 
 use self::style::{cell_color, row_color};
 pub(super) use self::{layout::column_widths, style::is_faulty};
@@ -286,6 +288,13 @@ impl Session {
                 row.hover(|row| row.bg(rgb(theme::HOVER)))
             })
             .when_some(background, |row, color| row.bg(rgb(color)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    window.prevent_default();
+                    this.open_row_menu(position, event.position, cx);
+                }),
+            )
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                 this.pane = Pane::Table;
                 this.select(position, cx);

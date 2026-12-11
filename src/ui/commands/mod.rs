@@ -40,6 +40,15 @@ impl Command {
     }
 }
 
+/// The keys of an action, if it has any.
+pub fn shortcut(action: &dyn Action) -> SharedString {
+    let commands = commands();
+    let command = commands
+        .iter()
+        .find(|command| command.action.partial_eq(action));
+    command.map_or_else(SharedString::default, Command::shortcut)
+}
+
 pub fn commands() -> Vec<Command> {
     fn app(label: &str, keys: &[&'static str], action: impl Action) -> Command {
         Command {

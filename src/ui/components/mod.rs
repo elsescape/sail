@@ -4,6 +4,7 @@ pub mod dialog;
 mod fuzzy;
 mod icon;
 mod icon_button;
+pub mod menu;
 pub mod picker;
 mod tab;
 pub mod text_input;

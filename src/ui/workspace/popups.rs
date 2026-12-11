@@ -197,6 +197,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Picker> {
+        self.menu = None;
         let (items, choices) = items.into_iter().unzip();
         let picker = cx.new(|cx| {
             let picker = Picker::new(placeholder, items, window, cx);

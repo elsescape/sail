@@ -1,6 +1,6 @@
 use gpui::{
-    ClickEvent, Context, Entity, MouseButton, Pixels, SharedString, TitlebarOptions, Window, div,
-    point, prelude::*, px, rgb, transparent_black,
+    ClickEvent, Context, Entity, MouseButton, MouseDownEvent, Pixels, SharedString,
+    TitlebarOptions, Window, div, point, prelude::*, px, rgb, transparent_black,
 };
 
 use super::{Workspace, short_name, windows::DraggedTab};
@@ -8,7 +8,7 @@ use crate::{
     assets::Icon,
     ui::{
         commands::DuplicateTab,
-        components::{icon, icon_button, tooltip},
+        components::{icon, icon_button, menu::MenuRequest, tooltip},
         resource_style::cluster_color,
         session::{CloseConfirmed, Connection, Session},
         theme,
@@ -67,6 +67,14 @@ impl Workspace {
         cx.subscribe_in(
             session,
             window,
+            |this, _, request: &MenuRequest, window, cx| {
+                this.open_menu(request.clone(), window, cx);
+            },
+        )
+        .detach();
+        cx.subscribe_in(
+            session,
+            window,
             |this, session, _: &CloseConfirmed, window, cx| {
                 // It may be in another window by now.
                 let Some(ix) = this.position(session.entity_id()) else {
@@ -113,6 +121,7 @@ impl Workspace {
     pub(super) fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         // Switching tabs is an answer too.
         self.quit_question = None;
+        self.menu = None;
         self.active = ix.min(self.tabs.len().saturating_sub(1));
         for (ix, tab) in self.tabs.iter().enumerate() {
             let active = ix == self.active;
@@ -327,6 +336,14 @@ impl Workspace {
                 }
             })
             .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    // Or else the window would take the keyboard from the menu.
+                    window.prevent_default();
+                    this.open_tab_menu(ix, event.position, window, cx);
+                }),
+            )
             .on_aux_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 if event.is_middle_click() {
                     this.close_tab(ix, window, cx);
