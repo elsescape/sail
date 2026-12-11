@@ -123,7 +123,10 @@ impl Session {
             listing: None,
             opening: None,
         };
-        session.connect(cx);
+        // Work on other threads would make tests unpredictable.
+        if !cfg!(test) {
+            session.connect(cx);
+        }
         session
     }
 
@@ -187,6 +190,9 @@ impl Render for Session {
                     .flex()
                     .flex_col()
                     .child(self.render_table(filtering, cx))
+                    .when(self.has_collapsed_logs(), |column| {
+                        column.child(self.render_collapsed_logs(cx))
+                    })
                     .when(self.has_logs_pane(), |column| {
                         column
                             .child(self.render_divider(Divider::Logs, cx))

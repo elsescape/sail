@@ -31,7 +31,7 @@ impl Session {
             .flex()
             .flex_col()
             .bg(rgb(theme::BACKGROUND))
-            .border_t_2()
+            .border_1()
             .border_color(self.pane_color(Pane::Table))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Table, cx)))
             .child(self.render_title())

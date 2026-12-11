@@ -38,6 +38,7 @@ icons! {
     Calendar "calendar-clock"
     Check "check"
     ChevronDown "chevron-down"
+    ChevronUp "chevron-up"
     Close "x"
     Code "file-code"
     Config "file-cog"

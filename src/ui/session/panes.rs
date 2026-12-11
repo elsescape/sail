@@ -7,15 +7,21 @@ use gpui::{
 
 use super::Session;
 use crate::{
+    assets::Icon,
     k8s::CATALOG,
     settings::{self, Layout},
-    ui::{components::tooltip, detail::Mode, theme},
+    ui::{
+        components::{icon, tooltip},
+        detail::Mode,
+        theme,
+    },
 };
 
 const MIN_PANE_WIDTH: f32 = 150.0;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and hints around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
+const COLLAPSED_LOGS_GROUP: &str = "collapsed-logs";
 const DIVIDER_GROUP: &str = "divider";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,6 +128,11 @@ impl Session {
     /// Whether the logs pane is on screen.
     pub(super) fn has_logs_pane(&self) -> bool {
         self.logs_shown && self.view.resource.has_logs()
+    }
+
+    /// Whether there could be logs, but they are hidden.
+    pub(super) fn has_collapsed_logs(&self) -> bool {
+        !self.logs_shown && self.view.resource.has_logs()
     }
 
     pub(super) fn toggle_logs(&mut self, cx: &mut Context<Self>) {
@@ -269,10 +280,39 @@ impl Session {
             .h(theme::scaled(height))
             .w_full()
             .bg(rgb(theme::PANEL))
-            .border_t_2()
+            .border_1()
             .border_color(self.pane_color(Pane::Logs))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Logs, cx)))
             .child(self.logs.clone())
+    }
+
+    /// The bar that stands in for the logs while they are hidden.
+    pub(super) fn render_collapsed_logs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .id("collapsed-logs")
+            .group(COLLAPSED_LOGS_GROUP)
+            .flex_none()
+            .h(theme::scaled(28.))
+            .px_3()
+            .flex()
+            .items_center()
+            .gap_2()
+            .bg(rgb(theme::PANEL))
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .text_color(rgb(theme::MUTED))
+            .cursor_pointer()
+            .hover(|bar| bar.bg(rgb(theme::HOVER)).text_color(rgb(theme::TEXT)))
+            .tooltip(tooltip("Show logs", "l"))
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_logs(cx)))
+            .child(icon(Icon::Logs, theme::MUTED))
+            .child("Logs")
+            .child(div().flex_1())
+            .child(
+                icon(Icon::ChevronUp, theme::MUTED).group_hover(COLLAPSED_LOGS_GROUP, |glyph| {
+                    glyph.text_color(rgb(theme::TEXT))
+                }),
+            )
     }
 
     pub(super) fn render_detail(
@@ -286,13 +326,13 @@ impl Session {
             .w(theme::scaled(width))
             .h_full()
             .bg(rgb(theme::PANEL))
-            .border_t_2()
+            .border_1()
             .border_color(self.pane_color(Pane::Detail))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Detail, cx)))
             .child(self.detail.clone())
     }
 
-    /// The color of a pane's top edge, which marks the focused one.
+    /// The color of a pane's border, which marks the focused one.
     pub(super) fn pane_color(&self, pane: Pane) -> Hsla {
         if pane == self.pane {
             rgb(theme::ACCENT).into()

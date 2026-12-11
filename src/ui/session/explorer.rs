@@ -28,7 +28,7 @@ impl Session {
             .pb_2()
             .overflow_y_scroll()
             .bg(rgb(theme::PANEL))
-            .border_t_2()
+            .border_1()
             .border_color(self.pane_color(Pane::Explorer));
         let mut section = "";
         for (ix, entry) in CATALOG.iter().enumerate() {

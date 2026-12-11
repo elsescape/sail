@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
-use gpui::{Context, Entity, SharedString, Window, div, prelude::*, rgb};
+use gpui::{Action, Context, Entity, SharedString, Window, div, prelude::*, rgb};
 
 use super::{
-    components::icon,
+    commands::ToggleLogs,
+    components::{icon, icon_button, tooltip},
     text_view::{DEBOUNCE, Syntax, TextView, copy_button},
     theme,
 };
@@ -90,7 +91,14 @@ impl Render for Logs {
                     .text_color(rgb(theme::MUTED))
                     .child(title),
             )
-            .child(copy_button(&self.text, cx));
+            .child(copy_button(&self.text, cx))
+            .child(
+                icon_button("collapse", Icon::ChevronDown, theme::MUTED)
+                    .tooltip(tooltip("Hide logs", "l"))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(ToggleLogs.boxed_clone(), cx);
+                    }),
+            );
         div()
             .size_full()
             .flex()
