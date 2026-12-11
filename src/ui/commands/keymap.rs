@@ -9,7 +9,15 @@ use crate::ui::{
 };
 
 /// Shortcuts with a modifier that nevertheless mean something else while typing.
-const NOT_WHILE_TYPING: [&str; 5] = ["ctrl-a", "ctrl-w", "ctrl-z", "ctrl-space", "ctrl-\\"];
+const NOT_WHILE_TYPING: [&str; 7] = [
+    "ctrl-a",
+    "ctrl-b",
+    "ctrl-f",
+    "ctrl-w",
+    "ctrl-z",
+    "ctrl-space",
+    "ctrl-\\",
+];
 /// Where shortcuts work that shells and editors have their own use for.
 const OUTSIDE_SHELLS: &str = "Workspace && !Terminal && !TextEditor";
 
@@ -22,7 +30,10 @@ pub fn bind_keys(cx: &mut App) {
     text_view::bind_keys(cx);
 
     let mut bindings = Vec::new();
-    for command in commands() {
+    let mut commands = commands();
+    // Of those that apply, the last one wins.
+    commands.sort_by_key(Command::is_special);
+    for command in commands {
         for keys in command.keys {
             // Shortcuts with a modifier also work while the user is typing a filter.
             let typed = !keys.starts_with("cmd-") && !keys.starts_with("ctrl-")
@@ -49,28 +60,9 @@ pub fn bind_keys(cx: &mut App) {
     }
     cx.bind_keys(bindings);
 
-    let context = Some(SESSION_CONTEXT);
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, Some(text_view::EDITOR_CONTEXT)),
         KeyBinding::new("shift-enter", FindPrevious, Some(text_view::SEARCH_CONTEXT)),
-        KeyBinding::new("cmd-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
-        KeyBinding::new("cmd-shift-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
-        KeyBinding::new("enter", Confirm, context),
-        KeyBinding::new("escape", Cancel, context),
-        KeyBinding::new("q", Cancel, context),
-        KeyBinding::new("?", ShowCommands, context),
-        KeyBinding::new("down", SelectNext, context),
-        KeyBinding::new("j", SelectNext, context),
-        KeyBinding::new("up", SelectPrevious, context),
-        KeyBinding::new("k", SelectPrevious, context),
-        KeyBinding::new("g", SelectFirst, context),
-        KeyBinding::new("home", SelectFirst, context),
-        KeyBinding::new("shift-g", SelectLast, context),
-        KeyBinding::new("end", SelectLast, context),
-        KeyBinding::new("pagedown", PageDown, context),
-        KeyBinding::new("ctrl-f", PageDown, context),
-        KeyBinding::new("pageup", PageUp, context),
-        KeyBinding::new("ctrl-b", PageUp, context),
     ]);
 }
 
@@ -93,12 +85,17 @@ fn binding(keys: &str, action: Box<dyn Action>, context: &str, cx: &App) -> KeyB
 /// Formats key binding syntax for people: `cmd-shift-p` becomes `⌘⇧P`.
 pub fn display_keys(keys: &str) -> String {
     keys.split(' ')
-        .map(display_keystroke)
+        .map(|keystroke| keystroke_caps(keystroke).concat())
         .collect::<Vec<_>>()
         .join(" ")
 }
 
-fn display_keystroke(keystroke: &str) -> String {
+/// What is printed on each of the keys: `cmd-shift-p` becomes `⌘`, `⇧` and `P`.
+pub fn key_caps(keys: &str) -> Vec<String> {
+    keys.split(' ').flat_map(keystroke_caps).collect()
+}
+
+fn keystroke_caps(keystroke: &str) -> Vec<String> {
     // The key itself may be a hyphen, so the last character is never the separator.
     let separator = keystroke
         .char_indices()
@@ -107,24 +104,29 @@ fn display_keystroke(keystroke: &str) -> String {
     let (modifiers, key) = separator.map_or(("", keystroke), |at| {
         (&keystroke[..at], &keystroke[at + 1..])
     });
-    let modifiers: String = modifiers
-        .split('-')
+    let modifiers = modifiers.split('-').filter(|it| !it.is_empty());
+    let mut caps: Vec<String> = modifiers
         .map(|modifier| match modifier {
-            "cmd" => "⌘",
-            "shift" => "⇧",
-            "ctrl" => "⌃",
-            "alt" => "⌥",
-            other => other,
+            "cmd" => "⌘".into(),
+            "shift" => "⇧".into(),
+            "ctrl" => "⌃".into(),
+            "alt" => "⌥".into(),
+            other => other.into(),
         })
         .collect();
-    if modifiers.is_empty() {
-        return key.to_string();
-    }
-    let key = match key {
-        "tab" => "⇥".to_string(),
-        key => key.to_uppercase(),
-    };
-    modifiers + &key
+    caps.push(match key {
+        "tab" => "⇥".into(),
+        "enter" => "⏎".into(),
+        "escape" => "esc".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "pageup" => "page up".into(),
+        "pagedown" => "page down".into(),
+        "space" => key.into(),
+        _ if caps.is_empty() => key.into(),
+        _ => key.to_uppercase(),
+    });
+    caps
 }
 
 #[cfg(test)]
@@ -223,6 +225,9 @@ mod tests {
     #[test]
     fn displays_shortcuts() {
         assert_eq!(display_keys("cmd-shift-p"), "⌘⇧P");
+        assert_eq!(key_caps("cmd-shift-p"), ["⌘", "⇧", "P"]);
+        assert_eq!(key_caps("cmd--"), ["⌘", "-"]);
+        assert_eq!(key_caps("escape"), ["esc"]);
         assert_eq!(display_keys("ctrl-tab"), "⌃⇥");
         assert_eq!(display_keys("g n"), "g n");
         assert_eq!(display_keys("cmd--"), "⌘-");

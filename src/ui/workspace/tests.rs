@@ -249,3 +249,20 @@ fn tabs_have_menus(cx: &mut TestAppContext) {
     assert!(!has_menu(cx));
     assert!(has_popup(&workspace, cx));
 }
+
+#[gpui::test]
+fn shortcuts_are_shown_and_hidden(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["a"], cx);
+    for keys in ["?", "cmd-/"] {
+        cx.simulate_keystrokes(keys);
+        assert!(has_popup(&workspace, cx), "{keys}");
+        // What is typed is searched for.
+        cx.simulate_keystrokes("? q down up");
+        assert!(has_popup(&workspace, cx));
+        cx.simulate_keystrokes("escape");
+        assert!(!has_popup(&workspace, cx));
+    }
+    // The keyboard is back where it was.
+    cx.simulate_keystrokes(":");
+    assert!(has_popup(&workspace, cx));
+}

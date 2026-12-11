@@ -22,7 +22,7 @@ const STRIP_WIDTH: f32 = 39.0;
 /// How much of the height the bottom pane has at least while editing.
 const EDITOR_SHARE: f32 = 0.6;
 const MIN_PANE_HEIGHT: f32 = 100.0;
-/// The height of the tabs, header and hints around the panes.
+/// The height of the tabs, header and status bar around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

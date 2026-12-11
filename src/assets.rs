@@ -57,6 +57,7 @@ icons! {
     HardDrive "hard-drive"
     Info "info"
     Key "key-round"
+    Keyboard "keyboard"
     Layers "layers"
     Loader "loader-circle"
     Logs "scroll-text"

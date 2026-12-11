@@ -42,12 +42,12 @@ build: ## Build the release binary
 ifdef UNIVERSAL
 	rustup target add $(ARCHS)
 	# Keeps the name of whoever builds this out of the binary.
-	CARGO_TARGET_DIR="$(UNIVERSAL_DIR)" RUSTFLAGS="--remap-path-prefix=$(HOME)=~" \
+	SAIL_VERSION="$(VERSION)" CARGO_TARGET_DIR="$(UNIVERSAL_DIR)" RUSTFLAGS="--remap-path-prefix=$(HOME)=~" \
 		cargo build --release --locked $(ARCHS:%=--target %)
 	mkdir -p $(dir $(BINARY))
 	lipo -create -output $(BINARY) $(ARCHS:%="$(UNIVERSAL_DIR)/%/release/sail")
 else
-	cargo build --release --locked
+	SAIL_VERSION="$(VERSION)" cargo build --release --locked
 endif
 
 .PHONY: app

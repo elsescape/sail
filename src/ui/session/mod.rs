@@ -11,7 +11,6 @@ mod edit;
 mod explorer;
 mod forwards;
 mod header;
-mod hints;
 mod jump;
 mod marks;
 mod menu;
@@ -259,7 +258,6 @@ impl Render for Session {
         Self::register_actions(root, cx)
             .child(self.render_header())
             .child(self.render_panes(filtering, window, cx))
-            .child(self.render_hints(window, cx))
             .children(
                 self.question
                     .as_ref()

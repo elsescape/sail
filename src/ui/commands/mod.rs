@@ -7,7 +7,7 @@ use gpui::{Action, SharedString};
 
 pub use self::{
     actions::*,
-    keymap::{bind_keys, display_keys},
+    keymap::{bind_keys, display_keys, key_caps},
 };
 use crate::k8s::{CATALOG, LogRange};
 
@@ -18,12 +18,57 @@ pub const TEXT_CONTEXT: &str = "TextPane";
 /// Added while the logs are focused.
 pub const LOGS_CONTEXT: &str = "LogsPane";
 
-/// An action the user can find in the command palette.
+/// What commands are about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Window,
+    Resources,
+    Clusters,
+    Table,
+    Sorting,
+    Views,
+    Changes,
+    Text,
+    Logs,
+}
+
+impl Group {
+    pub const ALL: [Self; 9] = [
+        Self::Window,
+        Self::Resources,
+        Self::Clusters,
+        Self::Table,
+        Self::Sorting,
+        Self::Views,
+        Self::Changes,
+        Self::Text,
+        Self::Logs,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Window => "Window & tabs",
+            Self::Resources => "Resources",
+            Self::Clusters => "Clusters & namespaces",
+            Self::Table => "Table",
+            Self::Sorting => "Sorting",
+            Self::Views => "Panes & views",
+            Self::Changes => "Actions",
+            Self::Text => "Text",
+            Self::Logs => "Logs",
+        }
+    }
+}
+
+/// An action that has a shortcut, or that the user can find in the command palette.
 pub struct Command {
     pub label: String,
     pub action: Box<dyn Action>,
     /// The shortcuts; the first one is shown to the user.
-    keys: Vec<&'static str>,
+    pub keys: Vec<&'static str>,
+    pub group: Group,
+    /// Whether the command palette has it, unlike what makes no sense to run from there.
+    pub listed: bool,
     context: &'static str,
 }
 
@@ -32,6 +77,11 @@ impl Command {
         self.keys
             .first()
             .map_or_else(SharedString::default, |keys| display_keys(keys).into())
+    }
+
+    /// Whether the keys mean something else where this does not apply, and so are bound last.
+    fn is_special(&self) -> bool {
+        self.context == TEXT_CONTEXT || self.context == LOGS_CONTEXT
     }
 
     /// Whether the command acts on the current session.
@@ -49,12 +99,15 @@ pub fn shortcut(action: &dyn Action) -> SharedString {
     command.map_or_else(SharedString::default, Command::shortcut)
 }
 
+/// Every command, by group.
 pub fn commands() -> Vec<Command> {
     fn app(label: &str, keys: &[&'static str], action: impl Action) -> Command {
         Command {
             label: label.into(),
             action: Box::new(action),
             keys: keys.to_vec(),
+            group: Group::Window,
+            listed: true,
             context: WORKSPACE_CONTEXT,
         }
     }
@@ -64,82 +117,55 @@ pub fn commands() -> Vec<Command> {
     fn session(label: &str, keys: &[&'static str], action: impl Action) -> Command {
         within(SESSION_CONTEXT, app(label, keys, action))
     }
+    fn text(label: &str, key: &'static str, action: impl Action) -> Command {
+        within(TEXT_CONTEXT, app(label, &[key], action))
+    }
+    fn unlisted(command: Command) -> Command {
+        Command {
+            listed: false,
+            ..command
+        }
+    }
+    fn group(group: Group, commands: Vec<Command>) -> impl Iterator<Item = Command> {
+        commands.into_iter().map(move |it| Command { group, ..it })
+    }
 
-    let mut commands = vec![
-        session("Switch resource…", &[":", "ctrl-a"], SwitchResource),
-        session("Switch namespace…", &["cmd-n"], SwitchNamespace),
-        session("Show all namespaces", &["0"], AllNamespaces),
-        session("Switch cluster in this tab…", &[], SwitchContext),
-        app("New tab…", &["cmd-t"], NewTab),
-        session("Duplicate tab", &["cmd-d"], DuplicateTab),
-        session("Close tab", &["cmd-w"], CloseTab),
-        session("Move tab to new window", &["cmd-shift-n"], DetachTab),
-        session("Move tab to other window", &["cmd-shift-m"], AttachTab),
-        session("Merge all windows", &[], MergeWindows),
-        session("Next tab", &["ctrl-tab", "cmd-}"], NextTab),
-        session("Previous tab", &["ctrl-shift-tab", "cmd-{"], PreviousTab),
-        session("Filter rows", &["/"], StartFilter),
-        session("Find in text", &["cmd-f"], Find),
-        session("Show only what is in trouble", &["ctrl-z"], ToggleFaults),
-        session("Previous view", &["["], PreviousView),
-        session("Next view", &["]"], NextView),
-        session("Last view", &["-"], LastView),
-        session("Jump to owner", &["shift-j"], JumpToOwner),
-        session("Show the node of a pod", &["o"], ShowNode),
-        session("Show replica sets", &["z"], ShowReplicaSets),
-        session("Warp to namespace", &["w"], WarpToNamespace),
-        session("Use namespace", &["u"], UseNamespace),
-        session("Find next", &["cmd-g"], FindNext),
-        session("Find previous", &["cmd-shift-g"], FindPrevious),
-        session("Fold or unfold text", &["shift-z"], ToggleFolds),
-        session("Refresh", &["cmd-r", "ctrl-r"], Refresh),
-        session("Show describe", &["d"], ShowDescribe),
-        session("Show events", &["v"], ShowEvents),
-        session("Toggle YAML", &["y"], ToggleYaml),
-        session("Toggle decoded secret", &["x"], ToggleDecoded),
-        session("Edit YAML", &["e"], EditObject),
-        session("Save edited YAML…", &["cmd-s"], SaveEdit),
-        session("Toggle logs", &["l"], ToggleLogs),
-        session("Toggle previous logs", &["p"], TogglePreviousLogs),
-        session("Zoom bottom pane", &[], ZoomBottom),
-        // Pods have shells and workloads scale, so these can share a key.
-        session("Open shell", &["s"], OpenShell),
-        session("Attach to container", &["a"], Attach),
-        session("Switch between table and shell", &["ctrl-`"], SwitchToShell),
-        session("Forward port…", &["shift-f"], ForwardPort),
-        session("Show forwarded ports", &["f"], ShowForwards),
-        session("Restart…", &["r"], Restart),
-        session("Scale…", &["s"], Scale),
-        session("Delete…", &["ctrl-d"], Delete),
-        session("Kill pod…", &["ctrl-k"], Kill),
-        session("Mark row", &["space"], ToggleMark),
-        session("Mark rows up to this one", &["ctrl-space"], MarkRange),
-        session("Clear marks", &["ctrl-\\"], ClearMarks),
-        session("Copy selected text, or name", &["cmd-c"], CopySelection),
-        session("Copy name", &["c"], CopyName),
-        // These share keys with what does not apply to nodes and cron jobs.
-        session("Cordon node…", &["c"], Cordon),
-        session("Uncordon node…", &["u"], Uncordon),
-        session("Drain node…", &["r"], Drain),
-        session("Run cron job now…", &["t"], Trigger),
-        session("Suspend or resume cron job…", &["s"], Suspend),
-        session("Copy namespace", &["n"], CopyNamespace),
-        session("Select all text", &["cmd-a"], SelectAll),
-        session("Copy all text", &["cmd-shift-c"], CopyDetail),
-        session("Sort by name", &["shift-n"], SortByName),
-        session("Sort by age", &["shift-a"], SortByAge),
-        session("Sort by status", &["shift-s"], SortByStatus),
-        session("Sort by namespace", &["shift-p"], SortByNamespace),
-        session("Sort by readiness", &["shift-r"], SortByReady),
-        session("Sort by restarts", &["shift-t"], SortByRestarts),
-        session("Sort by IP", &["shift-i"], SortByIp),
-        session("Sort by CPU", &["shift-c"], SortByCpu),
-        session("Sort by memory", &["shift-m"], SortByMemory),
-        session("Reverse sort order", &[], ReverseSort),
-        session("Toggle wide columns", &["ctrl-w"], ToggleWide),
-        session("Collapse or expand explorer", &["cmd-b"], ToggleExplorer),
-        session("Collapse or expand details", &["cmd-i"], ToggleDetail),
-    ];
+    let mut commands = Vec::new();
+    commands.extend(group(
+        Group::Window,
+        vec![
+            unlisted(app(
+                "Run a command…",
+                &["cmd-p", "cmd-shift-p"],
+                ShowCommands,
+            )),
+            app("Show keyboard shortcuts", &["cmd-/"], ShowShortcuts),
+            // Only where it is not typed.
+            unlisted(session("Show keyboard shortcuts", &["?"], ShowShortcuts)),
+            app("New tab…", &["cmd-t"], NewTab),
+            session("Duplicate tab", &["cmd-d"], DuplicateTab),
+            session("Close tab", &["cmd-w"], CloseTab),
+            session("Next tab", &["ctrl-tab", "cmd-}"], NextTab),
+            session("Previous tab", &["ctrl-shift-tab", "cmd-{"], PreviousTab),
+            session("Move tab to new window", &["cmd-shift-n"], DetachTab),
+            session("Move tab to other window", &["cmd-shift-m"], AttachTab),
+            session("Merge all windows", &[], MergeWindows),
+            session("Collapse or expand explorer", &["cmd-b"], ToggleExplorer),
+            session("Collapse or expand details", &["cmd-i"], ToggleDetail),
+            app("Zoom in", &["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn),
+            app("Zoom out", &["cmd--"], ZoomOut),
+            app("Reset zoom", &["cmd-0"], ResetZoom),
+            app("Quit Sail", &["cmd-q"], Quit),
+        ],
+    ));
+    commands.extend(group(
+        Group::Resources,
+        vec![session(
+            "Switch resource…",
+            &[":", "ctrl-a"],
+            SwitchResource,
+        )],
+    ));
     commands.extend(CATALOG.iter().enumerate().map(|(ix, entry)| {
         let keys = [entry.keys];
         let keys = if entry.keys.is_empty() {
@@ -148,40 +174,126 @@ pub fn commands() -> Vec<Command> {
             &keys
         };
         let label = format!("Go to {} (:{})", entry.label, entry.alias);
-        session(&label, keys, OpenCatalogEntry(ix))
+        Command {
+            group: Group::Resources,
+            ..session(&label, keys, OpenCatalogEntry(ix))
+        }
     }));
-    // Last, as they come before the others where they apply.
-    let text = |label: &str, key, action: Box<dyn Action>| Command {
-        label: label.into(),
-        action,
-        keys: vec![key],
-        context: TEXT_CONTEXT,
-    };
-    commands.push(text("Next match", "n", FindNext.boxed_clone()));
-    commands.push(text(
-        "Previous match",
-        "shift-n",
-        FindPrevious.boxed_clone(),
+    commands.extend(group(
+        Group::Clusters,
+        vec![
+            session("Switch cluster in this tab…", &[], SwitchContext),
+            session("Switch namespace…", &["cmd-n"], SwitchNamespace),
+            session("Show all namespaces", &["0"], AllNamespaces),
+            session("Warp to namespace", &["w"], WarpToNamespace),
+            session("Use namespace", &["u"], UseNamespace),
+        ],
     ));
-    commands.push(text("Copy text", "c", CopyDetail.boxed_clone()));
+    commands.extend(group(
+        Group::Table,
+        vec![
+            unlisted(session("Open selected row", &["enter"], Confirm)),
+            unlisted(session("Back", &["escape", "q"], Cancel)),
+            unlisted(session("Next row", &["down", "j"], SelectNext)),
+            unlisted(session("Previous row", &["up", "k"], SelectPrevious)),
+            unlisted(session("First row", &["g", "home"], SelectFirst)),
+            unlisted(session("Last row", &["shift-g", "end"], SelectLast)),
+            unlisted(session("Page down", &["pagedown", "ctrl-f"], PageDown)),
+            unlisted(session("Page up", &["pageup", "ctrl-b"], PageUp)),
+            session("Filter rows", &["/"], StartFilter),
+            session("Show only what is in trouble", &["ctrl-z"], ToggleFaults),
+            session("Mark row", &["space"], ToggleMark),
+            session("Mark rows up to this one", &["ctrl-space"], MarkRange),
+            session("Clear marks", &["ctrl-\\"], ClearMarks),
+            session("Toggle wide columns", &["ctrl-w"], ToggleWide),
+            session("Copy name", &["c"], CopyName),
+            session("Copy namespace", &["n"], CopyNamespace),
+            session("Refresh", &["cmd-r", "ctrl-r"], Refresh),
+        ],
+    ));
+    commands.extend(group(
+        Group::Sorting,
+        vec![
+            session("Sort by name", &["shift-n"], SortByName),
+            session("Sort by age", &["shift-a"], SortByAge),
+            session("Sort by status", &["shift-s"], SortByStatus),
+            session("Sort by namespace", &["shift-p"], SortByNamespace),
+            session("Sort by readiness", &["shift-r"], SortByReady),
+            session("Sort by restarts", &["shift-t"], SortByRestarts),
+            session("Sort by IP", &["shift-i"], SortByIp),
+            session("Sort by CPU", &["shift-c"], SortByCpu),
+            session("Sort by memory", &["shift-m"], SortByMemory),
+            session("Reverse sort order", &[], ReverseSort),
+        ],
+    ));
+    commands.extend(group(
+        Group::Views,
+        vec![
+            session("Show describe", &["d"], ShowDescribe),
+            session("Show events", &["v"], ShowEvents),
+            session("Toggle YAML", &["y"], ToggleYaml),
+            session("Toggle decoded secret", &["x"], ToggleDecoded),
+            session("Toggle logs", &["l"], ToggleLogs),
+            session("Toggle previous logs", &["p"], TogglePreviousLogs),
+            session("Zoom bottom pane", &[], ZoomBottom),
+            session("Show forwarded ports", &["f"], ShowForwards),
+            session("Previous view", &["["], PreviousView),
+            session("Next view", &["]"], NextView),
+            session("Last view", &["-"], LastView),
+            session("Jump to owner", &["shift-j"], JumpToOwner),
+            session("Show the node of a pod", &["o"], ShowNode),
+            session("Show replica sets", &["z"], ShowReplicaSets),
+        ],
+    ));
+    commands.extend(group(
+        Group::Changes,
+        vec![
+            // Pods have shells, workloads scale and cron jobs are suspended, so these can share a key.
+            // Likewise, some share keys with what does not apply to nodes and cron jobs.
+            session("Edit YAML", &["e"], EditObject),
+            session("Save edited YAML…", &["cmd-s"], SaveEdit),
+            session("Open shell", &["s"], OpenShell),
+            session("Attach to container", &["a"], Attach),
+            session("Switch between table and shell", &["ctrl-`"], SwitchToShell),
+            session("Forward port…", &["shift-f"], ForwardPort),
+            session("Restart…", &["r"], Restart),
+            session("Scale…", &["s"], Scale),
+            session("Delete…", &["ctrl-d"], Delete),
+            session("Kill pod…", &["ctrl-k"], Kill),
+            session("Cordon node…", &["c"], Cordon),
+            session("Uncordon node…", &["u"], Uncordon),
+            session("Drain node…", &["r"], Drain),
+            session("Run cron job now…", &["t"], Trigger),
+            session("Suspend or resume cron job…", &["s"], Suspend),
+        ],
+    ));
+    commands.extend(group(
+        Group::Text,
+        vec![
+            session("Find in text", &["cmd-f"], Find),
+            session("Find next", &["cmd-g"], FindNext),
+            session("Find previous", &["cmd-shift-g"], FindPrevious),
+            session("Fold or unfold text", &["shift-z"], ToggleFolds),
+            session("Copy selected text, or name", &["cmd-c"], CopySelection),
+            session("Select all text", &["cmd-a"], SelectAll),
+            session("Copy all text", &["cmd-shift-c"], CopyDetail),
+            text("Next match", "n", FindNext),
+            text("Previous match", "shift-n", FindPrevious),
+            text("Copy text", "c", CopyDetail),
+        ],
+    ));
     const KEYS: [&str; LogRange::ALL.len()] = ["0", "1", "2", "3", "4", "5", "6"];
-    commands.extend(
-        LogRange::ALL
-            .iter()
-            .zip(KEYS)
-            .enumerate()
-            .map(|(ix, (range, key))| {
-                let label = format!("Show logs: {}", range.label());
-                within(LOGS_CONTEXT, app(&label, &[key], ShowLogRange(ix)))
-            }),
-    );
-    commands.push(within(
+    let ranges = LogRange::ALL.iter().zip(KEYS).enumerate();
+    let mut logs: Vec<_> = ranges
+        .map(|(ix, (range, key))| {
+            let label = format!("Show logs: {}", range.label());
+            within(LOGS_CONTEXT, app(&label, &[key], ShowLogRange(ix)))
+        })
+        .collect();
+    logs.push(within(
         LOGS_CONTEXT,
         app("Toggle timestamps of logs", &["t"], ToggleTimestamps),
     ));
-    commands.push(app("Zoom in", &["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn));
-    commands.push(app("Zoom out", &["cmd--"], ZoomOut));
-    commands.push(app("Reset zoom", &["cmd-0"], ResetZoom));
-    commands.push(app("Quit Sail", &["cmd-q"], Quit));
+    commands.extend(group(Group::Logs, logs));
     commands
 }

@@ -5,6 +5,8 @@ mod menus;
 mod popups;
 mod quitting;
 mod restoring;
+mod shortcuts;
+mod status_bar;
 mod tabs;
 mod terminating;
 #[cfg(test)]
@@ -121,6 +123,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &ShowCommands, window, cx| {
                 this.pick_command(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| {
+                this.show_shortcuts(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| {
                 this.pick_context(true, window, cx);
             }))
@@ -167,11 +172,12 @@ impl Render for Workspace {
             }))
             .child(self.render_tabs(window, cx))
             .child(div().flex_1().min_h_0().child(content))
+            .child(Self::render_status_bar(cx))
             // Above the dividers, which are deferred too.
             .children(
                 self.popup
                     .as_ref()
-                    .map(|popup| deferred(popup.picker.clone()).with_priority(2)),
+                    .map(|popup| deferred(popup.view.clone()).with_priority(2)),
             )
             .children(
                 self.menu

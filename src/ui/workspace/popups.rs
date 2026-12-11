@@ -1,4 +1,4 @@
-use gpui::{Action, Context, Entity, Subscription, Task, Window, prelude::*};
+use gpui::{Action, AnyView, Context, Entity, Subscription, Task, Window, prelude::*};
 
 use super::{Workspace, short_name};
 use crate::{
@@ -26,7 +26,7 @@ pub(super) enum Choice {
 }
 
 pub(super) struct Popup {
-    pub(super) picker: Entity<Picker>,
+    pub(super) view: AnyView,
     pub(super) choices: Vec<Choice>,
     /// Fills in choices that have to be fetched.
     pub(super) _loading: Option<Task<()>>,
@@ -157,7 +157,9 @@ impl Workspace {
                 return;
             };
             this.update(cx, |this, cx| {
-                let Some(popup) = this.popup.as_mut().filter(|popup| popup.picker == picker) else {
+                let popup = this.popup.as_mut();
+                let Some(popup) = popup.filter(|it| it.view.entity_id() == picker.entity_id())
+                else {
                     return;
                 };
                 let (items, choices) = items(names).into_iter().unzip();
@@ -175,7 +177,7 @@ impl Workspace {
         let has_session = self.session().is_some();
         let items = commands()
             .into_iter()
-            .filter(|command| has_session || !command.needs_session())
+            .filter(|command| command.listed && (has_session || !command.needs_session()))
             .map(|command| {
                 let item = PickerItem {
                     icon: Some(command_icon(&command)),
@@ -209,7 +211,7 @@ impl Workspace {
         });
         let subscription = cx.subscribe_in(&picker, window, Self::on_picker_event);
         self.popup = Some(Popup {
-            picker: picker.clone(),
+            view: picker.clone().into(),
             choices,
             _loading: None,
             _subscription: subscription,

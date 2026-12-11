@@ -7,6 +7,7 @@ actions!(
     [
         Quit,
         ShowCommands,
+        ShowShortcuts,
         NewTab,
         DuplicateTab,
         CloseTab,
