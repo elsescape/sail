@@ -1,0 +1,33 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update --no-self-update stable && rustup default stable
+      # Compiles the shaders of GPUI.
+      - run: xcodebuild -downloadComponent MetalToolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: make check
+      # Only for Apple silicon, as minutes on macOS are dear. Releases are for both.
+      - run: make dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sail-${{ github.sha }}
+          path: target/macos/*.dmg
+          if-no-files-found: error
+          retention-days: 14

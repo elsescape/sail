@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags: ['*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Take the version from the tag
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The tag should look like v1.2.3 or v1.2.3-beta.1, not $TAG"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: rustup update --no-self-update stable && rustup default stable
+      # Compiles the shaders of GPUI.
+      - run: xcodebuild -downloadComponent MetalToolchain
+      - run: make check
+      - run: make dist VERSION="$VERSION"
+      - name: Publish the disk image
+        run: |
+          flags=()
+          if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          cd target/macos
+          shasum -a 256 "Sail-$VERSION.dmg" > "Sail-$VERSION.dmg.sha256"
+          gh release create "$TAG" "Sail-$VERSION.dmg" "Sail-$VERSION.dmg.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sail $VERSION" --generate-notes \
+            ${flags[@]+"${flags[@]}"}
