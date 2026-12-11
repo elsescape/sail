@@ -31,7 +31,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 Download the disk image from [Releases](https://github.com/elsescape/sail/releases) and drag Sail to Applications. It runs on Apple silicon and Intel, and comes with a `kubectl` for those without.
 
-The app is not notarized by Apple, so macOS refuses to open it the first time. Allow it in System Settings → Privacy & Security → Open Anyway.
+Releases are signed and notarized by Apple.
 
 ## Building
 

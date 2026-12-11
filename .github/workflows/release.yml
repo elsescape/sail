@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ['*']
+  # Does everything but publish.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Take the version from the tag
+        if: github.ref_type == 'tag'
         run: |
           version="${TAG#v}"
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
@@ -24,12 +27,40 @@ jobs:
             exit 1
           fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Take the version from Cargo.toml
+        if: github.ref_type != 'tag'
+        run: echo "VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)-test" >> "$GITHUB_ENV"
+      - name: Check that the key for notarizing works
+        env: &notary
+          NOTARY_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: scripts/notarize.sh
       - run: rustup update --no-self-update stable && rustup default stable
       # Compiles the shaders of GPUI.
       - run: xcodebuild -downloadComponent MetalToolchain
       - run: make check
-      - run: make dist VERSION="$VERSION"
+      # Before the certificate is there, so that no dependency can get at it while it is built.
+      - run: make build UNIVERSAL=1 VERSION="$VERSION"
+      - name: Import the certificate
+        env:
+          DEVELOPER_ID_P12: ${{ secrets.DEVELOPER_ID_P12 }}
+          DEVELOPER_ID_PASSWORD: ${{ secrets.DEVELOPER_ID_PASSWORD }}
+        run: scripts/import-certificate.sh
+      - run: make dist VERSION="$VERSION" SIGN_IDENTITY="Developer ID Application"
+      - name: Notarize the disk image
+        env: *notary
+        run: scripts/notarize.sh "target/macos/Sail-$VERSION.dmg"
+      - name: Keep the disk image of a test
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Sail-${{ github.sha }}-signed
+          path: target/macos/*.dmg
+          if-no-files-found: error
+          retention-days: 14
       - name: Publish the disk image
+        if: github.ref_type == 'tag'
         run: |
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi

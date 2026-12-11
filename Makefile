@@ -19,6 +19,8 @@ ICON := $(TARGET_DIR)/macos/$(NAME).icns
 INSTALL_DIR ?= /Applications
 # Signs for this Mac only; set to a Developer ID to distribute the app.
 SIGN_IDENTITY ?= -
+# Notarizing requires a trusted time, which only comes with a real identity.
+CODESIGN := codesign --force --sign "$(SIGN_IDENTITY)" $(if $(filter -,$(SIGN_IDENTITY)),,--timestamp)
 
 .DEFAULT_GOAL := help
 
@@ -61,8 +63,8 @@ app: build $(ICON) $(KUBECTL) $(KUBECTL_DIR)/LICENSE ## Build the macOS app
 	cp $(ICON) $(APP)/Contents/Resources/$(NAME).icns
 	cp assets/icons/LICENSE $(APP)/Contents/Resources/Lucide-LICENSE.txt
 	sed 's/@VERSION@/$(VERSION)/' assets/macos/Info.plist > $(APP)/Contents/Info.plist
-	codesign --force --options runtime --sign "$(SIGN_IDENTITY)" $(APP)/Contents/MacOS/kubectl
-	codesign --force --options runtime --sign "$(SIGN_IDENTITY)" $(APP)
+	$(CODESIGN) --options runtime $(APP)/Contents/MacOS/kubectl
+	$(CODESIGN) --options runtime $(APP)
 	@echo "Built $(APP)"
 
 .PHONY: open
@@ -81,6 +83,7 @@ dmg: app ## Build a disk image
 	cp -R $(APP) $(TARGET_DIR)/macos/dmg/
 	ln -s /Applications $(TARGET_DIR)/macos/dmg/Applications
 	hdiutil create -quiet -volname $(NAME) -srcfolder $(TARGET_DIR)/macos/dmg -format UDZO $(DMG)
+	$(CODESIGN) $(DMG)
 	rm -rf $(TARGET_DIR)/macos/dmg
 	@echo "Built $(DMG)"
 
