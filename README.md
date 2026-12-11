@@ -33,7 +33,11 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 ## Installing
 
-Download the disk image from [Releases](https://github.com/elsescape/sail/releases) and drag Sail to Applications. It runs on Apple silicon and Intel, and comes with a `kubectl` for those without.
+```sh
+brew install --cask elsescape/tap/sail
+```
+
+Or download the disk image from [Releases](https://github.com/elsescape/sail/releases) and drag Sail to Applications. It runs on Apple silicon and Intel, and comes with a `kubectl` for those without.
 
 Releases are signed and notarized by Apple.
 
@@ -95,7 +99,7 @@ Most keys are those of [k9s](https://k9scli.io).
 
 ## Releasing
 
-Every push to `main` is checked and built. Pushing a tag such as `v1.2.3` also publishes a release with a disk image of that version:
+Every push to `main` is checked and built. Pushing a tag such as `v1.2.3` also publishes a release with a disk image of that version, and updates the cask in [the Homebrew tap](https://github.com/elsescape/homebrew-tap) unless it is a preview such as `v1.2.3-beta.1`:
 
 ```sh
 git tag v1.2.3 && git push origin v1.2.3

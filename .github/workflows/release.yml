@@ -13,6 +13,9 @@ jobs:
   release:
     runs-on: macos-26
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
+      sha256: ${{ steps.publish.outputs.sha256 }}
     env:
       TAG: ${{ github.ref_name }}
       GH_TOKEN: ${{ github.token }}
@@ -60,12 +63,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Publish the disk image
+        id: publish
         if: github.ref_type == 'tag'
         run: |
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           cd target/macos
           shasum -a 256 "Sail-$VERSION.dmg" > "Sail-$VERSION.dmg.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d' ' -f1 "Sail-$VERSION.dmg.sha256")" >> "$GITHUB_OUTPUT"
           gh release create "$TAG" "Sail-$VERSION.dmg" "Sail-$VERSION.dmg.sha256" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sail $VERSION" --generate-notes \
             ${flags[@]+"${flags[@]}"}
+
+  homebrew:
+    needs: release
+    # Not for previews, nor while Homebrew could not download the disk image.
+    if: >-
+      github.ref_type == 'tag' && startsWith(github.ref_name, 'v') &&
+      !contains(github.ref_name, '-') && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      SHA256: ${{ needs.release.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: sail
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: elsescape/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+      - name: Publish the cask
+        working-directory: tap
+        run: |
+          mkdir -p Casks
+          ../sail/scripts/cask.sh "$VERSION" "$SHA256" > Casks/sail.rb
+          git add Casks/sail.rb
+          if git diff --cached --quiet; then exit; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --message "sail $VERSION"
+          git push
