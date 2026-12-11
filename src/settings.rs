@@ -1,6 +1,7 @@
 //! What Sail remembers between launches.
 
 use std::{
+    collections::BTreeMap,
     env, fs, io,
     path::{Path, PathBuf},
     time::Duration,
@@ -50,10 +51,20 @@ impl Layout {
     }
 }
 
+/// What is written to disk.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+struct Saved {
+    #[serde(flatten)]
+    layout: Layout,
+    /// The namespaces with keys of their own, by context.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    namespaces: BTreeMap<String, Vec<String>>,
+}
+
 #[derive(Default)]
 struct Settings {
-    layout: Layout,
-    /// Where the layout is saved; nothing is saved without it.
+    saved: Saved,
+    /// Where they are saved; nothing is saved without it.
     path: Option<PathBuf>,
     /// A change that is yet to be saved.
     pending_save: Option<Task<()>>,
@@ -64,9 +75,9 @@ impl Global for Settings {}
 /// Loads the saved settings, and saves later changes to them.
 pub fn init(cx: &mut App) {
     let path = settings_path();
-    let layout = path.as_deref().map(load).unwrap_or_default();
+    let saved = path.as_deref().map(load).unwrap_or_default();
     cx.set_global(Settings {
-        layout,
+        saved,
         path,
         pending_save: None,
     });
@@ -82,20 +93,36 @@ pub fn init(cx: &mut App) {
 
 pub fn layout(cx: &App) -> Layout {
     cx.try_global::<Settings>()
-        .map_or_else(Layout::default, |settings| settings.layout)
+        .map_or_else(Layout::default, |settings| settings.saved.layout)
 }
 
 /// Changes the layout of every tab, and remembers it for the next launch.
 pub fn update_layout(cx: &mut App, change: impl FnOnce(&mut Layout)) {
     let mut layout = layout(cx);
     change(&mut layout);
-    let save_later = cx.spawn(async move |cx| {
+    cx.default_global::<Settings>().saved.layout = layout.valid();
+    save_later(cx);
+}
+
+/// The namespaces that were used before in a context.
+pub fn namespaces(context: &str, cx: &App) -> Vec<String> {
+    cx.try_global::<Settings>()
+        .and_then(|settings| settings.saved.namespaces.get(context).cloned())
+        .unwrap_or_default()
+}
+
+pub fn set_namespaces(context: &str, namespaces: Vec<String>, cx: &mut App) {
+    let saved = &mut cx.default_global::<Settings>().saved;
+    saved.namespaces.insert(context.into(), namespaces);
+    save_later(cx);
+}
+
+fn save_later(cx: &mut App) {
+    let task = cx.spawn(async move |cx| {
         cx.background_executor().timer(SAVE_DELAY).await;
         cx.update(save);
     });
-    let settings = cx.default_global::<Settings>();
-    settings.layout = layout.valid();
-    settings.pending_save = Some(save_later);
+    cx.default_global::<Settings>().pending_save = Some(task);
 }
 
 /// Sets the zoom, as far as it makes sense.
@@ -111,27 +138,30 @@ fn save(cx: &mut App) {
         task.detach();
     }
     if let Some(path) = &settings.path
-        && let Err(error) = write(path, &settings.layout)
+        && let Err(error) = write(path, &settings.saved)
     {
         eprintln!("cannot save settings to {}: {error}", path.display());
     }
 }
 
-fn load(path: &Path) -> Layout {
-    fs::read(path)
+fn load(path: &Path) -> Saved {
+    let saved: Saved = fs::read(path)
         .ok()
-        .and_then(|json| serde_json::from_slice::<Layout>(&json).ok())
-        .unwrap_or_default()
-        .valid()
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default();
+    Saved {
+        layout: saved.layout.valid(),
+        ..saved
+    }
 }
 
-fn write(path: &Path, layout: &Layout) -> io::Result<()> {
+fn write(path: &Path, saved: &Saved) -> io::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
     }
     // Renaming keeps the old file intact if writing fails halfway.
     let unfinished = path.with_extension("json.tmp");
-    fs::write(&unfinished, serde_json::to_vec_pretty(layout)?)?;
+    fs::write(&unfinished, serde_json::to_vec_pretty(saved)?)?;
     fs::rename(unfinished, path)
 }
 
@@ -157,7 +187,7 @@ mod tests {
     fn saves_the_layout_and_loads_it_again(cx: &mut TestAppContext) {
         let folder = env::temp_dir().join(format!("sail-settings-{}", std::process::id()));
         let path = folder.join("settings.json");
-        assert_eq!(load(&path), Layout::default());
+        assert_eq!(load(&path), Saved::default());
 
         let layout = Layout {
             left_width: 300.0,
@@ -174,16 +204,21 @@ mod tests {
             });
             update_layout(cx, |current| *current = layout);
             assert_eq!(super::layout(cx), layout);
+            set_namespaces("dev", vec!["web".into()], cx);
+            assert_eq!(namespaces("dev", cx), ["web"]);
+            assert!(namespaces("prod", cx).is_empty());
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
-        assert_eq!(load(&path), layout);
+        let saved = load(&path);
+        assert_eq!(saved.layout, layout);
+        assert_eq!(saved.namespaces["dev"], ["web"]);
 
         fs::write(&path, r#"{"right_width": 640.0, "zoom": 0, "unknown": 1}"#).unwrap();
-        assert_eq!(load(&path).right_width, 640.0);
-        assert_eq!(load(&path).zoom, MIN_ZOOM);
+        assert_eq!(load(&path).layout.right_width, 640.0);
+        assert_eq!(load(&path).layout.zoom, MIN_ZOOM);
         fs::write(&path, "not json").unwrap();
-        assert_eq!(load(&path), Layout::default());
+        assert_eq!(load(&path), Saved::default());
         fs::remove_dir_all(folder).unwrap();
     }
 }

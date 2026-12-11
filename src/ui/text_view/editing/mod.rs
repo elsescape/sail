@@ -463,6 +463,38 @@ mod tests {
     }
 
     #[gpui::test]
+    fn composes_chinese(cx: &mut TestAppContext) {
+        use gpui::EntityInputHandler as _;
+
+        let (view, cx) = open("名: 旧\nb: 1", cx);
+        cx.simulate_keystrokes("end");
+        // As the input method sends it, with ranges in UTF-16.
+        for (step, end) in [("n", 1), ("ni", 2), ("ni h", 4), ("ni hao", 6)] {
+            view.update_in(cx, |view, window, cx| {
+                view.replace_and_mark_text_in_range(None, step, Some(end..end), window, cx);
+                let marked = view.marked_text_range(window, cx).unwrap();
+                assert_eq!(marked, 4..4 + end);
+            });
+        }
+        view.update_in(cx, |view, window, cx| {
+            view.replace_text_in_range(None, "你好", window, cx);
+            assert_eq!(view.marked_text_range(window, cx), None);
+        });
+        assert_eq!(text(&view, cx), "名: 旧你好\nb: 1");
+        // Giving up leaves nothing behind.
+        view.update_in(cx, |view, window, cx| {
+            view.replace_and_mark_text_in_range(None, "shi", Some(3..3), window, cx);
+            view.replace_and_mark_text_in_range(None, "", Some(0..0), window, cx);
+        });
+        assert_eq!(text(&view, cx), "名: 旧你好\nb: 1");
+        cx.simulate_keystrokes("backspace left backspace");
+        assert_eq!(text(&view, cx), "名: 你\nb: 1");
+        // One step per stretch of typing, not per letter of pinyin.
+        cx.simulate_keystrokes("cmd-z cmd-z cmd-z");
+        assert_eq!(text(&view, cx), "名: 旧\nb: 1");
+    }
+
+    #[gpui::test]
     fn cuts_and_pastes_lines(cx: &mut TestAppContext) {
         let (view, cx) = open("one\ntwo\nthree", cx);
         cx.simulate_keystrokes("shift-down shift-right cmd-x");

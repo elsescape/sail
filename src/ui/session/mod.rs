@@ -44,6 +44,7 @@ use super::{
     manifest::Manifest,
 };
 use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
+use crate::settings;
 
 pub enum Connection {
     Connecting,
@@ -116,6 +117,10 @@ impl Session {
             async {}
         })
         .detach();
+        let mut favorites = settings::namespaces(&context, cx);
+        if favorites.is_empty() {
+            favorites.push("default".into());
+        }
         let mut session = Self {
             focus_handle: cx.focus_handle(),
             context,
@@ -128,7 +133,7 @@ impl Session {
             },
             history: Vec::new(),
             future: Vec::new(),
-            favorites: vec!["default".into()],
+            favorites,
             table: Table::default(),
             visible: Vec::new(),
             column_widths: Vec::new(),

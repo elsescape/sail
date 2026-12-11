@@ -5,6 +5,7 @@ use gpui::{Context, SharedString};
 use super::{Pane, Session, bottom::BottomTab, rows::RowKey};
 use crate::{
     k8s::{self, CATALOG, ListQuery, Resource, Table},
+    settings,
     ui::{detail::Detail, logs::Logs, manifest::Manifest},
 };
 
@@ -76,7 +77,7 @@ impl Session {
         if view.origin.is_none()
             && let Some(namespace) = &view.query.namespace
         {
-            self.remember_namespace(namespace.clone());
+            self.remember_namespace(namespace.clone(), cx);
         }
         let current = self.leave_view(cx);
         self.history.push(current);
@@ -87,12 +88,13 @@ impl Session {
     }
 
     /// Gives a namespace a key of its own.
-    pub(super) fn remember_namespace(&mut self, namespace: String) {
+    pub(super) fn remember_namespace(&mut self, namespace: String, cx: &mut Context<Self>) {
         if !self.favorites.contains(&namespace) {
             if self.favorites.len() == MAX_FAVORITES {
                 self.favorites.remove(0);
             }
             self.favorites.push(namespace);
+            settings::set_namespaces(&self.context, self.favorites.clone(), cx);
         }
     }
 
