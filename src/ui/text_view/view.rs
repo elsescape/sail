@@ -1,11 +1,11 @@
 use std::ops::Range;
 
 use gpui::{
-    Context, Entity, ListHorizontalSizingBehavior, MouseButton, SharedString, Window, div,
-    prelude::*, rgb, uniform_list,
+    Context, ElementInputHandler, Entity, ListHorizontalSizingBehavior, MouseButton, SharedString,
+    Window, canvas, div, prelude::*, rgb, uniform_list,
 };
 
-use super::{Content, TextView, line::LINE_HEIGHT};
+use super::{Content, EDITOR_CONTEXT, TextView, line::LINE_HEIGHT};
 use crate::{
     assets::Icon,
     ui::{
@@ -94,6 +94,29 @@ impl Render for TextView {
             Content::Text(_) if self.lines.is_empty() => message("No output".into(), theme::MUTED),
             Content::Text(_) => self.render_lines(cx).into_any_element(),
         };
+        let body = div().relative().flex_1().min_h_0().child(body);
+        let body = match &self.editing {
+            Some(editing) => {
+                let focus_handle = editing.focus_handle.clone();
+                let view = cx.entity();
+                body.key_context(EDITOR_CONTEXT)
+                    .track_focus(&focus_handle)
+                    .on_action(cx.listener(Self::move_cursor))
+                    .on_action(cx.listener(Self::edit_text))
+                    .child(
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, (), window, cx| {
+                                let handler = ElementInputHandler::new(bounds, view);
+                                window.handle_input(&focus_handle, handler, cx);
+                            },
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+            }
+            None => body,
+        };
         let stop_selecting = |this: &mut Self| this.selecting = false;
         div()
             .size_full()
@@ -108,6 +131,6 @@ impl Render for TextView {
                 cx.listener(move |this, _, _, _| stop_selecting(this)),
             )
             .children(self.render_search(cx))
-            .child(div().flex_1().min_h_0().child(body))
+            .child(body)
     }
 }

@@ -68,14 +68,34 @@ impl Selection {
         self.head = position;
     }
 
+    /// The end that moves.
+    pub fn head(&self) -> Position {
+        self.head
+    }
+
+    pub fn start(&self) -> Position {
+        self.anchor.min(self.head)
+    }
+
+    pub fn end(&self) -> Position {
+        self.anchor.max(self.head)
+    }
+
+    /// The selection with both of its ends changed.
+    pub fn map(self, change: impl Fn(Position) -> Position) -> Self {
+        Self {
+            anchor: change(self.anchor),
+            head: change(self.head),
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.anchor == self.head
     }
 
     /// The selected bytes of a line that is `len` bytes long.
     pub fn range_in_line(&self, line: usize, len: usize) -> Range<usize> {
-        let start = self.anchor.min(self.head);
-        let end = self.anchor.max(self.head);
+        let (start, end) = (self.start(), self.end());
         if line < start.line || line > end.line {
             return 0..0;
         }

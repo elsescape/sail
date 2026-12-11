@@ -5,7 +5,7 @@ use gpui::{
     transparent_black,
 };
 
-use super::{Session, dividers::Divider};
+use super::{Session, bottom::BottomTab, dividers::Divider};
 use crate::{
     settings::{self, Layout},
     ui::{
@@ -18,6 +18,8 @@ use crate::{
 const MIN_PANE_WIDTH: f32 = 150.0;
 /// The width of a collapsed side pane.
 const STRIP_WIDTH: f32 = 39.0;
+/// How much of the height the bottom pane has at least while editing.
+const EDITOR_SHARE: f32 = 0.6;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and hints around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
@@ -99,8 +101,14 @@ impl Session {
     pub(super) fn move_by(&mut self, rows: isize, cx: &mut Context<Self>) {
         match self.pane {
             Pane::Table => self.select(self.selected.saturating_add_signed(rows), cx),
-            Pane::Bottom => self.logs.read(cx).text().read(cx).scroll_by(rows, cx),
-            Pane::Detail => self.detail.read(cx).text().read(cx).scroll_by(rows, cx),
+            Pane::Bottom => {
+                if let Some(text) = self.bottom_text(cx) {
+                    text.read(cx).scroll_by(rows, cx);
+                }
+            }
+            Pane::Detail => self
+                .detail
+                .update(cx, |detail, cx| detail.scroll_by(rows, cx)),
         }
         cx.notify();
     }
@@ -108,8 +116,14 @@ impl Session {
     pub(super) fn move_to(&mut self, row: usize, cx: &mut Context<Self>) {
         match self.pane {
             Pane::Table => self.select(row, cx),
-            Pane::Bottom => self.logs.read(cx).text().read(cx).scroll_to(row),
-            Pane::Detail => self.detail.read(cx).text().read(cx).scroll_to(row),
+            Pane::Bottom => {
+                if let Some(text) = self.bottom_text(cx) {
+                    text.read(cx).scroll_to(row);
+                }
+            }
+            Pane::Detail => self
+                .detail
+                .update(cx, |detail, cx| detail.scroll_to(row, cx)),
         }
         cx.notify();
     }
@@ -124,13 +138,12 @@ impl Session {
 
     /// What is left of the details when collapsed: an icon for each thing they can show.
     pub(super) fn render_detail_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let modes = self.detail.read(cx).modes();
         strip("detail-strip")
             .border_l_1()
-            .children(modes.iter().map(|&mode| {
+            .children(Mode::ALL.map(|mode| {
                 icon_button(mode.label(), mode.icon(), theme::MUTED)
                     .size(theme::scaled(26.))
-                    .tooltip(tooltip(mode.label(), ""))
+                    .tooltip(tooltip(mode.label(), mode.keys()))
                     .on_click(cx.listener(move |this, _, _, cx| this.show_detail(mode, cx)))
             }))
     }
@@ -175,8 +188,13 @@ impl Session {
         if self.has_zoomed_bottom() {
             return panes.child(self.render_bottom(None, cx));
         }
-        let layout = settings::layout(cx);
-        let layout = fit(layout, panes_size(window, layout.zoom));
+        let mut layout = settings::layout(cx);
+        let available = panes_size(window, layout.zoom);
+        let is_editing = self.manifest.read(cx).is_editing();
+        if is_editing && self.visible_tab() == Some(BottomTab::Manifest) {
+            layout.logs_height = layout.logs_height.max(available.height * EDITOR_SHARE);
+        }
+        let layout = fit(layout, available);
         let middle = div()
             .flex_1()
             .min_w_0()
@@ -184,7 +202,7 @@ impl Session {
             .flex()
             .flex_col()
             .child(self.render_table(filtering, cx))
-            .when(self.has_collapsed_bottom(), |middle| {
+            .when(self.visible_tab().is_none(), |middle| {
                 middle.child(self.render_bottom_bar(cx))
             })
             .when(self.visible_tab().is_some(), |middle| {

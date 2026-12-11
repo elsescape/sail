@@ -2,10 +2,10 @@
 
 use gpui::{Context, SharedString};
 
-use super::{Pane, Session, rows::RowKey};
+use super::{Pane, Session, bottom::BottomTab, rows::RowKey};
 use crate::{
     k8s::{self, CATALOG, ListQuery, Resource, Table},
-    ui::{detail::Detail, logs::Logs},
+    ui::{detail::Detail, logs::Logs, manifest::Manifest},
 };
 
 /// What the table lists.
@@ -103,6 +103,7 @@ impl Session {
         self.focus_pane(Pane::Table, cx);
         self.detail.update(cx, Detail::clear);
         self.logs.update(cx, Logs::clear);
+        self.manifest.update(cx, Manifest::clear);
         self.reload(cx);
     }
 
@@ -120,7 +121,7 @@ impl Session {
         };
         match object.resource.qualified_name().as_str() {
             _ if object.container.is_some() => {
-                self.show_logs(cx);
+                self.show_tab(BottomTab::Logs, cx);
                 self.focus_pane(Pane::Bottom, cx);
             }
             "pods" => {

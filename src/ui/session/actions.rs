@@ -10,6 +10,7 @@ use crate::{
         commands::*,
         detail::{Detail, Mode},
         logs::Logs,
+        manifest::{self, Manifest},
         text_view::TextView,
     },
 };
@@ -19,7 +20,7 @@ const PAGE: isize = 20;
 impl Session {
     /// Makes `root` respond to everything that can be done in a session.
     pub(super) fn register_actions(root: Div, cx: &mut Context<Self>) -> Div {
-        let root = Self::register_search_actions(root, cx);
+        let root = Self::register_text_actions(root, cx);
         root.on_action(cx.listener(Self::start_filter))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::cancel))
@@ -39,9 +40,14 @@ impl Session {
             .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
                 this.show_detail(Mode::Describe, cx);
             }))
-            .on_action(cx.listener(|this, _: &ShowYaml, _, cx| this.show_detail(Mode::Yaml, cx)))
-            .on_action(cx.listener(|this, _: &ShowDecoded, _, cx| {
-                this.show_detail(Mode::Decoded, cx);
+            .on_action(cx.listener(|this, _: &ShowEvents, _, cx| {
+                this.show_detail(Mode::Events, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleYaml, _, cx| {
+                this.toggle_manifest(manifest::Mode::Yaml, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDecoded, _, cx| {
+                this.toggle_manifest(manifest::Mode::Decoded, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
             .on_action(cx.listener(|this, _: &ZoomBottom, window, cx| {
@@ -123,6 +129,10 @@ impl Session {
         if self.close_search(window, cx) {
             return;
         }
+        if self.is_editing(window, cx) {
+            self.cancel_edit(window, cx);
+            return;
+        }
         let filtering = self.is_filtering(window, cx);
         window.focus(&self.focus_handle, cx);
         for text in self.texts(cx) {
@@ -144,6 +154,7 @@ impl Session {
             self.reload(cx);
             self.detail.update(cx, Detail::reload);
             self.logs.update(cx, Logs::reload);
+            self.manifest.update(cx, Manifest::reload);
         }
     }
 
@@ -158,25 +169,31 @@ impl Session {
 
     /// The blocks of text on screen, starting with the focused one.
     pub(super) fn texts(&self, cx: &App) -> Vec<Entity<TextView>> {
-        let detail = self.detail.read(cx).text().clone();
-        let logs = self.logs.read(cx).text().clone();
-        if !self.has_logs_pane() {
-            vec![detail]
-        } else if self.pane == Pane::Bottom {
-            vec![logs, detail]
+        let detail = self.detail.read(cx);
+        let detail = (detail.mode() == Mode::Describe).then(|| detail.text().clone());
+        let bottom = self.bottom_text(cx);
+        let texts = if self.pane == Pane::Bottom {
+            [bottom, detail]
         } else {
-            vec![detail, logs]
-        }
+            [detail, bottom]
+        };
+        texts.into_iter().flatten().collect()
     }
 
-    /// Selects all logs if they are focused, or else all details.
+    /// The text to act on: what the bottom pane shows if it is focused, or else the description.
+    pub(super) fn focus_text(&mut self, cx: &mut Context<Self>) -> Entity<TextView> {
+        if let Some(text) = self.bottom_text(cx).filter(|_| self.pane == Pane::Bottom) {
+            return text;
+        }
+        self.focus_pane(Pane::Detail, cx);
+        self.show_detail(Mode::Describe, cx);
+        self.detail.read(cx).text().clone()
+    }
+
+    /// Selects all text in the focused pane.
     pub(super) fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
-        if self.pane != Pane::Bottom || !self.has_logs_pane() {
-            self.focus_pane(Pane::Detail, cx);
-        }
-        if let Some(text) = self.texts(cx).first() {
-            text.update(cx, TextView::select_all);
-        }
+        let text = self.focus_text(cx);
+        text.update(cx, TextView::select_all);
     }
 
     pub(super) fn copy_selection(
@@ -202,7 +219,14 @@ impl Session {
     }
 
     pub(super) fn copy_detail(&mut self, _: &CopyDetail, _: &mut Window, cx: &mut Context<Self>) {
-        let text = self.detail.read(cx).text().clone();
-        text.update(cx, TextView::copy_all);
+        let bottom = self.bottom_text(cx).filter(|_| self.pane == Pane::Bottom);
+        let detail = self.detail.read(cx);
+        match bottom {
+            Some(text) => text.update(cx, TextView::copy_all),
+            None if detail.mode() == Mode::Events => {
+                self.detail.update(cx, |detail, cx| detail.copy_events(cx));
+            }
+            None => detail.text().clone().update(cx, TextView::copy_all),
+        }
     }
 }

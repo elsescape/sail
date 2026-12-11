@@ -6,6 +6,7 @@ mod bottom_bar;
 mod changes;
 mod data;
 mod dividers;
+mod edit;
 mod explorer;
 mod header;
 mod hints;
@@ -17,12 +18,12 @@ mod shells;
 mod table;
 
 use gpui::{
-    App, Context, Entity, EntityId, FocusHandle, Focusable, SharedString, Task,
-    UniformListScrollHandle, Window, deferred, div, prelude::*,
+    App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,
+    Window, deferred, div, prelude::*,
 };
 
 use self::{
-    bottom::BottomSize,
+    bottom::{BottomSize, BottomState, BottomTab},
     changes::{Notice, Question},
     navigation::{HistoryEntry, View},
     panes::Pane,
@@ -34,6 +35,7 @@ use super::{
     components::text_input::{self, TextInput},
     detail::Detail,
     logs::Logs,
+    manifest::Manifest,
 };
 use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
 
@@ -68,12 +70,15 @@ pub struct Session {
     filter: Entity<TextInput>,
     detail: Entity<Detail>,
     logs: Entity<Logs>,
+    manifest: Entity<Manifest>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
     bottom_size: BottomSize,
     shells: Vec<Shell>,
-    /// The shell that the bottom pane shows, or else it shows the logs.
-    shell: Option<EntityId>,
+    /// What the bottom pane shows, if that makes sense for what is selected.
+    preferred_tab: BottomTab,
+    /// What the bottom pane was like before editing, to go back to.
+    before_edit: Option<BottomState>,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -114,11 +119,13 @@ impl Session {
             filter,
             detail: cx.new(Detail::new),
             logs: cx.new(Logs::new),
+            manifest: cx.new(Manifest::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
             bottom_size: BottomSize::Collapsed,
             shells: Vec::new(),
-            shell: None,
+            preferred_tab: BottomTab::Logs,
+            before_edit: None,
             active: false,
             connecting: None,
             listing: None,
@@ -154,6 +161,8 @@ impl Session {
         if self.active != active {
             self.active = active;
             self.reload(cx);
+            self.detail
+                .update(cx, |detail, cx| detail.set_active(active, cx));
         }
     }
 }
@@ -164,6 +173,7 @@ impl Focusable for Session {
             Some(question) => question.dialog.focus_handle(cx),
             None => self
                 .focused_shell(cx)
+                .or_else(|| self.focused_editor(cx))
                 .unwrap_or_else(|| self.focus_handle.clone()),
         }
     }
@@ -177,7 +187,8 @@ impl Render for Session {
         let typing = filtering
             || self.question.is_some()
             || self.typing_in_shell(window, cx)
-            || self.searched_text(window, cx).is_some();
+            || self.searched_text(window, cx).is_some()
+            || self.is_editing(window, cx);
         let root = div()
             .track_focus(&self.focus_handle)
             .when(!typing, |session| session.key_context(SESSION_CONTEXT))

@@ -2,11 +2,15 @@
 //!
 //! Everything here is independent of the UI, and read-only except for [`Change`] and [`ShellCommand`].
 
+mod age;
 mod change;
 mod cluster;
 mod container;
 mod context;
+mod edit;
+mod event;
 mod kubectl;
+mod quantity;
 mod query;
 mod resource;
 mod runtime;
@@ -14,12 +18,17 @@ mod secret;
 mod selector;
 mod shell;
 mod table;
+mod usage;
 
 pub use change::Change;
 pub use cluster::Cluster;
 pub use context::{ContextEntry, load_contexts};
+pub use edit::{Draft, Edit};
+pub use event::Event;
+pub use quantity::{format_cpu, format_memory};
 pub use query::{ListQuery, ObjectRef};
 pub use resource::{CATALOG, CatalogEntry, Resource};
 pub use runtime::spawn;
 pub use shell::ShellCommand;
 pub use table::{Row, SortOrder, Table};
+pub use usage::{Meter, Metrics, Part, Usage};

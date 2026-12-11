@@ -1,5 +1,6 @@
 //! A scrollable block of text that can be selected and copied.
 
+mod editing;
 mod folds;
 mod highlight;
 mod line;
@@ -16,12 +17,14 @@ use gpui::{
 };
 
 use self::{
+    editing::Editing,
     folds::Folds,
     line::{LINE_HEIGHT, display_line},
     search::Search,
     selection::{Position, Selection},
 };
 pub use self::{
+    editing::{KEY_CONTEXT as EDITOR_CONTEXT, bind_keys},
     search::KEY_CONTEXT as SEARCH_CONTEXT,
     view::{copy_button, fold_button},
 };
@@ -59,6 +62,8 @@ pub struct TextView {
     /// Position in `rows` of the widest one.
     longest: usize,
     search: Option<Search>,
+    /// Set if the text can be changed.
+    editing: Option<Editing>,
     scroll: UniformListScrollHandle,
     loading: Option<Task<()>>,
     selection: Option<Selection>,
@@ -78,6 +83,7 @@ impl TextView {
             rows: Vec::new(),
             longest: 0,
             search: None,
+            editing: None,
             scroll: UniformListScrollHandle::new(),
             loading: None,
             selection: None,
@@ -106,9 +112,14 @@ impl TextView {
         self.set_content(Content::Empty, cx);
     }
 
+    /// Shows that there is no text to show.
+    pub fn show_error(&mut self, error: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.set_content(Content::Error(error.into()), cx);
+    }
+
     fn show(&mut self, result: Result<String>, cx: &mut Context<Self>) {
         match result {
-            Err(error) => self.set_content(Content::Error(format!("{error:#}").into()), cx),
+            Err(error) => self.show_error(format!("{error:#}"), cx),
             Ok(text) => {
                 let lines = text.lines().map(display_line).collect();
                 self.set_content(Content::Text(text), cx);
@@ -152,8 +163,8 @@ impl TextView {
     /// Finds out which lines are on screen after folding.
     fn update_rows(&mut self, cx: &mut Context<Self>) {
         self.rows = match self.syntax {
-            Syntax::Fields => self.folds.visible(),
-            Syntax::Logs => (0..self.lines.len()).collect(),
+            Syntax::Fields if self.editing.is_none() => self.folds.visible(),
+            _ => (0..self.lines.len()).collect(),
         };
         self.longest = (0..self.rows.len())
             .max_by_key(|&row| {
@@ -200,6 +211,7 @@ impl TextView {
         let Some(position) = self.existing(position) else {
             return;
         };
+        self.settle();
         self.selecting = clicks == 1;
         self.selection = Some(match clicks {
             1 => Selection::at(position),
@@ -233,7 +245,9 @@ impl TextView {
     }
 
     pub fn clear_selection(&mut self, cx: &mut Context<Self>) {
-        self.selection = None;
+        // The cursor has to stay somewhere.
+        let cursor = Selection::at(self.cursor());
+        self.selection = self.editing.is_some().then_some(cursor);
         cx.notify();
     }
 
@@ -244,10 +258,12 @@ impl TextView {
 
     /// Copies everything, including what is cut off from long lines.
     pub fn copy_all(&mut self, cx: &mut Context<Self>) {
-        let Some(text) = self.text() else {
-            return;
+        let text = match self.text() {
+            Some(_) if self.editing.is_some() => self.edited_text(),
+            Some(text) => text.to_string(),
+            None => return,
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
         self.copied = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(COPIED_NOTICE).await;
             this.update(cx, |this, cx| {

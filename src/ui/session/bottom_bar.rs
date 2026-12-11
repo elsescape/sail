@@ -7,7 +7,8 @@ use crate::{
     assets::Icon,
     ui::{
         components::{icon, icon_button, tab, tooltip},
-        text_view::copy_button,
+        manifest::Mode,
+        text_view::{copy_button, fold_button},
         theme,
     },
 };
@@ -16,20 +17,47 @@ impl Session {
     /// The tabs and buttons of the pane, which is all there is of it while it is collapsed.
     pub(super) fn render_bottom_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let visible = self.visible_tab();
-        let selected_shell = match visible {
-            Some(BottomTab::Shell(ix)) => Some(ix),
-            _ => None,
-        };
+        let manifest = self.manifest.read(cx);
+        let editor_title = manifest.editor_title(cx);
+        let is_editing = editor_title.is_some();
         let logs = self.view.resource.has_logs().then(|| {
-            tab("logs-tab", Icon::Logs, "Logs".into(), self.has_logs_pane())
-                .tooltip(tooltip("Logs", "l"))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.show_logs(cx);
-                    this.focus_bottom(window, cx);
-                }))
+            tab(
+                "logs-tab",
+                Icon::Logs,
+                "Logs".into(),
+                visible == Some(BottomTab::Logs),
+            )
+            .flex_none()
+            .tooltip(tooltip("Logs", "l"))
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.show_tab(BottomTab::Logs, cx);
+                this.focus_bottom(window, cx);
+            }))
         });
-        let shells = self.shells.iter().enumerate().map(|(ix, shell)| {
+        let modes = Mode::of(&self.view.resource);
+        // While editing, that is all there is to do.
+        let modes = if is_editing { &modes[..1] } else { modes };
+        let manifests: Vec<_> = modes
+            .iter()
+            .map(|&mode| {
+                let (glyph, label) = if is_editing {
+                    (Icon::Edit, "Edit")
+                } else {
+                    (mode.icon(), mode.label())
+                };
+                let selected = self.has_manifest(mode, cx);
+                tab(mode.label(), glyph, label.into(), selected)
+                    .flex_none()
+                    .tooltip(tooltip(label, if is_editing { "" } else { mode.keys() }))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.show_manifest(mode, cx);
+                        this.focus_bottom(window, cx);
+                    }))
+            })
+            .collect();
+        let shells = self.shells.iter().map(|shell| {
             let id = shell.terminal.entity_id();
             let name = SharedString::from(shell.object.short_name().to_string());
             let namespace = shell.object.namespace.as_deref().unwrap_or_default();
@@ -42,7 +70,7 @@ impl Session {
                 ("shell-tab", id),
                 Icon::Terminal,
                 name,
-                selected_shell == Some(ix),
+                visible == Some(BottomTab::Shell(id)),
             )
             .tooltip(tooltip(title, ""))
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -71,8 +99,9 @@ impl Session {
             .bg(rgb(theme::PANEL))
             .border_color(rgb(theme::BORDER))
             .children(logs)
+            .children(manifests)
             .children(shells);
-        if visible.is_none() {
+        let Some(visible) = visible else {
             return bar
                 .border_t_1()
                 .cursor_pointer()
@@ -80,15 +109,23 @@ impl Session {
                 .on_click(cx.listener(|this, _, window, cx| this.reopen_bottom(window, cx)))
                 .child(div().flex_1())
                 .child(icon(Icon::ChevronUp, theme::MUTED).mr_1());
-        }
+        };
         let (zoom_icon, zoom_label) = if self.has_zoomed_bottom() {
             (Icon::Minimize, "Restore")
         } else {
             (Icon::Maximize, "Fill the window")
         };
-        let logs = self.logs.read(cx);
-        let (title, logs_text) = (logs.title(), logs.text().clone());
-        let has_logs = self.has_logs_pane();
+        let title = match visible {
+            BottomTab::Logs => Some(self.logs.read(cx).title()),
+            BottomTab::Manifest => editor_title,
+            BottomTab::Shell(_) => None,
+        };
+        let buttons = (visible == BottomTab::Manifest)
+            .then(|| self.manifest.read(cx).editor_buttons())
+            .flatten();
+        let text = self.bottom_text(cx);
+        let fold = text.as_ref().and_then(|text| fold_button(text, cx));
+        let copy = text.map(|text| copy_button(&text, cx));
         bar.border_b_1()
             .child(
                 div()
@@ -106,9 +143,11 @@ impl Session {
                             this.toggle_zoomed_bottom(window, cx);
                         }
                     }))
-                    .when(has_logs, |bar| bar.child(div().truncate().child(title))),
+                    .children(title.map(|title| div().truncate().child(title))),
             )
-            .when(has_logs, |bar| bar.child(copy_button(&logs_text, cx)))
+            .children(buttons)
+            .children(fold)
+            .children(copy)
             .child(
                 icon_button("zoom", zoom_icon, theme::MUTED)
                     .tooltip(tooltip(zoom_label, ""))

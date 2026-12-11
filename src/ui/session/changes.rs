@@ -6,7 +6,7 @@ use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window,
 
 use super::{Pane, Session};
 use crate::{
-    k8s::{self, Change, Cluster, ObjectRef},
+    k8s::{self, Change, Cluster, Edit, ObjectRef},
     ui::components::dialog::{Dialog, DialogEvent, DialogText},
 };
 
@@ -14,14 +14,24 @@ const NOTICE_TIME: Duration = Duration::from_secs(5);
 /// Errors take longer to read.
 const ERROR_TIME: Duration = Duration::from_secs(20);
 
-/// A question about a change, and what it was asked about.
+/// A question that has to be answered first.
 pub(super) struct Question {
     pub(super) dialog: Entity<Dialog>,
-    cluster: Cluster,
-    /// Fixed when asking, as the selection can move while the rows refresh.
-    object: ObjectRef,
-    change: Change,
+    subject: Subject,
     _subscription: Subscription,
+}
+
+/// What a question is about.
+pub(super) enum Subject {
+    Change {
+        cluster: Cluster,
+        /// Fixed when asking, as the selection can move while the rows refresh.
+        object: ObjectRef,
+        change: Change,
+    },
+    Save(Edit),
+    /// Losing what was edited.
+    Discard,
 }
 
 /// How a change went.
@@ -51,22 +61,47 @@ impl Session {
         }
         // Show what is selected, and later how it went.
         self.focus_pane(Pane::Table, cx);
-        let dialog = cx.new(|cx| {
-            let dialog = Dialog::new(self.question_text(change, &object), window, cx);
+        let text = self.question_text(change, &object);
+        let subject = Subject::Change {
+            cluster,
+            object,
+            change,
+        };
+        let dialog = |window: &mut Window, cx: &mut Context<Dialog>| {
+            let dialog = Dialog::new(text, window, cx);
             match change {
                 Change::Scale(_) => dialog.with_input("Number of replicas", window, cx),
                 _ => dialog,
             }
-        });
+        };
+        self.ask(subject, dialog, window, cx);
+    }
+
+    pub(super) fn ask(
+        &mut self,
+        subject: Subject,
+        dialog: impl FnOnce(&mut Window, &mut Context<Dialog>) -> Dialog,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dialog = cx.new(|cx| dialog(window, cx));
         let subscription = cx.subscribe_in(&dialog, window, Self::on_answer);
         self.question = Some(Question {
             dialog,
-            cluster,
-            object,
-            change,
+            subject,
             _subscription: subscription,
         });
         cx.notify();
+    }
+
+    /// What tells one object from another.
+    pub(super) fn facts(context: &str, object: &ObjectRef) -> Vec<(&'static str, String)> {
+        let name = format!("{}/{}", object.resource.plural, object.name);
+        let mut facts = vec![("Name", name), ("Cluster", context.to_string())];
+        if let Some(namespace) = &object.namespace {
+            facts.insert(1, ("Namespace", namespace.clone()));
+        }
+        facts
     }
 
     fn question_text(&self, change: Change, object: &ObjectRef) -> DialogText {
@@ -83,16 +118,7 @@ impl Session {
             Change::Kill => Some("The pod gets no time to shut down cleanly."),
             _ => None,
         };
-        let mut facts = vec![
-            (
-                "Name",
-                format!("{}/{}", object.resource.plural, object.name),
-            ),
-            ("Cluster", self.context.clone()),
-        ];
-        if let Some(namespace) = &object.namespace {
-            facts.insert(1, ("Namespace", namespace.clone()));
-        }
+        let mut facts = Self::facts(&self.context, object);
         // What the table says now, such as 2/3.
         if let Change::Scale(_) = change
             && let Some(row) = self.selected_row()
@@ -121,24 +147,34 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(question) = &self.question else {
+        let Some(question) = &mut self.question else {
             return;
         };
-        let change = match (event, question.change) {
-            (DialogEvent::Dismissed, _) => None,
-            (DialogEvent::Confirmed(typed), Change::Scale(_)) => match typed.trim().parse() {
-                Ok(replicas) => Some(Change::Scale(replicas)),
+        if let DialogEvent::Confirmed(typed) = event
+            && let Subject::Change {
+                change: Change::Scale(replicas),
+                ..
+            } = &mut question.subject
+        {
+            match typed.trim().parse() {
+                Ok(typed) => *replicas = typed,
                 // Not a number; let the user correct it.
                 Err(_) => return,
-            },
-            (DialogEvent::Confirmed(_), change) => Some(change),
-        };
-        if let Some(question) = self.question.take()
-            && let Some(change) = change
-        {
-            self.apply_change(change, question.cluster, question.object, cx);
+            }
         }
+        let subject = self.question.take().map(|question| question.subject);
         window.focus(&self.focus_handle(cx), cx);
+        if let (DialogEvent::Confirmed(_), Some(subject)) = (event, subject) {
+            match subject {
+                Subject::Change {
+                    cluster,
+                    object,
+                    change,
+                } => self.apply_change(change, cluster, object, cx),
+                Subject::Save(edit) => self.apply_edit(edit, window, cx),
+                Subject::Discard => self.close_editor(window, cx),
+            }
+        }
         cx.notify();
     }
 

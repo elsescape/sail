@@ -8,14 +8,15 @@ use crate::ui::{
     terminal, text_view,
 };
 
-/// Where shortcuts work that a shell may also need.
-const OUTSIDE_SHELLS: &str = "Workspace && !Terminal";
+/// Where shortcuts work that shells and editors have their own use for.
+const OUTSIDE_SHELLS: &str = "Workspace && !Terminal && !TextEditor";
 
 pub fn bind_keys(cx: &mut App) {
     text_input::bind_keys(cx);
     picker::bind_keys(cx);
     dialog::bind_keys(cx);
     terminal::bind_keys(cx);
+    text_view::bind_keys(cx);
 
     let mut bindings = Vec::new();
     for command in commands() {
@@ -41,6 +42,7 @@ pub fn bind_keys(cx: &mut App) {
 
     let context = Some(SESSION_CONTEXT);
     cx.bind_keys([
+        KeyBinding::new("escape", Cancel, Some(text_view::EDITOR_CONTEXT)),
         KeyBinding::new("shift-enter", FindPrevious, Some(text_view::SEARCH_CONTEXT)),
         KeyBinding::new("cmd-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
         KeyBinding::new("cmd-shift-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
@@ -152,6 +154,22 @@ mod tests {
         }
         for keys in ["cmd-w", "cmd-p", "cmd-v", "ctrl-tab", "ctrl-`"] {
             assert!(is_bound(keys, cx), "{keys}");
+        }
+    }
+
+    #[gpui::test]
+    fn editors_never_change_the_cluster_by_accident(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let contexts = [WORKSPACE_CONTEXT, text_view::EDITOR_CONTEXT]
+            .map(|context| KeyContext::parse(context).unwrap());
+        for keys in ["ctrl-d", "ctrl-k"] {
+            let keys = [Keystroke::parse(keys).unwrap()];
+            cx.update(|cx| {
+                let keymap = cx.key_bindings();
+                let (bindings, _) = keymap.borrow().bindings_for_input(&keys, &contexts);
+                let names: Vec<_> = bindings.iter().map(|it| it.action().name()).collect();
+                assert_eq!(names, ["text_editor::EditText"]);
+            });
         }
     }
 

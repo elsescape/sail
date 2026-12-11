@@ -62,6 +62,11 @@ impl Workspace {
             return;
         }
         self.popup = None;
+        if self.tabs[ix].read(cx).has_changes(cx) {
+            self.activate(ix, window, cx);
+            self.tabs[ix].update(cx, |session, cx| session.ask_to_discard(window, cx));
+            return;
+        }
         self.tabs.remove(ix);
         let active = if ix < self.active {
             self.active - 1

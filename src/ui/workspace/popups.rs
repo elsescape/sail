@@ -237,7 +237,13 @@ impl Workspace {
     ) {
         match choice {
             Choice::Context { name, new_tab } => {
-                if !new_tab && self.session().is_some() {
+                if !new_tab && let Some(session) = self.session() {
+                    if session.read(cx).has_changes(cx) {
+                        session.clone().update(cx, |session, cx| {
+                            session.ask_to_discard(window, cx);
+                        });
+                        return;
+                    }
                     self.tabs[self.active] = cx.new(|cx| Session::new(name, cx));
                     self.activate(self.active, window, cx);
                 } else {

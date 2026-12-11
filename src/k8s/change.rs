@@ -1,6 +1,7 @@
 use super::Resource;
 
-/// A change to one object. These are the only ways Sail writes to a cluster.
+/// A change to one object. These and an [`Edit`](super::Edit) are the only ways
+/// Sail writes to a cluster.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     Delete,

@@ -1,28 +1,51 @@
-//! The right pane: describe, YAML or the decoded data of the selected object.
+//! The right pane: how the selected object is doing.
 
+mod events;
+mod usage;
 mod view;
 
 use std::time::Duration;
 
-use gpui::{Context, Entity, prelude::*};
+use anyhow::Result;
+use gpui::{Context, Entity, ScrollHandle, Task, point, prelude::*, px};
 
 use super::text_view::{DEBOUNCE, Syntax, TextView};
-use crate::k8s::{Cluster, ObjectRef};
+use crate::{
+    assets::Icon,
+    k8s::{self, Cluster, Event, ObjectRef, Usage},
+    settings,
+};
+
+/// How often to look for new events and usage. Metrics servers measure every 15 seconds.
+const WATCH_INTERVAL: Duration = Duration::from_secs(15);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Describe,
-    Yaml,
-    /// The decoded data of a secret.
-    Decoded,
+    Events,
 }
 
 impl Mode {
+    pub const ALL: [Self; 2] = [Self::Describe, Self::Events];
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Describe => "Describe",
-            Self::Yaml => "YAML",
-            Self::Decoded => "Decoded",
+            Self::Events => "Events",
+        }
+    }
+
+    pub fn keys(self) -> &'static str {
+        match self {
+            Self::Describe => "d",
+            Self::Events => "v",
+        }
+    }
+
+    pub fn icon(self) -> Icon {
+        match self {
+            Self::Describe => Icon::Info,
+            Self::Events => Icon::Bell,
         }
     }
 }
@@ -31,6 +54,14 @@ pub struct Detail {
     mode: Mode,
     target: Option<(Cluster, ObjectRef)>,
     text: Entity<TextView>,
+    /// Absent until they are loaded.
+    events: Option<Result<Vec<Event>>>,
+    events_scroll: ScrollHandle,
+    /// Absent until it is loaded, and for what does not use any.
+    usage: Option<Result<Usage>>,
+    /// Whether the pane is in the tab on screen; others do not poll.
+    active: bool,
+    watching: Vec<Task<()>>,
 }
 
 impl Detail {
@@ -39,9 +70,19 @@ impl Detail {
             mode: Mode::Describe,
             target: None,
             text: cx.new(|_| TextView::new(Syntax::Fields)),
+            events: None,
+            events_scroll: ScrollHandle::new(),
+            usage: None,
+            active: true,
+            watching: Vec::new(),
         }
     }
 
+    pub fn mode(&self) -> Mode {
+        self.mode
+    }
+
+    /// The description.
     pub fn text(&self) -> &Entity<TextView> {
         &self.text
     }
@@ -55,24 +96,33 @@ impl Detail {
         {
             return;
         }
+        self.events = None;
+        self.usage = None;
+        self.events_scroll = ScrollHandle::new();
         self.target = Some((cluster, object));
-        // Secret values only appear when asked for, not by moving through a list.
-        if !self.supports(self.mode) || self.mode == Mode::Decoded {
-            self.mode = Mode::Describe;
-        }
         self.load(DEBOUNCE, cx);
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.target = None;
+        self.events = None;
+        self.usage = None;
+        self.watching.clear();
         self.text.update(cx, TextView::clear);
         cx.notify();
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        if self.supports(mode) {
-            self.mode = mode;
-            self.load(Duration::ZERO, cx);
+        self.mode = mode;
+        cx.notify();
+    }
+
+    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
+        self.active = active;
+        if active {
+            self.watch(Duration::ZERO, cx);
+        } else {
+            self.watching.clear();
         }
     }
 
@@ -80,49 +130,105 @@ impl Detail {
         self.load(Duration::ZERO, cx);
     }
 
-    /// The modes that make sense for the object shown.
-    pub fn modes(&self) -> &'static [Mode] {
-        match &self.target {
-            Some((_, object)) if object.resource.is_secret() => {
-                &[Mode::Describe, Mode::Yaml, Mode::Decoded]
-            }
-            _ => &[Mode::Describe, Mode::Yaml],
-        }
-    }
-
-    /// Whether `mode` makes sense for the object shown.
-    pub fn supports(&self, mode: Mode) -> bool {
-        self.modes().contains(&mode)
-    }
-
     fn load(&mut self, delay: Duration, cx: &mut Context<Self>) {
         cx.notify();
         let Some((cluster, object)) = self.target.clone() else {
             return;
         };
-        let mode = self.mode;
-        let fetch = async move {
-            match mode {
-                Mode::Describe => cluster.describe(&object).await,
-                Mode::Yaml => cluster.yaml(&object).await,
-                Mode::Decoded => cluster.decode_secret(&object).await,
-            }
-        };
+        let fetch = async move { cluster.describe(&object).await };
         self.text.update(cx, |text, cx| text.load(delay, fetch, cx));
+        self.watch(delay, cx);
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use gpui::TestAppContext;
+    /// Loads events and usage now, and again at intervals.
+    fn watch(&mut self, delay: Duration, cx: &mut Context<Self>) {
+        self.watching.clear();
+        let Some((cluster, object)) = self.target.clone().filter(|_| self.active) else {
+            return;
+        };
+        let has_usage = object.resource.has_usage();
+        let events = {
+            let (cluster, object) = (cluster.clone(), object.clone());
+            Self::poll(
+                delay,
+                move || {
+                    let (cluster, object) = (cluster.clone(), object.clone());
+                    async move { cluster.events(&object).await }
+                },
+                |this, events| this.events = Some(events),
+                cx,
+            )
+        };
+        self.watching.push(events);
+        if has_usage {
+            self.watching.push(Self::poll(
+                delay,
+                move || {
+                    let (cluster, object) = (cluster.clone(), object.clone());
+                    async move { cluster.usage(&object).await }
+                },
+                |this, usage| this.usage = Some(usage),
+                cx,
+            ));
+        }
+    }
 
-    #[gpui::test]
-    fn ignores_modes_that_do_not_apply(cx: &mut TestAppContext) {
-        let detail = cx.new(Detail::new);
-        detail.update(cx, |detail, cx| {
-            detail.set_mode(Mode::Decoded, cx);
-            assert_eq!(detail.mode, Mode::Describe);
-        });
+    /// Fetches something now, and again at intervals while the pane is open.
+    fn poll<T: Send + 'static, F>(
+        delay: Duration,
+        fetch: impl Fn() -> F + 'static,
+        show: impl Fn(&mut Self, Result<T>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> Task<()>
+    where
+        F: Future<Output = Result<T>> + Send + 'static,
+    {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            loop {
+                let is_collapsed = cx.update(|cx| settings::layout(cx).right_collapsed);
+                if !is_collapsed {
+                    let result = k8s::spawn(fetch()).await;
+                    let shown = this.update(cx, |this, cx| {
+                        show(this, result);
+                        cx.notify();
+                    });
+                    if shown.is_err() {
+                        return;
+                    }
+                }
+                cx.background_executor().timer(WATCH_INTERVAL).await;
+            }
+        })
+    }
+
+    pub fn scroll_by(&self, lines: isize, cx: &mut Context<Self>) {
+        match self.mode {
+            Mode::Describe => self.text.read(cx).scroll_by(lines, cx),
+            Mode::Events => {
+                let list = &self.events_scroll;
+                let mut offset = list.offset();
+                let distance = events::LINE_HEIGHT * settings::layout(cx).zoom * lines as f32;
+                offset.y = (offset.y - px(distance)).clamp(-list.max_offset().y, px(0.));
+                list.set_offset(offset);
+                cx.notify();
+            }
+        }
+    }
+
+    pub fn scroll_to(&self, row: usize, cx: &mut Context<Self>) {
+        match self.mode {
+            Mode::Describe => self.text.read(cx).scroll_to(row),
+            Mode::Events => {
+                let list = &self.events_scroll;
+                let y = if row == 0 {
+                    px(0.)
+                } else {
+                    -list.max_offset().y
+                };
+                list.set_offset(point(px(0.), y));
+                cx.notify();
+            }
+        }
     }
 }

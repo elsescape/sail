@@ -1,34 +1,16 @@
-use gpui::{Context, SharedString, Window, div, prelude::*, rgb};
+use gpui::{Context, Window, div, prelude::*, rgb};
 
 use super::{Detail, Mode};
-use crate::{
-    assets::Icon,
-    ui::{
-        components::tab,
-        text_view::{copy_button, fold_button},
-        theme,
-    },
+use crate::ui::{
+    components::{tab, tooltip},
+    text_view::{copy_button, fold_button},
+    theme,
 };
-
-impl Mode {
-    pub fn icon(self) -> Icon {
-        match self {
-            Self::Describe => Icon::Info,
-            Self::Yaml => Icon::Code,
-            Self::Decoded => Icon::Key,
-        }
-    }
-}
 
 impl Detail {
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let title = self
-            .target
-            .as_ref()
-            .map_or_else(SharedString::default, |(_, object)| {
-                object.name.clone().into()
-            });
-        div()
+        let warnings = self.warnings();
+        let bar = div()
             .flex_none()
             .h(theme::scaled(theme::BAR_HEIGHT))
             .pl(theme::scaled(theme::TAB_GUTTER))
@@ -38,7 +20,8 @@ impl Detail {
             .gap_1()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
-            .children(self.modes().iter().map(|&mode| {
+            .children(Mode::ALL.map(|mode| {
+                let has_badge = mode == Mode::Events && warnings > 0;
                 tab(
                     mode.label(),
                     mode.icon(),
@@ -46,29 +29,38 @@ impl Detail {
                     mode == self.mode,
                 )
                 .flex_none()
+                .tooltip(tooltip(mode.label(), mode.keys()))
+                .when(has_badge, |tab| {
+                    tab.child(
+                        div()
+                            .text_color(rgb(theme::YELLOW))
+                            .child(warnings.to_string()),
+                    )
+                })
                 .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
             }))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .px_2()
-                    .truncate()
-                    .text_color(rgb(theme::MUTED))
-                    .child(title),
-            )
-            .children(fold_button(&self.text, cx))
-            .child(copy_button(&self.text, cx))
+            .child(div().flex_1());
+        match self.mode {
+            Mode::Describe => bar
+                .children(fold_button(&self.text, cx))
+                .child(copy_button(&self.text, cx)),
+            Mode::Events => bar.child(self.render_copy_events(cx)),
+        }
     }
 }
 
 impl Render for Detail {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match self.mode {
+            Mode::Describe => self.text.clone().into_any_element(),
+            Mode::Events => self.render_events(),
+        };
         div()
             .size_full()
             .flex()
             .flex_col()
             .child(self.render_header(cx))
-            .child(div().flex_1().min_h_0().child(self.text.clone()))
+            .child(div().flex_1().min_h_0().child(content))
+            .children(self.render_usage())
     }
 }

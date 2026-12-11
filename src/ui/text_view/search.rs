@@ -179,7 +179,7 @@ impl TextView {
     }
 
     /// Brings part of a line on screen that may be too far to the right.
-    fn scroll_sideways_to(&self, line: usize, range: Range<usize>, cx: &gpui::App) {
+    pub(super) fn scroll_sideways_to(&self, line: usize, range: Range<usize>, cx: &gpui::App) {
         let list = &self.scroll.0.borrow().base_handle;
         let zoom = settings::layout(cx).zoom;
         let x = |offset: usize| {

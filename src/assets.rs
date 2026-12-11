@@ -47,6 +47,7 @@ icons! {
     Copy "copy"
     Cylinder "cylinder"
     Database "database"
+    Edit "pencil"
     Fold "fold-vertical"
     Folder "folder"
     Gauge "gauge"

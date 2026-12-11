@@ -2,7 +2,7 @@
 
 use gpui::{Context, ScrollStrategy};
 
-use super::Session;
+use super::{Session, bottom::BottomTab};
 use crate::k8s::{CATALOG, ObjectRef, Row, SortOrder};
 
 #[derive(Clone, PartialEq)]
@@ -79,29 +79,34 @@ impl Session {
     /// Shows the selected object in the panes beside the table.
     pub(super) fn update_detail(&mut self, cx: &mut Context<Self>) {
         let target = self.cluster().cloned().zip(self.selected_object());
-        self.detail.update(cx, |detail, cx| match target {
-            // All containers share the details of their pod.
-            Some((cluster, object)) => {
-                let container = None;
-                detail.show_object(
-                    cluster,
-                    ObjectRef {
-                        container,
-                        ..object
-                    },
-                    cx,
-                );
-            }
+        // All containers share the details and YAML of their pod.
+        let whole = target.clone().map(|(cluster, object)| {
+            let container = None;
+            (
+                cluster,
+                ObjectRef {
+                    container,
+                    ..object
+                },
+            )
+        });
+        self.detail.update(cx, |detail, cx| match whole.clone() {
+            Some((cluster, object)) => detail.show_object(cluster, object, cx),
             None => detail.clear(cx),
         });
-        let target = self
-            .cluster()
-            .filter(|_| self.has_logs_pane())
-            .cloned()
-            .zip(self.selected_object());
-        self.logs.update(cx, |logs, cx| match target {
-            Some((cluster, object)) => logs.show_object(cluster, object, cx),
-            None => logs.clear(cx),
+        let visible = self.visible_tab();
+        self.logs.update(cx, |logs, cx| {
+            match target.filter(|_| visible == Some(BottomTab::Logs)) {
+                Some((cluster, object)) => logs.show_object(cluster, object, cx),
+                None => logs.clear(cx),
+            }
+        });
+        self.manifest.update(cx, |manifest, cx| {
+            let is_visible = visible == Some(BottomTab::Manifest) && !manifest.is_editing();
+            match whole.filter(|_| is_visible) {
+                Some((cluster, object)) => manifest.show_object(cluster, object, cx),
+                None => manifest.clear(cx),
+            }
         });
     }
 

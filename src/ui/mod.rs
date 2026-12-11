@@ -4,6 +4,7 @@ mod commands;
 mod components;
 mod detail;
 mod logs;
+mod manifest;
 mod resource_style;
 mod session;
 mod terminal;

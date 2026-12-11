@@ -81,6 +81,13 @@ impl Dialog {
         self
     }
 
+    /// Makes enter agree, for what the user just asked for in so many words.
+    #[must_use]
+    pub fn with_confirm_selected(mut self) -> Self {
+        self.confirm_selected = true;
+        self
+    }
+
     fn agree(&self, cx: &mut Context<Self>) {
         let typed = self.input.as_ref().map(|input| input.read(cx).text());
         cx.emit(DialogEvent::Confirmed(

@@ -12,11 +12,12 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 - **Tabs**: each is a session with one cluster, the same or another.
 - **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
-- **Details beside the rows**: describe, YAML, and decoded secrets, all of which fold and can be searched.
+- **State beside the rows**: describe, events, and CPU and memory used against requests and limits (needs metrics-server).
+- **Work below the rows**: logs, shells, YAML and its editor, and decoded secrets. Text folds and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
 - **Logs and shells** of a pod or of one of its containers, in the pane below.
 - **Trouble stands out**: rows are colored by health.
-- **Changes**: scale, restart, delete and kill, after a confirmation.
+- **Changes**: edit YAML, scale, restart, delete and kill, after a confirmation.
 
 | Shell in a container | Logs |
 | --- | --- |
@@ -57,7 +58,9 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `⌘F` | Find text in the details or logs; `⏎` / `⇧⏎` or `⌘G` / `⇧⌘G` for the next / previous match |
 | `z` | Fold or unfold all details; click an arrow for one block |
 | `⏎` / `esc` | Open (a deployment's pods, a pod's containers) / go back |
-| `d` / `y` | Describe / YAML |
+| `d` / `v` | Describe / events, on the right |
+| `y` | Toggle the YAML, below |
+| `e` | Edit the YAML, without what the cluster wrote into it; `⌘S` to save, `esc` to cancel |
 | `l` | Show or hide logs; double-click their title to fill the window |
 | `s` | Open a shell in the pod or container |
 | `` ⌃` `` | Switch between the table and the shell |

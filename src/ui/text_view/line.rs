@@ -1,6 +1,9 @@
 use std::ops::Range;
 
-use gpui::{Context, HighlightStyle, MouseButton, SharedString, StyledText, div, prelude::*, rgb};
+use gpui::{
+    Bounds, Context, HighlightStyle, MouseButton, SharedString, StyledText, canvas, div, fill,
+    prelude::*, px, rgb, size,
+};
 
 use super::{
     Syntax, TextView,
@@ -62,6 +65,32 @@ impl TextView {
                     (range, style)
                 }),
         );
+        let cursor = self
+            .editing
+            .as_ref()
+            .filter(|_| self.cursor().line == ix)
+            .map(|editing| {
+                let layout = text.layout().clone();
+                let offset = self.cursor().offset;
+                let focus_handle = editing.focus_handle.clone();
+                let cursor_bounds = editing.cursor_bounds.clone();
+                // Drawn after the text, as only then it is known where that is.
+                canvas(
+                    |_, _, _| (),
+                    move |_, (), window, _| {
+                        let Some(origin) = layout.position_for_index(offset) else {
+                            return;
+                        };
+                        let bounds = Bounds::new(origin, size(px(2.), layout.line_height()));
+                        cursor_bounds.set(Some(bounds));
+                        if focus_handle.is_focused(window) {
+                            window.paint_quad(fill(bounds, rgb(theme::ACCENT)));
+                        }
+                    },
+                )
+                .absolute()
+                .size_full()
+            });
         let position = {
             let layout = text.layout().clone();
             move |point| {
@@ -99,6 +128,7 @@ impl TextView {
             )
             .children(self.folds.can_fold(ix).then(|| self.render_fold(ix, cx)))
             .child(div().flex_none().child(text))
+            .children(cursor)
             .children(self.fold_note(ix).map(|note| {
                 div()
                     .id("fold-note")

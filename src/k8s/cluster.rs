@@ -1,15 +1,24 @@
 use std::{future::Future, process::Stdio, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use http::{Request, header::ACCEPT};
+use http::{
+    Request,
+    header::{ACCEPT, CONTENT_TYPE},
+};
 use k8s_openapi::jiff::Timestamp;
 use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    CATALOG, Change, ListQuery, ObjectRef, Resource, ShellCommand, Table,
-    container::container_table, kubectl::kubectl, resource::parse_discovery, secret::decode_secret,
+    CATALOG, Change, Draft, Edit, Event, ListQuery, ObjectRef, Resource, ShellCommand, Table,
+    Usage,
+    container::container_table,
+    event::{names_of, parse_events},
+    kubectl::kubectl,
+    resource::parse_discovery,
+    secret::decode_secret,
     selector::parse_pod_selector,
+    usage::{Metrics, Pod, has_metrics_server, node_usage, parse_pod, parse_pods, pod_usage},
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -91,8 +100,106 @@ impl Cluster {
     }
 
     pub async fn describe(&self, object: &ObjectRef) -> Result<String> {
-        self.kubectl(object, &["describe"], &[&object.slash_name()])
-            .await
+        // They have a place of their own.
+        let flags = ["describe", "--show-events=false"];
+        self.kubectl(object, &flags, &[&object.slash_name()]).await
+    }
+
+    /// What happened to `object`, and to the pods it is made of.
+    pub async fn events(&self, object: &ObjectRef) -> Result<Vec<Event>> {
+        let mut query = ListQuery {
+            namespace: object.namespace.clone(),
+            ..Default::default()
+        };
+        let mut names = None;
+        if object.resource.qualified_name() == "namespaces" {
+            query.namespace = Some(object.name.clone());
+        } else if object.resource.selects_pods() {
+            let pods = self.pods(object).await.unwrap_or_default();
+            let own = (object.resource.kind.clone(), object.name.clone());
+            names = Some(names_of(&pods).chain([own]).collect());
+        } else {
+            let ObjectRef { resource, name, .. } = object;
+            query.field_selector = Some(format!(
+                "involvedObject.kind={},involvedObject.name={name}",
+                resource.kind
+            ));
+        }
+        let path = query.path(&Resource::events());
+        let json = self.get(&path, "application/json").await?;
+        parse_events(&json, names.as_ref())
+    }
+
+    /// How much CPU and memory `object` uses.
+    pub async fn usage(&self, object: &ObjectRef) -> Result<Usage> {
+        let resource = object.resource.qualified_name();
+        let (pods, metrics) = match resource.as_str() {
+            "pods" => {
+                let pod = object_path(object)?;
+                let metrics = Resource::metrics("pods").list_path(object.namespace.as_deref());
+                let metrics = format!("{metrics}/{}", object.name);
+                let pods = parse_pod(&self.get(&pod, "application/json").await?)?;
+                let metrics = self.get_metrics(&metrics).await;
+                (pods, metrics.map(|json| format!(r#"{{"items":[{json}]}}"#)))
+            }
+            "nodes" => {
+                let pods = self.pods(object).await?;
+                let metrics = Resource::metrics("nodes").list_path(None);
+                let metrics = self
+                    .get_metrics(&format!("{metrics}/{}", object.name))
+                    .await;
+                let node = self.get_object(object).await?;
+                let usage = node_usage(&node, &pods, metrics.as_deref())?;
+                return Ok(self.with_metrics(usage, metrics.is_some()).await);
+            }
+            _ => {
+                let query = self.pod_query(object).await?;
+                let metrics = query.path(&Resource::metrics("pods"));
+                let pods = query.path(&CATALOG[0].resource());
+                let pods = parse_pods(&self.get(&pods, "application/json").await?)?;
+                (pods, self.get_metrics(&metrics).await)
+            }
+        };
+        let usage = pod_usage(&pods, metrics.as_deref())?;
+        Ok(self.with_metrics(usage, metrics.is_some()).await)
+    }
+
+    /// The pods that `object` is made of.
+    async fn pods(&self, object: &ObjectRef) -> Result<Vec<Pod>> {
+        let path = self.pod_query(object).await?.path(&CATALOG[0].resource());
+        parse_pods(&self.get(&path, "application/json").await?)
+    }
+
+    /// Finds the pods that `object` is made of, unless it is a pod.
+    async fn pod_query(&self, object: &ObjectRef) -> Result<ListQuery> {
+        let mut query = ListQuery {
+            namespace: object.namespace.clone(),
+            ..Default::default()
+        };
+        match object.resource.qualified_name().as_str() {
+            "nodes" => query.field_selector = Some(format!("spec.nodeName={}", object.name)),
+            "namespaces" => query.namespace = Some(object.name.clone()),
+            _ => query.label_selector = Some(self.pod_selector(object).await?),
+        }
+        Ok(query)
+    }
+
+    /// Adds why nothing was measured, if so.
+    async fn with_metrics(&self, usage: Usage, is_measured: bool) -> Usage {
+        if is_measured {
+            return usage;
+        }
+        let groups = self.get("/apis", "application/json").await;
+        let metrics = match groups.and_then(|groups| has_metrics_server(&groups)) {
+            Ok(false) => Metrics::Missing,
+            _ => Metrics::Unavailable,
+        };
+        Usage { metrics, ..usage }
+    }
+
+    /// What a metrics server says, if there is one that knows.
+    async fn get_metrics(&self, path: &str) -> Option<String> {
+        self.get(path, "application/json").await.ok()
     }
 
     pub async fn yaml(&self, object: &ObjectRef) -> Result<String> {
@@ -116,12 +223,29 @@ impl Cluster {
     /// Changes `object`, and returns what `kubectl` says about it.
     pub async fn change(&self, object: &ObjectRef, change: Change) -> Result<String> {
         // Without a namespace, kubectl would silently pick one.
-        if object.resource.namespaced && object.namespace.is_none() {
-            bail!("the namespace of {} is unknown", object.name);
-        }
+        object_path(object)?;
         let args = change.kubectl_args();
         let args: Vec<_> = args.iter().map(String::as_str).collect();
         self.kubectl(object, &args, &[&object.slash_name()]).await
+    }
+
+    /// Starts to edit `object`.
+    pub async fn draft(&self, object: &ObjectRef) -> Result<Draft> {
+        Draft::new(object.clone(), &self.get_object(object).await?)
+    }
+
+    /// Makes the changes in `edit`.
+    pub async fn save(&self, edit: &Edit) -> Result<()> {
+        let body = edit.body(&self.get_object(edit.object()).await?)?;
+        // Strict, so that a misspelled field is an error rather than ignored.
+        let path = object_path(edit.object())? + "?fieldValidation=Strict&fieldManager=sail";
+        let request = Request::patch(path)
+            .header(CONTENT_TYPE, "application/merge-patch+json")
+            .body(body)?;
+        with_timeout(self.client.request_text(request))
+            .await?
+            .map_err(describe_error)?;
+        Ok(())
     }
 
     /// What to run for a shell in a pod: bash if it has that, or else sh.
@@ -156,9 +280,7 @@ impl Cluster {
 
     /// An object as JSON.
     async fn get_object(&self, object: &ObjectRef) -> Result<String> {
-        let list = object.resource.list_path(object.namespace.as_deref());
-        self.get(&format!("{list}/{}", object.name), "application/json")
-            .await
+        self.get(&object_path(object)?, "application/json").await
     }
 
     async fn get(&self, path: &str, accept: &str) -> Result<String> {
@@ -167,6 +289,15 @@ impl Cluster {
             .await?
             .map_err(describe_error)
     }
+}
+
+/// The API path of an object.
+fn object_path(object: &ObjectRef) -> Result<String> {
+    if object.resource.namespaced && object.namespace.is_none() {
+        bail!("the namespace of {} is unknown", object.name);
+    }
+    let list = object.resource.list_path(object.namespace.as_deref());
+    Ok(format!("{list}/{}", object.name))
 }
 
 async fn with_timeout<T>(future: impl Future<Output = T>) -> Result<T> {
@@ -178,7 +309,31 @@ async fn with_timeout<T>(future: impl Future<Output = T>) -> Result<T> {
 /// Keeps the server's own message for API errors instead of the verbose debug output.
 fn describe_error(error: kube::Error) -> anyhow::Error {
     match error {
-        kube::Error::Api(status) if !status.message.is_empty() => anyhow!("{}", status.message),
+        kube::Error::Api(status) if !status.message.is_empty() => {
+            anyhow!("{}", readable_message(&status.message))
+        }
         other => anyhow::Error::new(other),
+    }
+}
+
+/// Leaves out the object that the server quotes in full before saying what is wrong with it.
+fn readable_message(message: &str) -> &str {
+    message
+        .rfind("strict decoding error: ")
+        .map_or(message, |start| &message[start..])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortens_messages() {
+        let message = r#""" is invalid: patch: Invalid value: "{}": strict decoding error: unknown field "spec.a""#;
+        assert_eq!(
+            readable_message(message),
+            r#"strict decoding error: unknown field "spec.a""#
+        );
+        assert_eq!(readable_message("not found"), "not found");
     }
 }

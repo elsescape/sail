@@ -1,9 +1,9 @@
-//! The pane below the table: the logs, or a shell.
+//! The pane below the table: the logs, YAML, or a shell.
 
-use gpui::{Context, Focusable, Window, div, prelude::*, rgb};
+use gpui::{App, Context, Entity, EntityId, Focusable, Window, div, prelude::*, rgb};
 
 use super::{Pane, Session};
-use crate::ui::theme;
+use crate::ui::{manifest::Mode, text_view::TextView, theme};
 
 /// The pane can be a bar of tabs, open, or cover the other panes.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -13,54 +13,78 @@ pub(super) enum BottomSize {
     Zoomed,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum BottomTab {
     Logs,
-    /// Position in the shells.
-    Shell(usize),
+    /// The YAML, whether or not it is being edited.
+    Manifest,
+    Shell(EntityId),
 }
+
+/// What the pane is like.
+pub(super) type BottomState = (BottomTab, BottomSize);
 
 impl Session {
     /// What there is to show, whether or not the pane is collapsed.
-    pub(super) fn bottom_tab(&self) -> Option<BottomTab> {
-        let shell = self.shell.and_then(|id| self.shell_position(id));
-        match shell {
-            Some(ix) => Some(BottomTab::Shell(ix)),
-            None => self.view.resource.has_logs().then_some(BottomTab::Logs),
+    pub(super) fn bottom_tab(&self) -> BottomTab {
+        match self.preferred_tab {
+            BottomTab::Shell(id) if self.shell_position(id).is_some() => BottomTab::Shell(id),
+            BottomTab::Manifest => BottomTab::Manifest,
+            _ if self.view.resource.has_logs() => BottomTab::Logs,
+            _ => BottomTab::Manifest,
         }
     }
 
     /// What is on screen.
     pub(super) fn visible_tab(&self) -> Option<BottomTab> {
-        self.bottom_tab()
-            .filter(|_| self.bottom_size != BottomSize::Collapsed)
+        (self.bottom_size != BottomSize::Collapsed).then(|| self.bottom_tab())
     }
 
-    /// Whether the logs are on screen.
-    pub(super) fn has_logs_pane(&self) -> bool {
-        matches!(self.visible_tab(), Some(BottomTab::Logs))
-    }
-
-    /// Whether there is something to expand.
-    pub(super) fn has_collapsed_bottom(&self) -> bool {
-        self.visible_tab().is_none() && (self.view.resource.has_logs() || !self.shells.is_empty())
+    /// The text on screen, unless it is a shell.
+    pub(super) fn bottom_text(&self, cx: &App) -> Option<Entity<TextView>> {
+        match self.visible_tab()? {
+            BottomTab::Logs => Some(self.logs.read(cx).text().clone()),
+            BottomTab::Manifest => Some(self.manifest.read(cx).text().clone()),
+            BottomTab::Shell(_) => None,
+        }
     }
 
     /// Whether the bottom pane covers the others.
     pub(super) fn has_zoomed_bottom(&self) -> bool {
-        self.bottom_size == BottomSize::Zoomed && self.visible_tab().is_some()
+        self.bottom_size == BottomSize::Zoomed
     }
 
     pub(super) fn toggle_logs(&mut self, cx: &mut Context<Self>) {
-        if self.has_logs_pane() {
+        if self.visible_tab() == Some(BottomTab::Logs) {
             self.collapse_bottom(cx);
         } else if self.view.resource.has_logs() {
-            self.show_logs(cx);
+            self.show_tab(BottomTab::Logs, cx);
         }
     }
 
-    pub(super) fn show_logs(&mut self, cx: &mut Context<Self>) {
-        self.shell = None;
+    pub(super) fn toggle_manifest(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        if self.has_manifest(mode, cx) {
+            self.collapse_bottom(cx);
+        } else if Mode::of(&self.view.resource).contains(&mode) {
+            self.show_manifest(mode, cx);
+        }
+    }
+
+    /// Whether the YAML, or decoded data, is on screen.
+    pub(super) fn has_manifest(&self, mode: Mode, cx: &App) -> bool {
+        let manifest = self.manifest.read(cx);
+        self.visible_tab() == Some(BottomTab::Manifest)
+            && (manifest.is_editing() || manifest.mode() == mode)
+    }
+
+    pub(super) fn show_manifest(&mut self, mode: Mode, cx: &mut Context<Self>) {
+        self.show_tab(BottomTab::Manifest, cx);
+        self.manifest
+            .update(cx, |manifest, cx| manifest.set_mode(mode, cx));
+    }
+
+    pub(super) fn show_tab(&mut self, tab: BottomTab, cx: &mut Context<Self>) {
+        self.preferred_tab = tab;
         self.expand_bottom(cx);
     }
 
@@ -79,25 +103,24 @@ impl Session {
 
     /// Opens the pane at what it showed last.
     pub(super) fn reopen_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.bottom_tab().is_none() {
-            self.shell = self.shells.last().map(|shell| shell.terminal.entity_id());
-        }
         self.expand_bottom(cx);
         self.focus_bottom(window, cx);
     }
 
     pub(super) fn toggle_zoomed_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.bottom_tab() {
-            None => {}
-            Some(BottomTab::Logs) if self.has_zoomed_bottom() => self.focus_pane(Pane::Table, cx),
-            Some(BottomTab::Shell(_)) if self.has_zoomed_bottom() => {
-                self.resize_bottom(BottomSize::Open, cx);
-                self.focus_bottom(window, cx);
-            }
-            Some(_) => {
-                self.resize_bottom(BottomSize::Zoomed, cx);
-                self.focus_bottom(window, cx);
-            }
+        let takes_keys = match self.bottom_tab() {
+            BottomTab::Shell(_) => true,
+            BottomTab::Manifest => self.manifest.read(cx).is_editing(),
+            BottomTab::Logs => false,
+        };
+        if !self.has_zoomed_bottom() {
+            self.resize_bottom(BottomSize::Zoomed, cx);
+            self.focus_bottom(window, cx);
+        } else if takes_keys {
+            self.resize_bottom(BottomSize::Open, cx);
+            self.focus_bottom(window, cx);
+        } else {
+            self.focus_pane(Pane::Table, cx);
         }
     }
 
@@ -109,7 +132,7 @@ impl Session {
 
     pub(super) fn resize_bottom(&mut self, size: BottomSize, cx: &mut Context<Self>) {
         self.bottom_size = size;
-        // Logs are only loaded while they are on screen.
+        // Logs and YAML are only loaded while they are on screen.
         self.update_detail(cx);
         cx.notify();
     }
@@ -125,9 +148,16 @@ impl Session {
         height: Option<f32>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let content = match self.visible_tab() {
-            Some(BottomTab::Shell(ix)) => self.shells[ix].terminal.clone().into_any_element(),
-            _ => self.logs.clone().into_any_element(),
+        let content = match self.bottom_tab() {
+            BottomTab::Logs => self.logs.clone().into_any_element(),
+            BottomTab::Manifest => self.manifest.clone().into_any_element(),
+            BottomTab::Shell(id) => {
+                let shell = self.shell_position(id).map(|ix| &self.shells[ix]);
+                div()
+                    .size_full()
+                    .children(shell.map(|shell| shell.terminal.clone()))
+                    .into_any_element()
+            }
         };
         div()
             .id("bottom")
@@ -147,7 +177,8 @@ impl Session {
             }))
             .on_click(cx.listener(|this, _, window, cx| {
                 // Not when the click closed or collapsed it.
-                if this.pane == Pane::Bottom {
+                let is_searching = this.searched_text(window, cx).is_some();
+                if this.pane == Pane::Bottom && !is_searching {
                     window.focus(&this.focus_handle(cx), cx);
                 }
             }))
