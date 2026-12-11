@@ -1,10 +1,15 @@
 use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, px, rgb};
 
 use super::{Workspace, short_name};
-use crate::ui::{
-    commands::DuplicateTab,
-    session::{Connection, Session},
-    theme,
+use crate::{
+    assets::Icon,
+    ui::{
+        commands::DuplicateTab,
+        components::icon,
+        resource_style::cluster_color,
+        session::{Connection, Session},
+        theme,
+    },
 };
 
 impl Workspace {
@@ -94,11 +99,12 @@ impl Workspace {
                     .px_3()
                     .cursor_pointer()
                     .text_color(rgb(theme::MUTED))
-                    .hover(|button| button.text_color(rgb(theme::TEXT)))
+                    .rounded_sm()
+                    .hover(|button| button.bg(rgb(theme::HOVER)))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.pick_context(true, window, cx);
                     }))
-                    .child("+"),
+                    .child(icon(Icon::Plus, theme::MUTED)),
             )
     }
 
@@ -110,6 +116,7 @@ impl Workspace {
             Connection::Ready(_) => theme::GREEN,
             Connection::Failed(_) => theme::RED,
         };
+        let wheel = icon(Icon::Wheel, cluster_color(session.context()));
         let title: SharedString = short_name(session.context()).to_string().into();
         div()
             .id(("tab", ix))
@@ -127,8 +134,9 @@ impl Workspace {
             .when(active, |tab| tab.bg(rgb(theme::BACKGROUND)))
             .when(!active, |tab| tab.hover(|tab| tab.bg(rgb(theme::HOVER))))
             .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
-            .child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(color)))
+            .child(wheel)
             .child(div().min_w_0().truncate().child(title))
+            .child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(color)))
             .child(
                 div()
                     .id("close")
@@ -141,7 +149,7 @@ impl Workspace {
                         cx.stop_propagation();
                         this.close_tab(ix, window, cx);
                     }))
-                    .child("×"),
+                    .child(icon(Icon::Close, theme::MUTED)),
             )
             .into_any_element()
     }

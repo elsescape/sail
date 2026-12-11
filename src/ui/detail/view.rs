@@ -9,7 +9,20 @@ use super::{
     Content, Detail, Mode,
     line::{LINE_HEIGHT, render_line},
 };
-use crate::ui::theme;
+use crate::{
+    assets::Icon,
+    ui::{components::icon, theme},
+};
+
+impl Mode {
+    fn icon(self) -> Icon {
+        match self {
+            Self::Describe => Icon::Info,
+            Self::Yaml => Icon::Code,
+            Self::Logs => Icon::Logs,
+        }
+    }
+}
 
 impl Detail {
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -31,12 +44,19 @@ impl Detail {
                 div()
                     .id(mode.label())
                     .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_1()
                     .rounded_md()
                     .cursor_pointer()
                     .text_color(rgb(if active { theme::TEXT } else { theme::MUTED }))
                     .when(active, |tab| tab.bg(rgb(theme::ELEVATED)))
                     .hover(|tab| tab.bg(rgb(theme::HOVER)))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
+                    .child(icon(
+                        mode.icon(),
+                        if active { theme::ACCENT } else { theme::MUTED },
+                    ))
                     .child(mode.label())
             }))
             .child(
@@ -55,9 +75,8 @@ impl Detail {
             "detail-lines",
             self.lines.len(),
             cx.processor(|this, range: Range<usize>, _, _| {
-                let highlight = this.mode != Mode::Logs;
                 range
-                    .map(|ix| render_line(&this.lines[ix], highlight))
+                    .map(|ix| render_line(&this.lines[ix], this.mode))
                     .collect()
             }),
         )

@@ -46,6 +46,25 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
     }
 }
 
+/// Colors one cell of a row whose overall color is `health`.
+pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
+    // Trouble should stand out across the whole row.
+    if health != theme::TEXT {
+        return health;
+    }
+    match column {
+        "NAMESPACE" => theme::TEAL,
+        "STATUS" | "PHASE" => theme::GREEN,
+        "READY" if cell.contains('/') => theme::GREEN,
+        "RESTARTS" if !cell.starts_with('0') => theme::ORANGE,
+        "NODE" | "IP" | "CLUSTER-IP" | "EXTERNAL-IP" | "INTERNAL-IP" | "PORT(S)" | "HOSTS"
+        | "ADDRESS" => theme::PURPLE,
+        "RESTARTS" | "AGE" | "LAST SEEN" | "DURATION" => theme::MUTED,
+        _ if matches!(cell, "<none>" | "<unset>" | "<unknown>" | "") => theme::MUTED,
+        _ => theme::TEXT,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,6 +77,17 @@ mod tests {
         });
         let table = Table::parse(&json.to_string(), false).unwrap();
         row_color(&table, &table.rows[0])
+    }
+
+    #[test]
+    fn colors_cells_unless_the_row_is_unhealthy() {
+        assert_eq!(cell_color("STATUS", "Running", theme::TEXT), theme::GREEN);
+        assert_eq!(cell_color("RESTARTS", "0", theme::TEXT), theme::MUTED);
+        assert_eq!(
+            cell_color("RESTARTS", "3 (1d ago)", theme::TEXT),
+            theme::ORANGE
+        );
+        assert_eq!(cell_color("AGE", "3d", theme::RED), theme::RED);
     }
 
     #[test]

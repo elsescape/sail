@@ -3,24 +3,28 @@
 use gpui::{div, prelude::*, px, rgb};
 
 use super::{Connection, Session};
-use crate::ui::theme;
+use crate::{
+    assets::Icon,
+    ui::{components::icon, resource_style::cluster_color, theme},
+};
 
 impl Session {
     pub(super) fn render_header(&self) -> impl IntoElement + use<> {
-        let field = |label: &'static str, value: String| {
+        let field = |glyph: Icon, color: u32, value: String| {
             div()
                 .flex()
-                .gap_1()
+                .items_center()
+                .gap_2()
                 .min_w_0()
-                .child(div().flex_none().text_color(rgb(theme::MUTED)).child(label))
+                .child(icon(glyph, color))
                 .child(div().min_w_0().truncate().child(value))
         };
         let namespace = self.view.query.namespace.as_deref().unwrap_or("all");
-        let (status, color) = match (&self.connection, &self.error) {
-            (Connection::Connecting, _) => ("connecting", theme::YELLOW),
-            (Connection::Failed(_), _) | (_, Some(_)) => ("error", theme::RED),
-            _ if self.loading => ("loading", theme::YELLOW),
-            _ => ("live", theme::GREEN),
+        let (status, status_icon, color) = match (&self.connection, &self.error) {
+            (Connection::Connecting, _) => ("connecting", Icon::Loader, theme::YELLOW),
+            (Connection::Failed(_), _) | (_, Some(_)) => ("error", Icon::Alert, theme::RED),
+            _ if self.loading => ("loading", Icon::Loader, theme::YELLOW),
+            _ => ("live", Icon::Wheel, theme::GREEN),
         };
         div()
             .flex_none()
@@ -32,9 +36,22 @@ impl Session {
             .bg(rgb(theme::BACKGROUND))
             .border_b_1()
             .border_color(rgb(theme::BORDER))
-            .child(field("Context", self.context.clone()))
-            .child(field("Namespace", namespace.to_string()))
+            .child(field(
+                Icon::Wheel,
+                cluster_color(&self.context),
+                self.context.clone(),
+            ))
+            .child(field(Icon::Folder, theme::PINK, namespace.to_string()))
             .child(div().flex_1())
-            .child(div().flex_none().text_color(rgb(color)).child(status))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_color(rgb(color))
+                    .child(icon(status_icon, color))
+                    .child(status),
+            )
     }
 }

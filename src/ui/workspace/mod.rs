@@ -8,7 +8,8 @@ mod tests;
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
 
 use self::popups::Popup;
-use super::{commands::*, session::Session, theme};
+use super::{commands::*, components::icon, session::Session, theme};
+use crate::assets::Icon;
 
 pub struct Workspace {
     focus_handle: FocusHandle,
@@ -56,9 +57,12 @@ impl Render for Workspace {
             None => div()
                 .size_full()
                 .flex()
+                .flex_col()
+                .gap_4()
                 .items_center()
                 .justify_center()
                 .text_color(rgb(theme::MUTED))
+                .child(icon(Icon::Sailboat, theme::ACCENT).size(px(56.)))
                 .child("Press ⌘T to open a cluster")
                 .into_any_element(),
         };

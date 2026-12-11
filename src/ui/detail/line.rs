@@ -1,5 +1,9 @@
 use gpui::{SharedString, div, prelude::*, px, rgb};
 
+use super::{
+    Mode,
+    highlight::{log_color, split_key, value_color},
+};
 use crate::ui::theme;
 
 pub const LINE_HEIGHT: f32 = 18.0;
@@ -14,9 +18,14 @@ pub fn display_line(line: &str) -> SharedString {
     line.replace('\t', "    ").into()
 }
 
-pub fn render_line(line: &SharedString, highlight: bool) -> impl IntoElement + use<> {
+pub fn render_line(line: &SharedString, mode: Mode) -> impl IntoElement + use<> {
     let row = div().h(px(LINE_HEIGHT)).px_3().flex().whitespace_nowrap();
-    match split_key(line).filter(|_| highlight) {
+    if mode == Mode::Logs {
+        return row
+            .text_color(rgb(log_color(line)))
+            .child(div().flex_none().child(line.clone()));
+    }
+    match split_key(line) {
         Some((key, value)) => row
             .child(
                 div()
@@ -24,37 +33,19 @@ pub fn render_line(line: &SharedString, highlight: bool) -> impl IntoElement + u
                     .text_color(rgb(theme::ACCENT))
                     .child(key.to_string()),
             )
-            .child(div().flex_none().child(value.to_string())),
+            .child(
+                div()
+                    .flex_none()
+                    .text_color(rgb(value_color(value)))
+                    .child(value.to_string()),
+            ),
         None => row.child(div().flex_none().child(line.clone())),
     }
-}
-
-/// Splits a `key: value` line after the colon.
-fn split_key(line: &str) -> Option<(&str, &str)> {
-    let colon = line
-        .match_indices(':')
-        .map(|(ix, _)| ix)
-        .find(|ix| matches!(line.as_bytes().get(ix + 1), None | Some(b' ')))?;
-    let key = line[..colon].trim_start_matches([' ', '-']);
-    let is_key = !key.is_empty()
-        && key
-            .chars()
-            .all(|ch| ch.is_alphanumeric() || " -_./()".contains(ch));
-    is_key.then(|| line.split_at(colon + 1))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn splits_keys_from_values() {
-        assert_eq!(split_key("Name:  web"), Some(("Name:", "  web")));
-        assert_eq!(split_key("  - image: a:b"), Some(("  - image:", " a:b")));
-        assert_eq!(split_key("spec:"), Some(("spec:", "")));
-        assert_eq!(split_key("  http://host:80"), None);
-        assert_eq!(split_key("  \"quoted\": 1"), None);
-    }
 
     #[test]
     fn cuts_long_lines_at_character_boundaries() {

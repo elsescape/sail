@@ -8,9 +8,12 @@ use std::ops::Range;
 use gpui::{Context, SharedString, div, prelude::*, px, rgb, uniform_list};
 
 pub(super) use self::layout::column_widths;
-use self::style::row_color;
+use self::style::{cell_color, row_color};
 use super::{Connection, Pane, Session, View};
-use crate::ui::theme;
+use crate::{
+    assets::Icon,
+    ui::{components::icon, resource_style::resource_icon, theme},
+};
 
 const ROW_HEIGHT: f32 = 24.0;
 impl Session {
@@ -42,7 +45,7 @@ impl Session {
                         .items_center()
                         .gap_2()
                         .bg(rgb(theme::ELEVATED))
-                        .child(div().text_color(rgb(theme::ACCENT)).child("/"))
+                        .child(icon(Icon::Search, theme::ACCENT))
                         .child(self.filter.clone()),
                 )
             })
@@ -51,8 +54,12 @@ impl Session {
                     .flex_none()
                     .px_3()
                     .py_1()
+                    .flex()
+                    .items_center()
+                    .gap_2()
                     .text_color(rgb(theme::RED))
-                    .child(error)
+                    .child(icon(Icon::Alert, theme::RED))
+                    .child(div().min_w_0().child(error))
             }))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
     }
@@ -64,6 +71,7 @@ impl Session {
             query,
             origin,
         } = &self.view;
+        let (glyph, color) = resource_icon(resource);
         let scope = if resource.namespaced {
             let namespace = query.namespace.as_deref().unwrap_or("all");
             format!("({namespace})")
@@ -85,6 +93,7 @@ impl Session {
             .gap_2()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
+            .child(icon(glyph, color))
             .child(
                 div()
                     .flex()
@@ -226,6 +235,7 @@ impl Session {
             (true, _) => Some(theme::SELECTED_INACTIVE),
             (false, _) => None,
         };
+        let health = row_color(&self.table, row);
         div()
             .id(position)
             .h(px(ROW_HEIGHT))
@@ -233,7 +243,6 @@ impl Session {
             .px_2()
             .flex()
             .items_center()
-            .text_color(rgb(row_color(&self.table, row)))
             .when(background.is_none(), |row| {
                 row.hover(|row| row.bg(rgb(theme::HOVER)))
             })
@@ -246,12 +255,15 @@ impl Session {
                 }
             }))
             .children(columns.iter().map(|&ix| {
+                let cell = row.cells.get(ix).cloned().unwrap_or_default();
+                let color = cell_color(&self.table.columns[ix].name, &cell, health);
                 div()
                     .flex_none()
                     .w(px(self.column_widths[ix]))
                     .pr_2()
                     .truncate()
-                    .child(row.cells.get(ix).cloned().unwrap_or_default())
+                    .text_color(rgb(color))
+                    .child(cell)
             }))
     }
 }

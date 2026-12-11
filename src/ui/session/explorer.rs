@@ -5,7 +5,12 @@ use gpui::{Context, FontWeight, div, prelude::*, px, rgb};
 use super::{Pane, Session};
 use crate::{
     k8s::CATALOG,
-    ui::{commands::display_keys, theme},
+    ui::{
+        commands::display_keys,
+        components::icon,
+        resource_style::{resource_icon, section_color},
+        theme,
+    },
 };
 
 impl Session {
@@ -36,11 +41,13 @@ impl Session {
                         .pb_1()
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(section_color(section)))
                         .child(section.to_uppercase()),
                 );
             }
-            let is_current = entry.resource().qualified_name() == current;
+            let resource = entry.resource();
+            let (glyph, color) = resource_icon(&resource);
+            let is_current = resource.qualified_name() == current;
             let has_cursor = self.pane == Pane::Explorer && self.explorer_cursor == ix;
             list = list.child(
                 div()
@@ -50,7 +57,7 @@ impl Session {
                     .h(px(26.))
                     .flex()
                     .items_center()
-                    .justify_between()
+                    .gap_2()
                     .rounded_md()
                     .cursor_pointer()
                     .hover(|row| row.bg(rgb(theme::HOVER)))
@@ -62,7 +69,8 @@ impl Session {
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_resource(CATALOG[ix].resource(), None, cx);
                     }))
-                    .child(div().min_w_0().truncate().child(entry.label))
+                    .child(icon(glyph, color))
+                    .child(div().flex_1().min_w_0().truncate().child(entry.label))
                     .child(
                         div()
                             .flex_none()

@@ -9,10 +9,10 @@ use gpui::{
 };
 
 use super::{
-    fuzzy,
+    fuzzy, icon,
     text_input::{self, TextInput},
 };
-use crate::ui::theme;
+use crate::{assets::Icon, ui::theme};
 
 actions!(picker, [Confirm, Cancel, SelectNext, SelectPrevious]);
 
@@ -34,6 +34,8 @@ pub fn bind_keys(cx: &mut App) {
 
 #[derive(Clone, Default)]
 pub struct PickerItem {
+    /// Drawn before the title, in the given color.
+    pub icon: Option<(Icon, u32)>,
     pub title: SharedString,
     pub detail: SharedString,
     /// The shortcut shown at the end of the row.
@@ -184,6 +186,7 @@ impl Picker {
             })
             .hover(|row| row.bg(rgb(theme::HOVER)))
             .on_click(cx.listener(move |this, _, _, cx| this.choose(position, cx)))
+            .children(item.icon.map(|(glyph, color)| icon(glyph, color)))
             .child(div().min_w_0().truncate().child(item.title.clone()))
             .child(
                 div()
@@ -234,7 +237,16 @@ impl Render for Picker {
             .overflow_hidden()
             .occlude()
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(PickerEvent::Dismissed)))
-            .child(div().px_3().py_2().child(self.input.clone()))
+            .child(
+                div()
+                    .px_3()
+                    .py_2()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(icon(Icon::Search, theme::MUTED))
+                    .child(self.input.clone()),
+            )
             .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
             .child(if count == 0 {
                 div()

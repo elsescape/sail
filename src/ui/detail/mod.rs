@@ -1,5 +1,6 @@
 //! The right pane: describe, YAML or logs of the selected object.
 
+mod highlight;
 mod line;
 mod view;
 

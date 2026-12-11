@@ -2,11 +2,14 @@ use gpui::{Action, Context, Entity, Subscription, Task, Window, prelude::*};
 
 use super::{Workspace, short_name};
 use crate::{
-    k8s::{self, Resource},
+    assets::Icon,
+    k8s::{self, CATALOG, Resource},
     ui::{
         commands::*,
         components::picker::{Picker, PickerEvent, PickerItem},
+        resource_style::{cluster_color, resource_icon},
         session::Session,
+        theme,
     },
 };
 
@@ -42,6 +45,7 @@ impl Workspace {
             Ok(contexts) => {
                 let items = contexts.into_iter().map(|context| {
                     let item = PickerItem {
+                        icon: Some((Icon::Wheel, cluster_color(&context.name))),
                         title: context.name.clone().into(),
                         detail: short_name(&context.cluster).to_string().into(),
                         keys: if context.current { "current" } else { "" }.into(),
@@ -76,6 +80,7 @@ impl Workspace {
                 aliases.push(resource.singular.clone());
                 aliases.push(resource.qualified_name());
                 let item = PickerItem {
+                    icon: Some(resource_icon(resource)),
                     title: resource.plural.clone().into(),
                     detail: resource.group.clone().into(),
                     keys: resource.short_names.join(" ").into(),
@@ -86,6 +91,7 @@ impl Workspace {
             .collect();
         let command = |title: &'static str, detail: &'static str, alias: &str, action| {
             let item = PickerItem {
+                icon: Some((Icon::Terminal, theme::MUTED)),
                 title: title.into(),
                 detail: detail.into(),
                 keys: alias.to_string().into(),
@@ -118,12 +124,14 @@ impl Workspace {
         };
         fn items(names: Vec<String>) -> Vec<(PickerItem, Choice)> {
             let all = PickerItem {
+                icon: Some((Icon::Folder, theme::MUTED)),
                 title: "all".into(),
                 detail: "every namespace".into(),
                 ..Default::default()
             };
             let named = names.into_iter().map(|name| {
                 let item = PickerItem {
+                    icon: Some((Icon::Folder, theme::PINK)),
                     title: name.clone().into(),
                     ..Default::default()
                 };
@@ -161,6 +169,7 @@ impl Workspace {
             .filter(|command| has_session || !command.needs_session())
             .map(|command| {
                 let item = PickerItem {
+                    icon: Some(command_icon(&command)),
                     title: command.label.clone().into(),
                     keys: command.shortcut(),
                     ..Default::default()
@@ -249,5 +258,14 @@ impl Workspace {
             }
             Choice::Command(action) => window.dispatch_action(action, cx),
         }
+    }
+}
+
+/// Commands that open a resource share its icon.
+fn command_icon(command: &Command) -> (Icon, u32) {
+    let action = command.action.as_any();
+    match action.downcast_ref::<OpenCatalogEntry>() {
+        Some(entry) => resource_icon(&CATALOG[entry.0].resource()),
+        None => (Icon::Terminal, theme::MUTED),
     }
 }

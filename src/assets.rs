@@ -1,0 +1,92 @@
+//! Files compiled into the binary.
+
+use std::borrow::Cow;
+
+use gpui::{AssetSource, Result, SharedString};
+
+pub struct Assets;
+
+macro_rules! icons {
+    ($($variant:ident $name:literal)*) => {
+        /// An icon from [Lucide](https://lucide.dev).
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Icon {
+            $($variant,)*
+        }
+
+        impl Icon {
+            pub fn path(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!("icons/", $name, ".svg"),)*
+                }
+            }
+        }
+
+        const ICONS: &[(&str, &[u8])] = &[
+            $((
+                concat!("icons/", $name, ".svg"),
+                include_bytes!(concat!("../assets/icons/", $name, ".svg")),
+            ),)*
+        ];
+    };
+}
+
+icons! {
+    Alert "circle-alert"
+    Bell "bell"
+    Box "box"
+    Calendar "calendar-clock"
+    Close "x"
+    Code "file-code"
+    Config "file-cog"
+    Copy "copy"
+    Cylinder "cylinder"
+    Database "database"
+    Folder "folder"
+    Gauge "gauge"
+    Globe "globe"
+    HardDrive "hard-drive"
+    Info "info"
+    Key "key-round"
+    Layers "layers"
+    Loader "loader-circle"
+    Logs "scroll-text"
+    Network "network"
+    Play "play"
+    Plus "plus"
+    Puzzle "puzzle"
+    Replicas "copy-plus"
+    Sailboat "sailboat"
+    Search "search"
+    Server "server"
+    Split "split"
+    Terminal "terminal"
+    User "user-round"
+    Wheel "ship-wheel"
+}
+
+impl AssetSource for Assets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        let icon = ICONS.iter().find(|(name, _)| *name == path);
+        Ok(icon.map(|(_, bytes)| Cow::Borrowed(*bytes)))
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        Ok(ICONS
+            .iter()
+            .filter(|(name, _)| name.starts_with(path))
+            .map(|(name, _)| SharedString::from(*name))
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_icons_by_path() {
+        assert!(Assets.load(Icon::Box.path()).unwrap().is_some());
+        assert!(Assets.load("icons/missing.svg").unwrap().is_none());
+    }
+}

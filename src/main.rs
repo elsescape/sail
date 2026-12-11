@@ -3,6 +3,7 @@ use gpui::{
     WindowOptions, px, size,
 };
 use gpui_platform::application;
+use sail::assets::Assets;
 use sail::ui::{self, Quit, Workspace};
 
 fn main() {
@@ -10,6 +11,7 @@ fn main() {
     let contexts: Vec<String> = std::env::args().skip(1).collect();
 
     application()
+        .with_assets(Assets)
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
             ui::bind_keys(cx);
