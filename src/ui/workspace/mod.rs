@@ -1,6 +1,5 @@
 //! The window: tabs, the popups over them, and switching between the two.
 
-mod closing;
 mod displays;
 mod menus;
 mod popups;
@@ -63,14 +62,8 @@ impl Workspace {
             .detach();
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
-            this.update(cx, |this, cx| {
-                if this.may_close_window(window, cx) {
-                    this.close_window(window, cx);
-                }
-                // That takes a moment.
-                false
-            })
-            .unwrap_or(true)
+            this.update(cx, |this, cx| this.may_close_window(window, cx))
+                .unwrap_or(true)
         });
         Self {
             focus_handle: cx.focus_handle(),

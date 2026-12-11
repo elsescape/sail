@@ -119,13 +119,6 @@ impl Workspace {
         cx.default_global::<Windows>().0.push((handle, workspace));
     }
 
-    /// Keeps the others from using this window, which is about to close.
-    pub(super) fn unregister(window: &Window, cx: &mut Context<Self>) {
-        let own = window.window_handle();
-        let windows = &mut cx.default_global::<Windows>().0;
-        windows.retain(|(handle, _)| *handle != own);
-    }
-
     /// Whether nothing is lost by quitting. Asks the user in the window in front if something is.
     pub(super) fn may_quit(cx: &mut App) -> bool {
         let Some((handle, workspace)) = all(cx).into_iter().next() else {
@@ -234,9 +227,7 @@ impl Workspace {
                 self.receive(session, window, cx);
             }
             handle
-                .update(cx, |_, window, cx| {
-                    workspace.update(cx, |workspace, cx| workspace.close_window(window, cx));
-                })
+                .update(cx, |_, window, _| window.remove_window())
                 .ok();
         }
         self.activate(active, window, cx);
