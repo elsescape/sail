@@ -1,6 +1,13 @@
 //! The GPUI interface.
 
-pub mod fuzzy;
-pub mod picker;
-pub mod text_input;
-pub mod theme;
+mod commands;
+mod detail;
+mod fuzzy;
+mod picker;
+mod session;
+mod text_input;
+mod theme;
+mod workspace;
+
+pub use commands::{Quit, bind_keys};
+pub use workspace::Workspace;

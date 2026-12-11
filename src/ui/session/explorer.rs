@@ -1,0 +1,78 @@
+//! The left pane: common resources and their shortcuts.
+
+use gpui::{Context, FontWeight, div, prelude::*, px, rgb};
+
+use super::{Pane, Session};
+use crate::{
+    k8s::CATALOG,
+    ui::{commands::display_keys, theme},
+};
+
+impl Session {
+    pub(super) fn render_explorer(
+        &self,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let current = self.view.resource.qualified_name();
+        let mut list = div()
+            .id("explorer")
+            .flex_none()
+            .w(px(width))
+            .h_full()
+            .pb_2()
+            .overflow_y_scroll()
+            .bg(rgb(theme::PANEL))
+            .border_t_2()
+            .border_color(self.pane_color(Pane::Explorer));
+        let mut section = "";
+        for (ix, entry) in CATALOG.iter().enumerate() {
+            if entry.section != section {
+                section = entry.section;
+                list = list.child(
+                    div()
+                        .px_3()
+                        .pt_3()
+                        .pb_1()
+                        .text_size(px(11.))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(rgb(theme::MUTED))
+                        .child(section.to_uppercase()),
+                );
+            }
+            let is_current = entry.resource().qualified_name() == current;
+            let has_cursor = self.pane == Pane::Explorer && self.explorer_cursor == ix;
+            list = list.child(
+                div()
+                    .id(ix)
+                    .mx_1()
+                    .px_2()
+                    .h(px(26.))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|row| row.bg(rgb(theme::HOVER)))
+                    .when(is_current, |row| {
+                        row.bg(rgb(theme::SELECTED_INACTIVE))
+                            .text_color(rgb(theme::ACCENT))
+                    })
+                    .when(has_cursor, |row| row.bg(rgb(theme::SELECTED)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_resource(CATALOG[ix].resource(), None, cx);
+                    }))
+                    .child(div().min_w_0().truncate().child(entry.label))
+                    .child(
+                        div()
+                            .flex_none()
+                            .font_family(theme::MONO)
+                            .text_size(px(11.))
+                            .text_color(rgb(theme::MUTED))
+                            .child(display_keys(entry.keys)),
+                    ),
+            );
+        }
+        list
+    }
+}
