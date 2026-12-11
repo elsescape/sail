@@ -1,16 +1,35 @@
-use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, rgb};
+use gpui::{
+    ClickEvent, Context, MouseButton, Pixels, SharedString, TitlebarOptions, Window, div, point,
+    prelude::*, px, rgb, transparent_black,
+};
 
 use super::{Workspace, short_name};
 use crate::{
     assets::Icon,
     ui::{
         commands::DuplicateTab,
-        components::icon,
+        components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
         session::{Connection, Session},
         theme,
     },
 };
+
+/// Whether the tabs share a line with the window's buttons, in place of a title bar.
+const IMMERSIVE: bool = cfg!(target_os = "macos");
+const TRAFFIC_LIGHTS_WIDTH: Pixels = px(80.);
+const BAR_HEIGHT: f32 = 38.0;
+const TAB_HEIGHT: f32 = 31.0;
+const TAB_GROUP: &str = "tab";
+
+/// The title bar of a window that shows a [`Workspace`].
+pub fn titlebar() -> TitlebarOptions {
+    TitlebarOptions {
+        title: Some("Sail".into()),
+        appears_transparent: IMMERSIVE,
+        traffic_light_position: IMMERSIVE.then(|| point(px(12.), px(12.))),
+    }
+}
 
 impl Workspace {
     pub(super) fn add_tab(&mut self, context: String, cx: &mut Context<Self>) {
@@ -71,92 +90,153 @@ impl Workspace {
         }
     }
 
-    pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_tabs(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let tabs: Vec<_> = (0..self.tabs.len())
             .map(|ix| self.render_tab(ix, cx))
             .collect();
+        // Full screen windows have no traffic lights.
+        let inset = if IMMERSIVE && !window.is_fullscreen() {
+            TRAFFIC_LIGHTS_WIDTH
+        } else {
+            px(8.)
+        };
         div()
+            .relative()
             .flex_none()
-            .h(theme::scaled(34.))
+            .h(theme::scaled(BAR_HEIGHT))
+            .min_h(px(BAR_HEIGHT))
+            .pl(inset)
             .flex()
-            .items_center()
+            .items_end()
             .bg(rgb(theme::PANEL))
-            .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            // Drawn before the tabs, so that the active one covers it.
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(1.))
+                    .bg(rgb(theme::BORDER)),
+            )
             .child(
                 div()
                     .id("tabs")
-                    .h_full()
                     .min_w_0()
                     .flex()
+                    .items_end()
                     .overflow_x_scroll()
                     .children(tabs),
             )
             .child(
                 div()
-                    .id("new-tab")
                     .flex_none()
-                    .px_3()
-                    .cursor_pointer()
-                    .text_color(rgb(theme::MUTED))
-                    .rounded_sm()
-                    .hover(|button| button.bg(rgb(theme::HOVER)))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.pick_context(true, window, cx);
-                    }))
-                    .child(icon(Icon::Plus, theme::MUTED)),
+                    .h(theme::scaled(TAB_HEIGHT))
+                    .px_1()
+                    .flex()
+                    .items_center()
+                    .child(
+                        icon_button("new-tab", Icon::Plus, theme::MUTED)
+                            .tooltip(tooltip("New tab", "⌘T"))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.pick_context(true, window, cx);
+                            })),
+                    ),
             )
+            .child(div().id("titlebar").flex_1().min_w(px(40.)).h_full().when(
+                IMMERSIVE,
+                |titlebar| {
+                    titlebar.on_mouse_down(MouseButton::Left, |event, window, _| {
+                        if event.click_count == 2 {
+                            window.titlebar_double_click();
+                        } else {
+                            window.start_window_move();
+                        }
+                    })
+                },
+            ))
     }
 
-    pub(super) fn render_tab(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
+    fn render_tab(&self, ix: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let session = self.tabs[ix].read(cx);
         let active = ix == self.active;
-        let color = match session.connection() {
-            Connection::Connecting => theme::YELLOW,
-            Connection::Ready(_) => theme::GREEN,
-            Connection::Failed(_) => theme::RED,
+        // A working connection needs no attention.
+        let status = match session.connection() {
+            Connection::Connecting => Some(theme::YELLOW),
+            Connection::Ready(_) => None,
+            Connection::Failed(_) => Some(theme::RED),
         };
         let wheel = icon(Icon::Wheel, cluster_color(session.context()));
+        let context = session.context().to_string();
         let title: SharedString = short_name(session.context()).to_string().into();
+        let keys = if ix < 9 {
+            format!("⌘{}", ix + 1)
+        } else {
+            String::new()
+        };
+        let close = icon_button("close", Icon::Close, theme::MUTED)
+            .size(theme::scaled(18.))
+            .when(!active, |close| {
+                close
+                    .invisible()
+                    .group_hover(TAB_GROUP, |close| close.visible())
+            })
+            .tooltip(tooltip("Close tab", "⌘W"))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.close_tab(ix, window, cx);
+            }));
         div()
             .id(("tab", ix))
+            .group(TAB_GROUP)
             .flex_none()
-            .h_full()
-            .max_w(theme::scaled(260.))
-            .px_3()
+            .h(theme::scaled(TAB_HEIGHT))
+            .max_w(theme::scaled(240.))
+            .pl_3()
+            .pr_2()
             .flex()
             .items_center()
             .gap_2()
+            .rounded_t_lg()
             .cursor_pointer()
-            .border_r_1()
-            .border_color(rgb(theme::BORDER))
-            .text_color(rgb(if active { theme::TEXT } else { theme::MUTED }))
-            .when(active, |tab| tab.bg(rgb(theme::BACKGROUND)))
-            .when(!active, |tab| tab.hover(|tab| tab.bg(rgb(theme::HOVER))))
+            .map(|tab| {
+                if active {
+                    tab.border_t_1()
+                        .border_l_1()
+                        .border_r_1()
+                        .border_color(rgb(theme::BORDER))
+                        .bg(rgb(theme::BACKGROUND))
+                        .text_color(rgb(theme::TEXT))
+                } else {
+                    // Keeps the titles in place when another tab becomes active.
+                    tab.border_t_1()
+                        .border_l_1()
+                        .border_r_1()
+                        .border_color(transparent_black())
+                        .text_color(rgb(theme::MUTED))
+                        .hover(|tab| tab.text_color(rgb(theme::TEXT)))
+                }
+            })
             .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
+            .on_aux_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.is_middle_click() {
+                    this.close_tab(ix, window, cx);
+                }
+            }))
+            .tooltip(tooltip(context, keys))
             .child(wheel)
             .child(div().min_w_0().truncate().child(title))
-            .child(
+            .children(status.map(|color| {
                 div()
                     .flex_none()
-                    .size(theme::scaled(7.))
+                    .size(theme::scaled(6.))
                     .rounded_full()
-                    .bg(rgb(color)),
-            )
-            .child(
-                div()
-                    .id("close")
-                    .flex_none()
-                    .px_1()
-                    .rounded_sm()
-                    .text_color(rgb(theme::MUTED))
-                    .hover(|button| button.bg(rgb(theme::BORDER)).text_color(rgb(theme::TEXT)))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.close_tab(ix, window, cx);
-                    }))
-                    .child(icon(Icon::Close, theme::MUTED)),
-            )
-            .into_any_element()
+                    .bg(rgb(color))
+            }))
+            .child(close)
     }
 }

@@ -119,7 +119,11 @@ impl Session {
     fn render_body(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let message = |text: SharedString, color: u32| {
             div()
+                .size_full()
                 .p_4()
+                .when(color == theme::MUTED, |message| {
+                    message.flex().items_center().justify_center()
+                })
                 .text_color(rgb(color))
                 .child(text)
                 .into_any_element()
@@ -245,6 +249,7 @@ impl Session {
             .px_2()
             .flex()
             .items_center()
+            .cursor_default()
             .when(background.is_none(), |row| {
                 row.hover(|row| row.bg(rgb(theme::HOVER)))
             })

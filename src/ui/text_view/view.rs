@@ -8,7 +8,10 @@ use gpui::{
 use super::{Content, TextView, line::LINE_HEIGHT};
 use crate::{
     assets::Icon,
-    ui::{components::icon, theme},
+    ui::{
+        components::{icon_button, tooltip},
+        theme,
+    },
 };
 
 /// A button that copies everything in `view`.
@@ -22,15 +25,9 @@ pub fn copy_button<T: 'static>(
         (Icon::Copy, theme::MUTED)
     };
     let view = view.clone();
-    div()
-        .id("copy")
-        .flex_none()
-        .p_1()
-        .rounded_md()
-        .cursor_pointer()
-        .hover(|button| button.bg(rgb(theme::HOVER)))
+    icon_button("copy", glyph, color)
+        .tooltip(tooltip("Copy all", ""))
         .on_click(move |_, _, cx| view.update(cx, TextView::copy_all))
-        .child(icon(glyph, color))
 }
 
 impl TextView {
@@ -60,6 +57,9 @@ impl Render for TextView {
                 .size_full()
                 .overflow_y_scroll()
                 .p_3()
+                .when(color == theme::MUTED, |message| {
+                    message.flex().items_center().justify_center()
+                })
                 .text_color(rgb(color))
                 .child(text)
                 .into_any_element()

@@ -37,6 +37,7 @@ icons! {
     Box "box"
     Calendar "calendar-clock"
     Check "check"
+    ChevronDown "chevron-down"
     Close "x"
     Code "file-code"
     Config "file-cog"

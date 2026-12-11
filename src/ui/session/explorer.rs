@@ -60,7 +60,9 @@ impl Session {
                     .gap_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|row| row.bg(rgb(theme::HOVER)))
+                    .when(!is_current && !has_cursor, |row| {
+                        row.hover(|row| row.bg(rgb(theme::HOVER)))
+                    })
                     .when(is_current, |row| {
                         row.bg(rgb(theme::SELECTED_INACTIVE))
                             .text_color(rgb(theme::ACCENT))

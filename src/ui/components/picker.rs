@@ -181,10 +181,13 @@ impl Picker {
             .items_center()
             .gap_3()
             .cursor_pointer()
-            .when(position == self.selected, |row| {
-                row.bg(rgb(theme::SELECTED))
+            .map(|row| {
+                if position == self.selected {
+                    row.bg(rgb(theme::SELECTED))
+                } else {
+                    row.hover(|row| row.bg(rgb(theme::HOVER)))
+                }
             })
-            .hover(|row| row.bg(rgb(theme::HOVER)))
             .on_click(cx.listener(move |this, _, _, cx| this.choose(position, cx)))
             .children(item.icon.map(|(glyph, color)| icon(glyph, color)))
             .child(div().min_w_0().truncate().child(item.title.clone()))
@@ -199,6 +202,8 @@ impl Picker {
             .child(
                 div()
                     .flex_none()
+                    .font_family(theme::MONO)
+                    .text_size(theme::scaled(11.))
                     .text_color(rgb(theme::MUTED))
                     .child(item.keys.clone()),
             )

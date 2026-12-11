@@ -1,6 +1,6 @@
 use gpui::{
-    App, AppContext, Bounds, Menu, MenuItem, QuitMode, TaskExt, TitlebarOptions, WindowBounds,
-    WindowOptions, px, size,
+    App, AppContext, Bounds, Menu, MenuItem, QuitMode, TaskExt, WindowBounds, WindowOptions, px,
+    size,
 };
 use gpui_platform::application;
 use sail::{
@@ -35,10 +35,7 @@ fn main() {
             let bounds = Bounds::centered(None, size(px(1440.0), px(860.0)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Sail".into()),
-                    ..Default::default()
-                }),
+                titlebar: Some(ui::titlebar()),
                 ..Default::default()
             };
             cx.open_window(options, |window, cx| {

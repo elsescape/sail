@@ -10,13 +10,13 @@ pub fn scaled(pixels: f32) -> Rems {
     rems(pixels / REM)
 }
 
-pub const BACKGROUND: u32 = 0x16181d;
-pub const PANEL: u32 = 0x1b1e24;
-pub const ELEVATED: u32 = 0x23272f;
-pub const BORDER: u32 = 0x2e333d;
-pub const HOVER: u32 = 0x262b34;
-pub const SELECTED: u32 = 0x2b3d57;
-pub const SELECTED_INACTIVE: u32 = 0x2a2f39;
+pub const BACKGROUND: u32 = 0x0e0f11;
+pub const PANEL: u32 = 0x141518;
+pub const ELEVATED: u32 = 0x1c1e22;
+pub const BORDER: u32 = 0x2a2c32;
+pub const HOVER: u32 = 0x202227;
+pub const SELECTED: u32 = 0x21364f;
+pub const SELECTED_INACTIVE: u32 = 0x26292f;
 
 pub const TEXT: u32 = 0xd6dae2;
 pub const MUTED: u32 = 0x838b9a;

@@ -5,7 +5,11 @@ mod tabs;
 #[cfg(test)]
 mod tests;
 
-use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
+pub use self::tabs::titlebar;
+
+use gpui::{
+    App, Context, Entity, FocusHandle, Focusable, Window, deferred, div, prelude::*, px, rgb,
+};
 
 use self::popups::Popup;
 use super::{commands::*, components::icon, session::Session, theme};
@@ -117,9 +121,14 @@ impl Render for Workspace {
                 settings::set_zoom(1.0, cx);
                 window.refresh();
             }))
-            .child(self.render_tabs(cx))
+            .child(self.render_tabs(window, cx))
             .child(div().flex_1().min_h_0().child(content))
-            .children(self.popup.as_ref().map(|popup| popup.picker.clone()))
+            // Above the dividers, which are deferred too.
+            .children(
+                self.popup
+                    .as_ref()
+                    .map(|popup| deferred(popup.picker.clone()).with_priority(1)),
+            )
     }
 }
 

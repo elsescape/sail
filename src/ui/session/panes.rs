@@ -1,21 +1,22 @@
 //! The panes: which is focused, and how large they are.
 
 use gpui::{
-    Context, DragMoveEvent, Empty, EntityId, Pixels, Point, Size, Window, div, prelude::*, px, rgb,
-    size,
+    App, ClickEvent, Context, DragMoveEvent, Empty, EntityId, Hsla, Pixels, Point, Size, Window,
+    deferred, div, prelude::*, px, rgb, size, transparent_black,
 };
 
 use super::Session;
 use crate::{
     k8s::CATALOG,
     settings::{self, Layout},
-    ui::{detail::Mode, theme},
+    ui::{components::tooltip, detail::Mode, theme},
 };
 
 const MIN_PANE_WIDTH: f32 = 150.0;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and hints around the panes.
-const CHROME_HEIGHT: f32 = 92.0;
+const CHROME_HEIGHT: f32 = 96.0;
+const DIVIDER_GROUP: &str = "divider";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pane {
@@ -46,6 +47,17 @@ pub(super) fn panes_size(window: &Window, zoom: f32) -> Size<f32> {
 
 fn unzoomed(size: Size<Pixels>, zoom: f32) -> Size<f32> {
     size.map(|length| f32::from(length) / zoom)
+}
+
+/// Gives the panes beside `divider` the size they have at first.
+fn reset_size(divider: Divider, cx: &mut App) {
+    let mut layout = settings::layout(cx);
+    let normal = Layout::default();
+    match divider {
+        Divider::Explorer | Divider::Detail => layout.sidebar_width = normal.sidebar_width,
+        Divider::Logs => layout.logs_height = normal.logs_height,
+    }
+    settings::set_layout(layout, cx);
 }
 
 impl Session {
@@ -177,16 +189,64 @@ impl Session {
             session: cx.entity_id(),
             divider,
         };
-        div()
+        let vertical = !matches!(divider, Divider::Logs);
+        // A thin line is hard to hit, so the handle reaches over the panes beside it.
+        let handle = div()
             .id(id)
+            .group(DIVIDER_GROUP)
+            .absolute()
+            .flex()
+            .items_center()
+            .justify_center()
+            .occlude()
+            .map(|handle| {
+                if vertical {
+                    handle
+                        .top_0()
+                        .left(px(-4.))
+                        .w(px(9.))
+                        .h_full()
+                        .cursor_col_resize()
+                } else {
+                    handle
+                        .left_0()
+                        .top(px(-4.))
+                        .h(px(9.))
+                        .w_full()
+                        .cursor_row_resize()
+                }
+            })
+            .child(
+                div()
+                    .map(|line| {
+                        if vertical {
+                            line.w(px(2.)).h_full()
+                        } else {
+                            line.h(px(2.)).w_full()
+                        }
+                    })
+                    .group_hover(DIVIDER_GROUP, |line| line.bg(rgb(theme::ACCENT))),
+            )
+            .tooltip(tooltip("Drag to resize, double-click to reset", ""))
+            .on_drag(drag, |_, _, _, cx| cx.new(|_| Empty))
+            .on_click(cx.listener(move |_, event: &ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    reset_size(divider, cx);
+                    cx.notify();
+                }
+            }));
+        div()
+            .relative()
             .flex_none()
-            .map(|line| match divider {
-                Divider::Explorer | Divider::Detail => line.w(px(4.)).h_full().cursor_col_resize(),
-                Divider::Logs => line.h(px(4.)).w_full().cursor_row_resize(),
+            .map(|line| {
+                if vertical {
+                    line.w(px(1.)).h_full()
+                } else {
+                    line.h(px(1.)).w_full()
+                }
             })
             .bg(rgb(theme::BORDER))
-            .hover(|divider| divider.bg(rgb(theme::ACCENT)))
-            .on_drag(drag, |_, _, _, cx| cx.new(|_| Empty))
+            .child(deferred(handle))
     }
 
     pub(super) fn render_logs(
@@ -224,11 +284,11 @@ impl Session {
     }
 
     /// The color of a pane's top edge, which marks the focused one.
-    pub(super) fn pane_color(&self, pane: Pane) -> gpui::Rgba {
-        rgb(if pane == self.pane {
-            theme::ACCENT
+    pub(super) fn pane_color(&self, pane: Pane) -> Hsla {
+        if pane == self.pane {
+            rgb(theme::ACCENT).into()
         } else {
-            theme::PANEL
-        })
+            transparent_black()
+        }
     }
 }

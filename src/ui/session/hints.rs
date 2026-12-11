@@ -1,29 +1,31 @@
 //! The line below the panes: what the user can press.
 
-use gpui::{App, div, prelude::*, rgb};
+use gpui::{Action, App, div, prelude::*, rgb};
 
 use super::Session;
-use crate::ui::{detail::Mode, theme};
+use crate::ui::{commands::*, detail::Mode, theme};
 
-const HINTS: &[(&str, &str)] = &[
-    (":", "resource"),
-    ("n", "namespace"),
-    ("0", "all namespaces"),
-    ("/", "filter"),
-    ("⏎", "open"),
-    ("esc", "back"),
-    ("d", "describe"),
-    ("y", "yaml"),
-    ("x", "decode"),
-    ("l", "logs"),
-    ("⇥", "next pane"),
-    ("⌘P", "commands"),
-];
+fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 12] {
+    [
+        (":", "resource", SwitchResource.boxed_clone()),
+        ("n", "namespace", SwitchNamespace.boxed_clone()),
+        ("0", "all namespaces", AllNamespaces.boxed_clone()),
+        ("/", "filter", StartFilter.boxed_clone()),
+        ("⏎", "open", Confirm.boxed_clone()),
+        ("esc", "back", Cancel.boxed_clone()),
+        ("d", "describe", ShowDescribe.boxed_clone()),
+        ("y", "yaml", ShowYaml.boxed_clone()),
+        ("x", "decode", ShowDecoded.boxed_clone()),
+        ("l", "logs", ToggleLogs.boxed_clone()),
+        ("⇥", "next pane", FocusNextPane.boxed_clone()),
+        ("⌘P", "commands", ShowCommands.boxed_clone()),
+    ]
+}
 
 impl Session {
     pub(super) fn render_hints(&self, cx: &App) -> impl IntoElement + use<> {
         let detail = self.detail.read(cx);
-        let hints = HINTS.iter().filter(|(keys, _)| match *keys {
+        let hints = hints().into_iter().filter(|(keys, _, _)| match *keys {
             "x" => detail.supports(Mode::Decoded),
             "l" => self.view.resource.has_logs(),
             _ => true,
@@ -31,23 +33,33 @@ impl Session {
         div()
             .flex_none()
             .h(theme::scaled(26.))
-            .px_3()
+            .px_1()
             .flex()
             .items_center()
-            .gap_4()
             .overflow_hidden()
             .font_family(theme::MONO)
             .text_size(theme::scaled(11.))
             .bg(rgb(theme::BACKGROUND))
             .border_t_1()
             .border_color(rgb(theme::BORDER))
-            .children(hints.map(|(keys, label)| {
+            .children(hints.map(|(keys, label, action)| {
                 div()
+                    .id(label)
                     .flex_none()
+                    .h(theme::scaled(20.))
+                    .px_2()
                     .flex()
+                    .items_center()
                     .gap_2()
-                    .child(div().text_color(rgb(theme::ACCENT)).child(*keys))
-                    .child(div().text_color(rgb(theme::MUTED)).child(*label))
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_color(rgb(theme::MUTED))
+                    .hover(|hint| hint.bg(rgb(theme::HOVER)).text_color(rgb(theme::TEXT)))
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    })
+                    .child(div().text_color(rgb(theme::ACCENT)).child(keys))
+                    .child(label)
             }))
     }
 }

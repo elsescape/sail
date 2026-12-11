@@ -37,6 +37,7 @@ impl Detail {
                 let active = mode == self.mode;
                 div()
                     .id(mode.label())
+                    .h(theme::scaled(22.))
                     .px_2()
                     .flex()
                     .items_center()
@@ -45,7 +46,7 @@ impl Detail {
                     .cursor_pointer()
                     .text_color(rgb(if active { theme::TEXT } else { theme::MUTED }))
                     .when(active, |tab| tab.bg(rgb(theme::ELEVATED)))
-                    .hover(|tab| tab.bg(rgb(theme::HOVER)))
+                    .when(!active, |tab| tab.hover(|tab| tab.bg(rgb(theme::HOVER))))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
                     .child(icon(
                         mode.icon(),
