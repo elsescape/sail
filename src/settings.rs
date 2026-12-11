@@ -18,8 +18,8 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Layout {
-    /// The width of both the left and the right pane.
-    pub sidebar_width: f32,
+    pub left_width: f32,
+    pub right_width: f32,
     pub logs_height: f32,
     /// How much larger than normal to draw the interface.
     pub zoom: f32,
@@ -28,7 +28,8 @@ pub struct Layout {
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            sidebar_width: 340.0,
+            left_width: 340.0,
+            right_width: 340.0,
             logs_height: 260.0,
             zoom: 1.0,
         }
@@ -154,7 +155,8 @@ mod tests {
         assert_eq!(load(&path), Layout::default());
 
         let layout = Layout {
-            sidebar_width: 300.0,
+            left_width: 300.0,
+            right_width: 640.0,
             logs_height: 180.0,
             zoom: 1.2,
         };
@@ -170,12 +172,8 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(load(&path), layout);
 
-        fs::write(
-            &path,
-            r#"{"sidebar_width": 640.0, "zoom": 0, "unknown": 1}"#,
-        )
-        .unwrap();
-        assert_eq!(load(&path).sidebar_width, 640.0);
+        fs::write(&path, r#"{"right_width": 640.0, "zoom": 0, "unknown": 1}"#).unwrap();
+        assert_eq!(load(&path).right_width, 640.0);
         assert_eq!(load(&path).zoom, MIN_ZOOM);
         fs::write(&path, "not json").unwrap();
         assert_eq!(load(&path), Layout::default());

@@ -176,7 +176,7 @@ impl Render for Session {
             .on_drag_move(cx.listener(Self::drag_divider))
             .when(self.explorer_shown, |panes| {
                 panes
-                    .child(self.render_explorer(layout.sidebar_width, cx))
+                    .child(self.render_explorer(layout.left_width, cx))
                     .child(self.render_divider(Divider::Explorer, cx))
             })
             .child(
@@ -196,7 +196,7 @@ impl Render for Session {
             .when(self.detail_shown, |panes| {
                 panes
                     .child(self.render_divider(Divider::Detail, cx))
-                    .child(self.render_detail(layout.sidebar_width, cx))
+                    .child(self.render_detail(layout.right_width, cx))
             });
 
         div()

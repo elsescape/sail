@@ -49,12 +49,13 @@ fn unzoomed(size: Size<Pixels>, zoom: f32) -> Size<f32> {
     size.map(|length| f32::from(length) / zoom)
 }
 
-/// Gives the panes beside `divider` the size they have at first.
+/// Gives the pane beside `divider` the size they have at first.
 fn reset_size(divider: Divider, cx: &mut App) {
     let mut layout = settings::layout(cx);
     let normal = Layout::default();
     match divider {
-        Divider::Explorer | Divider::Detail => layout.sidebar_width = normal.sidebar_width,
+        Divider::Explorer => layout.left_width = normal.left_width,
+        Divider::Detail => layout.right_width = normal.right_width,
         Divider::Logs => layout.logs_height = normal.logs_height,
     }
     settings::set_layout(layout, cx);
@@ -135,18 +136,26 @@ impl Session {
         cx.notify();
     }
 
-    /// Shrinks the panes as needed to leave room for the table. The side panes stay equally wide.
+    /// Shrinks the panes as needed to leave room for the table.
     pub(super) fn fit(&self, layout: Layout, available: Size<f32>) -> Layout {
-        let sides = f32::from(u8::from(self.explorer_shown) + u8::from(self.detail_shown));
-        let widest = (available.width - MIN_PANE_WIDTH) / sides.max(1.0);
-        let tallest = available.height - MIN_PANE_HEIGHT;
+        let limit = |size: f32, least: f32, available: f32| {
+            size.clamp(least, (available - least).max(least))
+        };
+        let room_beside =
+            |shown: bool, width: f32| available.width - if shown { width } else { 0.0 };
+        let left_width = limit(
+            layout.left_width,
+            MIN_PANE_WIDTH,
+            room_beside(self.detail_shown, MIN_PANE_WIDTH),
+        );
         Layout {
-            sidebar_width: layout
-                .sidebar_width
-                .clamp(MIN_PANE_WIDTH, widest.max(MIN_PANE_WIDTH)),
-            logs_height: layout
-                .logs_height
-                .clamp(MIN_PANE_HEIGHT, tallest.max(MIN_PANE_HEIGHT)),
+            left_width,
+            right_width: limit(
+                layout.right_width,
+                MIN_PANE_WIDTH,
+                room_beside(self.explorer_shown, left_width),
+            ),
+            logs_height: limit(layout.logs_height, MIN_PANE_HEIGHT, available.height),
             ..layout
         }
     }
@@ -166,9 +175,9 @@ impl Session {
         let zoom = layout.zoom;
         let distance = |length: Pixels| f32::from(length) / zoom;
         match drag.divider {
-            Divider::Explorer => layout.sidebar_width = distance(x - event.bounds.left()),
+            Divider::Explorer => layout.left_width = distance(x - event.bounds.left()),
             Divider::Logs => layout.logs_height = distance(event.bounds.bottom() - y),
-            Divider::Detail => layout.sidebar_width = distance(event.bounds.right() - x),
+            Divider::Detail => layout.right_width = distance(event.bounds.right() - x),
         }
         let layout = self.fit(layout, unzoomed(event.bounds.size, zoom));
         settings::set_layout(layout, cx);
