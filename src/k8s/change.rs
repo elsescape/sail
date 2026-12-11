@@ -1,4 +1,9 @@
-use super::Resource;
+use std::time::{Duration, SystemTime};
+
+use super::{ObjectRef, Resource};
+
+/// How long the name of a cron job may be in that of a job, which may have 63 characters.
+const MAX_NAME: usize = 46;
 
 /// A change to one object. These and an [`Edit`](super::Edit) are the only ways
 /// Sail writes to a cluster.
@@ -11,11 +16,20 @@ pub enum Change {
     Restart,
     /// Runs this many pods.
     Scale(u32),
+    /// Keeps new pods off a node.
+    Cordon,
+    Uncordon,
+    /// Moves all pods to other nodes.
+    Drain,
+    /// Runs a cron job now.
+    Trigger,
+    /// Stops a cron job from running, or lets it run again.
+    Suspend(bool),
 }
 
 impl Change {
-    /// The `kubectl` command that makes this change, without the object.
-    pub(super) fn kubectl_args(self) -> Vec<String> {
+    /// The `kubectl` command that makes this change, without the object unless that is a flag.
+    pub(super) fn kubectl_args(self, object: &ObjectRef) -> Vec<String> {
         let args: &[&str] = match self {
             Self::Delete => &["delete", "--wait=false"],
             Self::Kill => &["delete", "--wait=false", "--grace-period=0", "--force"],
@@ -23,8 +37,46 @@ impl Change {
             Self::Scale(replicas) => {
                 return vec!["scale".into(), format!("--replicas={replicas}")];
             }
+            Self::Cordon => &["cordon"],
+            Self::Uncordon => &["uncordon"],
+            Self::Drain => &[
+                "drain",
+                "--ignore-daemonsets",
+                "--delete-emptydir-data",
+                "--timeout=5m",
+            ],
+            Self::Trigger => {
+                let name: String = object.name.chars().take(MAX_NAME).collect();
+                let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
+                let now = now.unwrap_or_default().as_secs();
+                return vec![
+                    "create".into(),
+                    "job".into(),
+                    format!("{name}-manual-{now:x}"),
+                    format!("--from=cronjob/{}", object.name),
+                ];
+            }
+            Self::Suspend(suspend) => {
+                let patch = format!(r#"{{"spec":{{"suspend":{suspend}}}}}"#);
+                return vec![
+                    "patch".into(),
+                    "--type=merge".into(),
+                    format!("--patch={patch}"),
+                ];
+            }
         };
         args.iter().map(ToString::to_string).collect()
+    }
+}
+
+impl Change {
+    /// Whether the object comes after the command.
+    pub(super) fn names_object(self) -> bool {
+        self != Self::Trigger
+    }
+
+    pub(super) fn timeout(self) -> Duration {
+        Duration::from_secs(if self == Self::Drain { 6 * 60 } else { 60 })
     }
 }
 
@@ -43,6 +95,8 @@ impl Resource {
                 name.as_str(),
                 "deployments.apps" | "statefulsets.apps" | "replicasets.apps"
             ),
+            Change::Cordon | Change::Uncordon | Change::Drain => name == "nodes",
+            Change::Trigger | Change::Suspend(_) => name == "cronjobs.batch",
         }
     }
 }
@@ -54,7 +108,19 @@ mod tests {
 
     #[test]
     fn kubectl_commands() {
-        let command = |change: Change| change.kubectl_args().join(" ");
+        let object = ObjectRef {
+            resource: CATALOG[0].resource(),
+            namespace: Some("web".into()),
+            name: "x".repeat(52),
+            container: None,
+        };
+        let command = |change: Change| change.kubectl_args(&object).join(" ");
+        let trigger = Change::Trigger.kubectl_args(&object);
+        assert!(trigger[2].len() <= 63, "{}", trigger[2]);
+        assert_eq!(
+            command(Change::Suspend(true)),
+            r#"patch --type=merge --patch={"spec":{"suspend":true}}"#
+        );
         assert_eq!(command(Change::Delete), "delete --wait=false");
         assert_eq!(
             command(Change::Kill),

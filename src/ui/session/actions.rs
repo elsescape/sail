@@ -103,12 +103,28 @@ impl Session {
                 this.ask_to_change(Change::Restart, window, cx);
             }))
             .on_action(cx.listener(|this, _: &Scale, window, cx| {
-                if !this.view.resource.can_change(Change::Scale(0)) {
-                    cx.propagate();
-                    return;
-                }
                 this.ask_to_change(Change::Scale(0), window, cx);
             }))
+            .on_action(cx.listener(|this, _: &Cordon, window, cx| {
+                this.ask_to_change(Change::Cordon, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Uncordon, window, cx| {
+                this.ask_to_change(Change::Uncordon, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Drain, window, cx| {
+                this.ask_to_change(Change::Drain, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Trigger, window, cx| {
+                this.ask_to_change(Change::Trigger, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Suspend, window, cx| {
+                this.ask_to_change(Change::Suspend(!this.is_suspended()), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleMark, _, cx| this.toggle_mark(cx)))
+            .on_action(cx.listener(|this, _: &MarkRange, _, cx| this.mark_range(cx)))
+            .on_action(cx.listener(|this, _: &ClearMarks, _, cx| this.clear_marks(cx)))
+            .on_action(cx.listener(|this, _: &SortByCpu, _, cx| this.sort_by("CPU", cx)))
+            .on_action(cx.listener(|this, _: &SortByMemory, _, cx| this.sort_by("MEM", cx)))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
             .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
             .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
@@ -186,6 +202,8 @@ impl Session {
             self.focus_pane(Pane::Table, cx);
         } else if filtering || !self.filter.read(cx).text().is_empty() {
             self.filter.update(cx, |filter, cx| filter.set_text("", cx));
+        } else if !self.marked.is_empty() {
+            self.clear_marks(cx);
         } else {
             self.go_back(cx);
         }

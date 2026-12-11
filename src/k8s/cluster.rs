@@ -20,10 +20,14 @@ use super::{
     resource::parse_discovery,
     secret::decode_secret,
     selector::parse_pod_selector,
-    usage::{Metrics, Pod, has_metrics_server, node_usage, parse_pod, parse_pods, pod_usage},
+    usage::{
+        Metrics, Pod, UsageByName, has_metrics_server, node_usage, parse_pod, parse_pods,
+        parse_usage, pod_usage,
+    },
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const METRICS_TIMEOUT: Duration = Duration::from_secs(3);
 const KUBECTL_TIMEOUT: Duration = Duration::from_secs(60);
 
 const TABLE: &str = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json";
@@ -77,9 +81,32 @@ impl Cluster {
                 .await?;
             return container_table(&json, Timestamp::now());
         }
-        let json = self.get(&query.path(resource), TABLE).await?;
+        let path = query.path(resource);
+        let (json, usage) =
+            tokio::join!(self.get(&path, TABLE), self.usage_by_name(resource, query));
         let with_namespace = resource.namespaced && query.namespace.is_none();
-        Table::parse(&json, with_namespace).context("unexpected list response")
+        let mut table = Table::parse(&json?, with_namespace).context("unexpected list response")?;
+        if let Some(usage) = usage {
+            table.add_usage(&usage);
+        }
+        Ok(table)
+    }
+
+    /// What all the pods or nodes of a list use, if that is known.
+    async fn usage_by_name(&self, resource: &Resource, query: &ListQuery) -> Option<UsageByName> {
+        let name = resource.qualified_name();
+        if name != "pods" && name != "nodes" {
+            return None;
+        }
+        let query = ListQuery {
+            // They have no other fields.
+            field_selector: None,
+            ..query.clone()
+        };
+        let path = query.path(&Resource::metrics(&name));
+        // The list itself must not have to wait for long.
+        let json = tokio::time::timeout(METRICS_TIMEOUT, self.get_metrics(&path));
+        parse_usage(&json.await.ok()??).ok()
     }
 
     pub async fn namespaces(&self) -> Result<Vec<String>> {
@@ -222,9 +249,16 @@ impl Cluster {
     pub async fn change(&self, object: &ObjectRef, change: Change) -> Result<String> {
         // Without a namespace, kubectl would silently pick one.
         object_path(object)?;
-        let args = change.kubectl_args();
-        let args: Vec<_> = args.iter().map(String::as_str).collect();
-        self.kubectl(object, &args, &[&object.slash_name()]).await
+        let flags = change.kubectl_args(object);
+        let flags: Vec<_> = flags.iter().map(String::as_str).collect();
+        let name = object.slash_name();
+        let names = if change.names_object() {
+            &[name.as_str()][..]
+        } else {
+            &[]
+        };
+        self.kubectl_within(change.timeout(), object, &flags, names)
+            .await
     }
 
     /// Starts to edit `object`.
@@ -271,6 +305,17 @@ impl Cluster {
     }
 
     async fn kubectl(&self, object: &ObjectRef, flags: &[&str], args: &[&str]) -> Result<String> {
+        self.kubectl_within(KUBECTL_TIMEOUT, object, flags, args)
+            .await
+    }
+
+    async fn kubectl_within(
+        &self,
+        timeout: Duration,
+        object: &ObjectRef,
+        flags: &[&str],
+        args: &[&str],
+    ) -> Result<String> {
         let mut command = Command::new(kubectl());
         command
             .args(flags)
@@ -285,7 +330,7 @@ impl Cluster {
             .args(args)
             .stdin(Stdio::null())
             .kill_on_drop(true);
-        let output = tokio::time::timeout(KUBECTL_TIMEOUT, command.output())
+        let output = tokio::time::timeout(timeout, command.output())
             .await
             .context("kubectl timed out")?
             .context("cannot run kubectl")?;

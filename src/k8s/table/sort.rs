@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 
-use super::{Row, Table};
+use super::{Row, Table, USAGE_COLUMNS};
+use crate::k8s::quantity::parse_quantity;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SortOrder {
@@ -12,9 +13,15 @@ impl Table {
     /// Sorts rows, breaking ties by namespace and name so refreshes keep a stable order.
     pub fn sort(&mut self, order: Option<&SortOrder>) {
         let column = order.and_then(|order| Some((self.column(&order.column)?, order.descending)));
+        let is_usage = order.is_some_and(|order| USAGE_COLUMNS.contains(&order.column.as_str()));
+        let compare = if is_usage {
+            compare_amounts
+        } else {
+            compare_cells
+        };
         self.rows.sort_by(|a, b| {
             let primary = column.map_or(Ordering::Equal, |(ix, descending)| {
-                let ordering = compare_cells(cell(a, ix), cell(b, ix));
+                let ordering = compare(cell(a, ix), cell(b, ix));
                 if descending {
                     ordering.reverse()
                 } else {
@@ -30,6 +37,15 @@ impl Table {
 
 fn cell(row: &Row, ix: usize) -> &str {
     row.cells.get(ix).map_or("", String::as_str)
+}
+
+/// Compares amounts such as `<1m` or `64Mi`. Unknown ones are the least.
+fn compare_amounts(a: &str, b: &str) -> Ordering {
+    let amount = |cell: &str| match cell {
+        "<1m" => 0.0005,
+        cell => parse_quantity(cell).unwrap_or(-1.),
+    };
+    amount(a).total_cmp(&amount(b))
 }
 
 fn compare_cells(a: &str, b: &str) -> Ordering {

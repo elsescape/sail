@@ -144,6 +144,7 @@ impl Session {
         self.visible.clear();
         self.column_widths.clear();
         self.selected = 0;
+        self.marked.clear();
         self.sort = None;
         self.error = None;
         self.loading = true;

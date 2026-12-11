@@ -3,6 +3,11 @@ mod sort;
 
 pub use sort::SortOrder;
 
+use super::{
+    quantity::{format_cpu, format_memory},
+    usage::UsageByName,
+};
+
 /// Rows printed by the API server, the same way `kubectl get` shows them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Table {
@@ -42,7 +47,29 @@ impl Row {
     }
 }
 
+/// Columns with amounts of CPU and memory.
+pub(super) const USAGE_COLUMNS: [&str; 2] = ["CPU", "MEM"];
+
 impl Table {
+    /// Adds columns for what is used.
+    pub(super) fn add_usage(&mut self, usage: &UsageByName) {
+        let at = self.column("AGE").unwrap_or(self.columns.len());
+        let columns = USAGE_COLUMNS.map(|name| Column {
+            name: name.into(),
+            wide: false,
+        });
+        self.columns.splice(at..at, columns);
+        for row in &mut self.rows {
+            let used = usage.get(&(row.namespace.clone(), row.name.clone()));
+            let cells = match used {
+                Some(&(cpu, memory)) => [format_cpu(cpu), format_memory(memory)],
+                None => Default::default(),
+            };
+            let at = at.min(row.cells.len());
+            row.cells.splice(at..at, cells);
+        }
+    }
+
     pub fn column(&self, name: &str) -> Option<usize> {
         self.columns.iter().position(|column| column.name == name)
     }
@@ -53,6 +80,30 @@ mod tests {
     use super::*;
 
     use super::parse::tests::PODS;
+
+    #[test]
+    fn adds_usage() {
+        let metrics = r#"{"items":[{"metadata":{"name":"web","namespace":"prod"},"containers":[
+            {"name":"a","usage":{"cpu":"90m","memory":"1Gi"}},
+            {"name":"b","usage":{"cpu":"20m","memory":"1Gi"}}]},
+            {"metadata":{"name":"api","namespace":"dev"},"containers":[
+            {"name":"a","usage":{"cpu":"2","memory":"900Mi"}}]}]}"#;
+        let usage = crate::k8s::usage::parse_usage(metrics).unwrap();
+        let mut table = Table::parse(PODS, true).unwrap();
+        table.add_usage(&usage);
+        assert_eq!(
+            table.rows[0].cells,
+            ["prod", "web", "10", "110m", "2Gi", "5d3h", "10.0.0.1"]
+        );
+        let order = |column: &str| SortOrder {
+            column: column.into(),
+            descending: true,
+        };
+        table.sort(Some(&order("CPU")));
+        assert_eq!(table.rows[0].name, "api");
+        table.sort(Some(&order("MEM")));
+        assert_eq!(table.rows[0].name, "web");
+    }
 
     #[test]
     fn filters_by_every_term() {

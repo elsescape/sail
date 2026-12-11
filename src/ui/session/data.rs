@@ -82,6 +82,7 @@ impl Session {
             Ok(table) => {
                 self.error = None;
                 self.table = table;
+                self.prune_marks();
                 self.column_widths = column_widths(&self.table);
                 self.table.sort(self.sort.as_ref());
                 self.update_rows(cx);

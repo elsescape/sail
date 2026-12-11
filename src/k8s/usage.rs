@@ -152,6 +152,35 @@ struct NodeMetrics {
     usage: HashMap<String, String>,
 }
 
+/// What pods or nodes use, as cores and bytes, by namespace and name.
+pub(super) type UsageByName = HashMap<(Option<String>, String), (f64, f64)>;
+
+/// Reads a list of the metrics of pods or nodes.
+pub(super) fn parse_usage(json: &str) -> Result<UsageByName> {
+    #[derive(Deserialize)]
+    struct Item {
+        metadata: Metadata,
+        #[serde(default)]
+        containers: Vec<ContainerMetrics>,
+        /// Only nodes have this.
+        #[serde(default)]
+        usage: HashMap<String, String>,
+    }
+    let List { items } = serde_json::from_str::<List<Item>>(json)?;
+    let usage = items.into_iter().map(|item| {
+        let sum = |resource: &str| {
+            let parts = item.containers.iter().map(|container| &container.usage);
+            parts
+                .chain([&item.usage])
+                .filter_map(|used| amount(used, resource))
+                .sum()
+        };
+        let used = (sum("cpu"), sum("memory"));
+        ((item.metadata.namespace, item.metadata.name), used)
+    });
+    Ok(usage.collect())
+}
+
 /// Whether a metrics server is among the API groups, given a list of those.
 pub(super) fn has_metrics_server(groups: &str) -> Result<bool> {
     #[derive(Deserialize)]

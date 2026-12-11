@@ -128,6 +128,13 @@ impl Session {
                     .child(icon(Icon::Alert, theme::YELLOW))
                     .child(div().text_color(rgb(theme::YELLOW)).child("only faults"))
             })
+            .children((self.count_marked() > 0).then(|| {
+                let count = self.count_marked();
+                div()
+                    .flex_none()
+                    .text_color(rgb(theme::PURPLE))
+                    .child(format!("{count} marked"))
+            }))
             .children(origin.clone().map(|origin| {
                 div()
                     .min_w_0()
@@ -258,14 +265,17 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let row = &self.table.rows[self.visible[position]];
+        let is_marked = self.is_marked(position);
         let background = match (position == self.selected, self.pane) {
             (true, Pane::Table) => Some(theme::SELECTED),
             (true, _) => Some(theme::SELECTED_INACTIVE),
+            (false, _) if is_marked => Some(theme::MARKED),
             (false, _) => None,
         };
         let health = row_color(&self.table, row);
         div()
             .id(position)
+            .relative()
             .h(theme::scaled(ROW_HEIGHT))
             .w_full()
             .px(theme::scaled(theme::GUTTER))
@@ -279,9 +289,23 @@ impl Session {
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
                 this.pane = Pane::Table;
                 this.select(position, cx);
-                if event.click_count() == 2 {
+                let modifiers = event.modifiers();
+                if modifiers.platform {
+                    this.toggle_mark(cx);
+                } else if modifiers.shift {
+                    this.mark_range(cx);
+                } else if event.click_count() == 2 {
                     this.open_selected(cx);
                 }
+            }))
+            .children(is_marked.then(|| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .h_full()
+                    .w(theme::scaled(3.))
+                    .bg(rgb(theme::PURPLE))
             }))
             .children(columns.iter().map(|&ix| {
                 let cell = row.cells.get(ix).cloned().unwrap_or_default();

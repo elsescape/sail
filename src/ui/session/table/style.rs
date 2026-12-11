@@ -20,6 +20,9 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
             }
         }
         "Completed" | "Complete" | "Succeeded" | "Released" => theme::MUTED,
+        status if status.contains("SchedulingDisabled") && !status.contains("NotReady") => {
+            theme::YELLOW
+        }
         "Pending" | "ContainerCreating" | "PodInitializing" | "Terminating" | "Warning" => {
             theme::YELLOW
         }
@@ -61,6 +64,8 @@ pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
     match column {
         "NAMESPACE" => theme::TEAL,
         "STATUS" | "PHASE" => theme::GREEN,
+        "CPU" => theme::ACCENT,
+        "MEM" => theme::TEAL,
         "READY" if cell.contains('/') => theme::GREEN,
         "RESTARTS" if !cell.starts_with('0') => theme::ORANGE,
         "NODE" | "IP" | "PORTS" | "CLUSTER-IP" | "EXTERNAL-IP" | "INTERNAL-IP" | "PORT(S)"
@@ -105,6 +110,10 @@ mod tests {
         assert_eq!(color("Ready Status", "0/1 Completed"), theme::MUTED);
         assert_eq!(color("Name Ready", "web 1/3"), theme::YELLOW);
         assert_eq!(color("Name Status", "n1 NotReady"), theme::RED);
+        assert_eq!(
+            color("Name Status", "n1 Ready,SchedulingDisabled"),
+            theme::YELLOW
+        );
         assert_eq!(color("Name Type", "svc ClusterIP"), theme::TEXT);
     }
 }

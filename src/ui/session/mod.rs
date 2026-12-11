@@ -13,6 +13,7 @@ mod forwards;
 mod header;
 mod hints;
 mod jump;
+mod marks;
 mod navigation;
 mod panes;
 mod rows;
@@ -69,6 +70,8 @@ pub struct Session {
     /// Position in `visible`.
     selected: usize,
     selected_key: Option<RowKey>,
+    /// The rows that the next change applies to.
+    marked: Vec<RowKey>,
     sort: Option<SortOrder>,
     wide: bool,
     /// Whether to list only what is in trouble.
@@ -131,6 +134,7 @@ impl Session {
             column_widths: Vec::new(),
             selected: 0,
             selected_key: None,
+            marked: Vec::new(),
             sort: None,
             wide: false,
             faults_only: false,

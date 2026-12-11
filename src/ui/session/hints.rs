@@ -43,6 +43,12 @@ fn hints() -> Vec<Hint> {
         ("a", "attach", Attach.boxed_clone()),
         ("s", "scale", Scale.boxed_clone()),
         ("r", "restart", Restart.boxed_clone()),
+        ("c", "cordon", Cordon.boxed_clone()),
+        ("u", "uncordon", Uncordon.boxed_clone()),
+        ("r", "drain", Drain.boxed_clone()),
+        ("t", "run now", Trigger.boxed_clone()),
+        ("s", "suspend", Suspend.boxed_clone()),
+        ("␣", "mark", ToggleMark.boxed_clone()),
         ("z", "replicasets", ShowReplicaSets.boxed_clone()),
         ("o", "node", ShowNode.boxed_clone()),
         ("u", "use", UseNamespace.boxed_clone()),
@@ -111,6 +117,12 @@ impl Session {
             "a" => resource.has_shell(),
             "z" => resource.qualified_name() == "deployments.apps",
             "o" => resource.qualified_name() == "pods",
+            "c" | "u" | "r" if matches!(*label, "cordon" | "uncordon" | "drain") => {
+                resource.can_change(Change::Cordon)
+            }
+            "t" => resource.can_change(Change::Trigger),
+            "s" if *label == "suspend" => resource.can_change(Change::Trigger),
+            "␣" => !resource.is_containers(),
             "u" => resource.qualified_name() == "namespaces",
             "r" => resource.can_change(Change::Restart),
             "s" if *label == "shell" => resource.has_shell(),

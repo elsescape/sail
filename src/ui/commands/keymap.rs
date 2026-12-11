@@ -9,7 +9,7 @@ use crate::ui::{
 };
 
 /// Shortcuts with a modifier that nevertheless mean something else while typing.
-const NOT_WHILE_TYPING: [&str; 3] = ["ctrl-a", "ctrl-w", "ctrl-z"];
+const NOT_WHILE_TYPING: [&str; 5] = ["ctrl-a", "ctrl-w", "ctrl-z", "ctrl-space", "ctrl-\\"];
 /// Where shortcuts work that shells and editors have their own use for.
 const OUTSIDE_SHELLS: &str = "Workspace && !Terminal && !TextEditor";
 
@@ -138,9 +138,14 @@ mod tests {
             .into_iter()
             .flat_map(|it| it.keys.into_iter().map(move |keys| (it.context, keys)))
             .collect();
-        // Opens a shell in pods, and scales what cannot have one.
-        let shared = keys.iter().position(|(_, keys)| *keys == "s").unwrap();
-        keys.remove(shared);
+        // Opens a shell in pods, scales workloads and suspends cron jobs; the others do something
+        // else for nodes.
+        for shared in ["s", "s", "c", "u", "r"] {
+            let first = keys
+                .iter()
+                .position(|key| *key == (SESSION_CONTEXT, shared));
+            keys.remove(first.unwrap());
+        }
         keys.sort_unstable();
         let count = keys.len();
         keys.dedup();

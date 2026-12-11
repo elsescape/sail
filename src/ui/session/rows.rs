@@ -62,7 +62,11 @@ impl Session {
 
     /// What to act on. For a container, that is its pod.
     pub(super) fn selected_object(&self) -> Option<ObjectRef> {
-        let row = self.selected_row()?;
+        self.object_at(self.selected)
+    }
+
+    pub(super) fn object_at(&self, position: usize) -> Option<ObjectRef> {
+        let row = self.table.rows.get(*self.visible.get(position)?)?;
         if let Some(pod) = &self.view.query.pod {
             return Some(ObjectRef {
                 resource: CATALOG[0].resource(),
@@ -117,10 +121,11 @@ impl Session {
         if self.table.column(column).is_none() {
             return;
         }
-        let descending = self
-            .sort
-            .as_ref()
-            .is_some_and(|sort| sort.column == column && !sort.descending);
+        let descending = match &self.sort {
+            Some(sort) if sort.column == column => !sort.descending,
+            // Those that use the most are of interest.
+            _ => matches!(column, "CPU" | "MEM"),
+        };
         self.sort = Some(SortOrder {
             column: column.to_string(),
             descending,
