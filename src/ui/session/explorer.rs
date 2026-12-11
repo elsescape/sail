@@ -1,12 +1,12 @@
 //! The left pane: common resources and their shortcuts.
 
-use gpui::{Context, FontWeight, div, prelude::*, rgb};
+use gpui::{Context, FontWeight, div, prelude::*, px, rgb};
 
 use super::{Session, panes::strip};
 use crate::{
     k8s::CATALOG,
     ui::{
-        components::{icon, icon_button, tooltip},
+        components::{icon, nav_row, tooltip},
         resource_style::{resource_icon, section_color},
         theme,
     },
@@ -46,23 +46,7 @@ impl Session {
             let (glyph, color) = resource_icon(&resource);
             let is_current = resource.qualified_name() == current;
             list = list.child(
-                div()
-                    .id(ix)
-                    .mx(theme::scaled(theme::TAB_GUTTER))
-                    .px(theme::scaled(theme::TAB_PADDING))
-                    .h(theme::scaled(26.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .when(!is_current, |row| {
-                        row.hover(|row| row.bg(rgb(theme::HOVER)))
-                    })
-                    .when(is_current, |row| {
-                        row.bg(rgb(theme::SELECTED_INACTIVE))
-                            .text_color(rgb(theme::ACCENT))
-                    })
+                nav_row(ix, is_current)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_resource(CATALOG[ix].resource(), None, cx);
                     }))
@@ -101,12 +85,13 @@ impl Session {
                 let (glyph, color) = resource_icon(&resource);
                 let starts_section = section != entry.section;
                 section = entry.section;
-                icon_button(ix, glyph, color)
-                    .size(theme::scaled(26.))
-                    .when(starts_section, |button| button.mt_2())
-                    .when(resource.qualified_name() == current, |button| {
-                        button.bg(rgb(theme::SELECTED_INACTIVE))
-                    })
+                nav_row(ix, resource.qualified_name() == current)
+                    .px_0()
+                    // As wide as the bar, so that the icon is in the middle.
+                    .pr(px(2.))
+                    .justify_center()
+                    .when(starts_section, |row| row.mt_2())
+                    .child(icon(glyph, color))
                     .tooltip(tooltip(entry.label, format!(":{}", entry.alias)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_resource(CATALOG[ix].resource(), None, cx);
