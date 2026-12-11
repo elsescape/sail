@@ -1,0 +1,39 @@
+# Sail
+
+A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Sail only reads from clusters; it never changes them.
+
+## Running
+
+You need Rust, `kubectl`, and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+
+```sh
+cargo run                  # choose a cluster from your kubeconfig
+cargo run -- dev staging   # open a tab for each context
+```
+
+## Using
+
+Each tab is a session with one cluster: resources on the left, rows in the middle, and the selected object on the right.
+
+| Keys | Action |
+| --- | --- |
+| `:` | Switch resource; `:pods kube-system` also switches namespace, `:ctx` the cluster |
+| `⌘P` | Command palette, which lists every shortcut |
+| `1`–`9`, `g` + letter | Common resources, as shown in the explorer |
+| `n` / `0` | Choose a namespace / show all |
+| `/` | Filter rows |
+| `⏎` / `esc` | Open (such as a deployment's pods) / go back |
+| `d` / `y` / `l` | Describe / YAML / logs |
+| `⇥` | Next pane |
+| `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
+| `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
+
+## Code
+
+- `src/k8s`: cluster access, independent of the UI
+- `src/ui/components`: generic widgets
+- `src/ui/workspace`: the window, tabs and popups
+- `src/ui/session`: one tab and its panes
+- `src/ui/detail`: the right pane
+
+Icons are from [Lucide](https://lucide.dev), see `assets/icons/LICENSE`.
