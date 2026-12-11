@@ -19,6 +19,7 @@ const PAGE: isize = 20;
 impl Session {
     /// Makes `root` respond to everything that can be done in a session.
     pub(super) fn register_actions(root: Div, cx: &mut Context<Self>) -> Div {
+        let root = Self::register_search_actions(root, cx);
         root.on_action(cx.listener(Self::start_filter))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::cancel))
@@ -98,7 +99,11 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.focus_pane(Pane::Table, cx);
+        if self.pane != Pane::Table {
+            // Rows are not what the user is looking at.
+            self.find(window, cx);
+            return;
+        }
         window.focus(&self.filter.focus_handle(cx), cx);
         cx.notify();
     }
@@ -115,6 +120,9 @@ impl Session {
     }
 
     pub(super) fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.close_search(window, cx) {
+            return;
+        }
         let filtering = self.is_filtering(window, cx);
         window.focus(&self.focus_handle, cx);
         for text in self.texts(cx) {
@@ -149,7 +157,7 @@ impl Session {
     }
 
     /// The blocks of text on screen, starting with the focused one.
-    fn texts(&self, cx: &App) -> Vec<Entity<TextView>> {
+    pub(super) fn texts(&self, cx: &App) -> Vec<Entity<TextView>> {
         let detail = self.detail.read(cx).text().clone();
         let logs = self.logs.read(cx).text().clone();
         if !self.has_logs_pane() {

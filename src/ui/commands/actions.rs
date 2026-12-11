@@ -26,6 +26,10 @@ actions!(
     [
         AllNamespaces,
         StartFilter,
+        Find,
+        FindNext,
+        FindPrevious,
+        ToggleFolds,
         Refresh,
         SelectFirst,
         SelectLast,

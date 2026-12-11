@@ -25,6 +25,8 @@ pub const ELEVATED: u32 = 0x1c1e22;
 pub const BORDER: u32 = 0x2a2c32;
 pub const HOVER: u32 = 0x202227;
 pub const SELECTED: u32 = 0x21364f;
+/// Behind text that was searched for.
+pub const MATCH: u32 = 0x57491c;
 pub const SELECTED_INACTIVE: u32 = 0x26292f;
 
 pub const TEXT: u32 = 0xd6dae2;

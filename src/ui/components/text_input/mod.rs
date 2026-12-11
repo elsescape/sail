@@ -81,6 +81,12 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Selects all of the text, so that typing replaces it.
+    pub fn select_everything(&mut self, cx: &mut Context<Self>) {
+        self.selection = 0..self.content.len();
+        cx.notify();
+    }
+
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
         if self.selection.is_empty() {
             self.selection.start = self.previous_boundary(self.selection.start);
@@ -139,8 +145,7 @@ impl TextInput {
     }
 
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
-        self.selection = 0..self.content.len();
-        cx.notify();
+        self.select_everything(cx);
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {

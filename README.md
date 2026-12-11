@@ -12,7 +12,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 - **Tabs**: each is a session with one cluster, the same or another.
 - **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
-- **Details beside the rows**: describe, YAML, and decoded secrets.
+- **Details beside the rows**: describe, YAML, and decoded secrets, all of which fold and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
 - **Logs and shells** of a pod or of one of its containers, in the pane below.
 - **Trouble stands out**: rows are colored by health.
@@ -53,7 +53,9 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `⌘P` | Command palette, which lists every shortcut |
 | `1`–`9`, `g` + letter | Common resources, as shown in the explorer |
 | `n` / `0` | Choose a namespace / show all |
-| `/` | Filter rows |
+| `/` | Filter rows, or find text if the details or logs are focused |
+| `⌘F` | Find text in the details or logs; `⏎` / `⇧⏎` or `⌘G` / `⇧⌘G` for the next / previous match |
+| `z` | Fold or unfold all details; click an arrow for one block |
 | `⏎` / `esc` | Open (a deployment's pods, a pod's containers) / go back |
 | `d` / `y` | Describe / YAML |
 | `l` | Show or hide logs; double-click their title to fill the window |

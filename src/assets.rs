@@ -38,6 +38,7 @@ icons! {
     Calendar "calendar-clock"
     Check "check"
     ChevronDown "chevron-down"
+    ChevronRight "chevron-right"
     ChevronUp "chevron-up"
     Close "x"
     Code "file-code"
@@ -46,6 +47,7 @@ icons! {
     Copy "copy"
     Cylinder "cylinder"
     Database "database"
+    Fold "fold-vertical"
     Folder "folder"
     Gauge "gauge"
     Globe "globe"
@@ -69,6 +71,7 @@ icons! {
     Server "server"
     Split "split"
     Terminal "terminal"
+    Unfold "unfold-vertical"
     User "user-round"
     Wheel "ship-wheel"
 }

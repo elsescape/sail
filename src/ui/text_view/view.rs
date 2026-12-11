@@ -30,18 +30,39 @@ pub fn copy_button<T: 'static>(
         .on_click(move |_, _, cx| view.update(cx, TextView::copy_all))
 }
 
+/// A button that folds or unfolds everything in `view`, if there is something to fold.
+pub fn fold_button<T: 'static>(
+    view: &Entity<TextView>,
+    cx: &mut Context<T>,
+) -> Option<impl IntoElement + use<T>> {
+    let folds = &view.read(cx).folds;
+    let (glyph, label) = if folds.is_any_folded() {
+        (Icon::Unfold, "Unfold all")
+    } else {
+        (Icon::Fold, "Fold all")
+    };
+    let view = view.clone();
+    folds.can_fold_any().then(|| {
+        icon_button("fold", glyph, theme::MUTED)
+            .tooltip(tooltip(label, "z"))
+            .on_click(move |_, _, cx| view.update(cx, TextView::toggle_folds))
+    })
+}
+
 impl TextView {
-    fn render_lines(&self, longest: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_lines(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         uniform_list(
             "lines",
-            self.lines.len(),
+            self.rows.len(),
             cx.processor(|this, range: Range<usize>, _, cx| {
-                range.map(|ix| this.render_line(ix, cx)).collect()
+                range
+                    .map(|row| this.render_line(this.rows[row], cx))
+                    .collect()
             }),
         )
         .track_scroll(&self.scroll)
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        .with_width_from_item(Some(longest))
+        .with_width_from_item(Some(self.longest))
         .size_full()
         .py_1()
         .font_family(theme::MONO)
@@ -70,14 +91,14 @@ impl Render for TextView {
             Content::Empty => message("Nothing selected".into(), theme::MUTED),
             Content::Loading => message("Loading…".into(), theme::MUTED),
             Content::Error(error) => message(error.clone(), theme::RED),
-            Content::Text { .. } if self.lines.is_empty() => {
-                message("No output".into(), theme::MUTED)
-            }
-            Content::Text { longest, .. } => self.render_lines(*longest, cx).into_any_element(),
+            Content::Text(_) if self.lines.is_empty() => message("No output".into(), theme::MUTED),
+            Content::Text(_) => self.render_lines(cx).into_any_element(),
         };
         let stop_selecting = |this: &mut Self| this.selecting = false;
         div()
             .size_full()
+            .flex()
+            .flex_col()
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, _| stop_selecting(this)),
@@ -86,6 +107,7 @@ impl Render for TextView {
                 MouseButton::Left,
                 cx.listener(move |this, _, _, _| stop_selecting(this)),
             )
-            .child(body)
+            .children(self.render_search(cx))
+            .child(div().flex_1().min_h_0().child(body))
     }
 }

@@ -82,3 +82,21 @@ fn shortens_arns() {
     assert_eq!(short_name("arn:aws:eks:us-east-1:1:cluster/dev"), "dev");
     assert_eq!(short_name("team/dev"), "team/dev");
 }
+
+#[gpui::test]
+fn searching_takes_the_keyboard_until_it_is_closed(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["sail-test-a"], cx);
+    cx.simulate_keystrokes("cmd-f");
+    // Shortcuts are typed rather than run.
+    cx.simulate_keystrokes(":");
+    assert!(!has_popup(&workspace, cx));
+    cx.simulate_keystrokes("enter shift-enter cmd-g escape :");
+    assert!(has_popup(&workspace, cx));
+}
+
+#[gpui::test]
+fn searches_that_are_collapsed_give_the_keyboard_back(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["sail-test-a"], cx);
+    cx.simulate_keystrokes("cmd-f cmd-i :");
+    assert!(has_popup(&workspace, cx));
+}

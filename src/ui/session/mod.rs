@@ -12,6 +12,7 @@ mod hints;
 mod navigation;
 mod panes;
 mod rows;
+mod search;
 mod shells;
 mod table;
 
@@ -173,7 +174,10 @@ impl Render for Session {
         self.sync_focus(window, cx);
         let filtering = self.is_filtering(window, cx);
         // While typing, plain keys must not trigger shortcuts.
-        let typing = filtering || self.question.is_some() || self.typing_in_shell(window, cx);
+        let typing = filtering
+            || self.question.is_some()
+            || self.typing_in_shell(window, cx)
+            || self.searched_text(window, cx).is_some();
         let root = div()
             .track_focus(&self.focus_handle)
             .when(!typing, |session| session.key_context(SESSION_CONTEXT))

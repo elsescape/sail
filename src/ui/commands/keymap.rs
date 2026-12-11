@@ -5,7 +5,7 @@ use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 use super::*;
 use crate::ui::{
     components::{dialog, picker, text_input},
-    terminal,
+    terminal, text_view,
 };
 
 /// Where shortcuts work that a shell may also need.
@@ -41,6 +41,7 @@ pub fn bind_keys(cx: &mut App) {
 
     let context = Some(SESSION_CONTEXT);
     cx.bind_keys([
+        KeyBinding::new("shift-enter", FindPrevious, Some(text_view::SEARCH_CONTEXT)),
         KeyBinding::new("cmd-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
         KeyBinding::new("cmd-shift-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
         KeyBinding::new("enter", Confirm, context),

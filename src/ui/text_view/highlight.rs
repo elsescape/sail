@@ -16,9 +16,22 @@ pub fn split_key(line: &str) -> Option<(&str, &str)> {
     is_key.then(|| line.split_at(colon + 1))
 }
 
+/// The length of the dash in front of an item of a YAML list, with the space around it.
+pub fn list_marker(line: &str) -> usize {
+    let text = line.trim_start();
+    let indent = line.len() - text.len();
+    if text.starts_with("- ") {
+        indent + 2
+    } else {
+        0
+    }
+}
+
 /// Colors the value of a `key: value` line by what it looks like.
 pub fn value_color(value: &str) -> u32 {
-    let value = value.trim().trim_matches('"');
+    let value = value.trim();
+    let is_quoted = value.starts_with(['"', '\'']);
+    let value = value.trim_matches(['"', '\'']);
     match value {
         "" | "<none>" | "<unset>" | "<nil>" | "null" | "{}" | "[]" => theme::MUTED,
         "True" | "true" | "Running" | "Ready" | "Active" | "Bound" | "Healthy" | "Succeeded" => {
@@ -29,6 +42,7 @@ pub fn value_color(value: &str) -> u32 {
         _ if value.starts_with(|ch: char| ch.is_ascii_digit()) && !value.contains(' ') => {
             theme::ORANGE
         }
+        _ if is_quoted => theme::GREEN,
         _ => theme::TEXT,
     }
 }
@@ -75,6 +89,7 @@ mod tests {
         assert_eq!(value_color(" True"), theme::GREEN);
         assert_eq!(value_color(" 8080/TCP"), theme::ORANGE);
         assert_eq!(value_color(" nginx:1.27"), theme::TEXT);
+        assert_eq!(value_color(" 'a b'"), theme::GREEN);
     }
 
     #[test]

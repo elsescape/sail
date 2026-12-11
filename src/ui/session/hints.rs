@@ -22,6 +22,7 @@ fn hints() -> Vec<Hint> {
         ("n", "namespace", SwitchNamespace.boxed_clone()),
         ("0", "all namespaces", AllNamespaces.boxed_clone()),
         ("/", "filter", StartFilter.boxed_clone()),
+        ("⌘F", "find", Find.boxed_clone()),
         ("⏎", "open", Confirm.boxed_clone()),
         ("esc", "back", Cancel.boxed_clone()),
         ("d", "describe", ShowDescribe.boxed_clone()),

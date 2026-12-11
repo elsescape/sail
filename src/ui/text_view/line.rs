@@ -4,10 +4,13 @@ use gpui::{Context, HighlightStyle, MouseButton, SharedString, StyledText, div, 
 
 use super::{
     Syntax, TextView,
-    highlight::{log_color, split_key, value_color},
+    highlight::{list_marker, log_color, split_key, value_color},
     selection::Position,
 };
-use crate::ui::theme;
+use crate::{
+    assets::Icon,
+    ui::{components::icon, theme},
+};
 
 pub const LINE_HEIGHT: f32 = 18.0;
 /// Longer lines are cut when shown, as shaping them would stall the frame.
@@ -31,13 +34,29 @@ impl TextView {
         let selected = self
             .selection
             .map_or(0..0, |selection| selection.range_in_line(ix, line.len()));
+        let mut marks = vec![Mark {
+            range: selected,
+            background: theme::SELECTED,
+            color: None,
+        }];
+        if let Some(search) = &self.search {
+            marks.extend(search.in_line(ix).map(|(range, is_current)| Mark {
+                range,
+                background: if is_current {
+                    theme::YELLOW
+                } else {
+                    theme::MATCH
+                },
+                color: is_current.then_some(theme::BACKGROUND),
+            }));
+        }
         let text = StyledText::new(line.clone()).with_highlights(
-            segments(color_spans(line, self.syntax), &selected)
+            segments(color_spans(line, self.syntax), &marks)
                 .into_iter()
-                .map(|(range, color, selected)| {
+                .map(|(range, color, background)| {
                     let style = HighlightStyle {
                         color: Some(rgb(color).into()),
-                        background_color: selected.then(|| rgb(theme::SELECTED).into()),
+                        background_color: background.map(|color| rgb(color).into()),
                         ..Default::default()
                     };
                     (range, style)
@@ -53,6 +72,7 @@ impl TextView {
         let drag_position = position.clone();
         div()
             .id(ix)
+            .relative()
             .h(theme::scaled(LINE_HEIGHT))
             .min_w_full()
             .px(theme::scaled(theme::GUTTER))
@@ -77,7 +97,68 @@ impl TextView {
                     }
                 }),
             )
+            .children(self.folds.can_fold(ix).then(|| self.render_fold(ix, cx)))
             .child(div().flex_none().child(text))
+            .children(self.fold_note(ix).map(|note| {
+                div()
+                    .id("fold-note")
+                    .flex_none()
+                    .ml_2()
+                    .px_1()
+                    .rounded_sm()
+                    .cursor_pointer()
+                    .bg(rgb(theme::HOVER))
+                    .text_color(rgb(theme::MUTED))
+                    .hover(|note| note.text_color(rgb(theme::TEXT)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.toggle_fold(ix, cx);
+                        }),
+                    )
+                    .child(note)
+            }))
+    }
+
+    /// The arrow in the margin that folds a line.
+    fn render_fold(&self, line: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let glyph = if self.folds.hidden(line).is_some() {
+            Icon::ChevronRight
+        } else {
+            Icon::ChevronDown
+        };
+        div()
+            .id("fold")
+            .group("fold")
+            .absolute()
+            .left_0()
+            .top_0()
+            .w(theme::scaled(theme::GUTTER))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            // Rather than on a click, so that it does not also select text.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle_fold(line, cx);
+                }),
+            )
+            .child(
+                icon(glyph, theme::MUTED)
+                    .size(theme::scaled(10.))
+                    .group_hover("fold", |glyph| glyph.text_color(rgb(theme::TEXT))),
+            )
+    }
+
+    /// What is shown after a line in place of those it hides.
+    pub(super) fn fold_note(&self, line: usize) -> Option<SharedString> {
+        let hidden = self.folds.hidden(line)?;
+        Some(format!("⋯ {}", hidden.count()).into())
     }
 }
 
@@ -86,31 +167,52 @@ fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
     if syntax == Syntax::Logs {
         return vec![(0..line.len(), log_color(line))];
     }
-    match split_key(line) {
-        Some((key, value)) => vec![
-            (0..key.len(), theme::ACCENT),
-            (key.len()..line.len(), value_color(value)),
-        ],
-        None => vec![(0..line.len(), theme::TEXT)],
+    let (marker, text) = line.split_at(list_marker(line));
+    let start = marker.len();
+    let mut spans = vec![(0..start, theme::MUTED)];
+    match split_key(text) {
+        Some((key, value)) => {
+            let middle = start + key.len();
+            spans.push((start..middle, theme::ACCENT));
+            spans.push((middle..line.len(), value_color(value)));
+        }
+        // An item of a list, such as an argument of a command.
+        None if start > 0 => spans.push((start..line.len(), value_color(text))),
+        None => spans.push((start..line.len(), theme::TEXT)),
     }
+    spans
 }
 
-/// Cuts spans where the selection starts and ends, and marks the selected parts.
+/// A part of a line that stands out.
+struct Mark {
+    range: Range<usize>,
+    background: u32,
+    /// Replaces the color of the text.
+    color: Option<u32>,
+}
+
+/// Cuts spans where marks start and end, and adds the background of the last mark on each.
 fn segments(
     spans: Vec<(Range<usize>, u32)>,
-    selected: &Range<usize>,
-) -> Vec<(Range<usize>, u32, bool)> {
+    marks: &[Mark],
+) -> Vec<(Range<usize>, u32, Option<u32>)> {
     let mut segments = Vec::new();
     for (span, color) in spans {
-        let start = selected.start.clamp(span.start, span.end);
-        let end = selected.end.clamp(span.start, span.end);
-        segments.extend([
-            (span.start..start, color, false),
-            (start..end, color, true),
-            (end..span.end, color, false),
-        ]);
+        let mut cuts = vec![span.start, span.end];
+        cuts.extend(
+            marks
+                .iter()
+                .flat_map(|mark| [mark.range.start, mark.range.end])
+                .filter(|cut| span.contains(cut)),
+        );
+        cuts.sort_unstable();
+        cuts.dedup();
+        segments.extend(cuts.windows(2).map(|ends| {
+            let mark = marks.iter().rfind(|mark| mark.range.contains(&ends[0]));
+            let color = mark.and_then(|mark| mark.color).unwrap_or(color);
+            (ends[0]..ends[1], color, mark.map(|mark| mark.background))
+        }));
     }
-    segments.retain(|(range, _, _)| !range.is_empty());
     segments
 }
 
@@ -124,18 +226,49 @@ mod tests {
         assert_eq!(display_line(&line).chars().count(), MAX_LINE_CHARS);
     }
 
+    fn mark(range: Range<usize>, background: u32, color: Option<u32>) -> Mark {
+        Mark {
+            range,
+            background,
+            color,
+        }
+    }
+
     #[test]
-    fn selection_cuts_color_spans() {
+    fn marks_cut_color_spans() {
         assert_eq!(
-            segments(vec![(0..4, 1), (4..9, 2)], &(2..6)),
+            segments(
+                vec![(0..4, 1), (4..9, 2)],
+                &[mark(2..6, 7, None), mark(5..6, 8, Some(9))]
+            ),
             [
-                (0..2, 1, false),
-                (2..4, 1, true),
-                (4..6, 2, true),
-                (6..9, 2, false)
+                (0..2, 1, None),
+                (2..4, 1, Some(7)),
+                (4..5, 2, Some(7)),
+                (5..6, 9, Some(8)),
+                (6..9, 2, None)
             ]
         );
-        assert_eq!(segments(vec![(0..4, 1)], &(0..0)), [(0..4, 1, false)]);
-        assert!(segments(vec![(0..0, 1)], &(0..0)).is_empty());
+        assert_eq!(
+            segments(vec![(0..4, 1)], &[mark(0..0, 7, None)]),
+            [(0..4, 1, None)]
+        );
+        assert!(segments(vec![(0..0, 1)], &[mark(0..0, 7, None)]).is_empty());
+    }
+
+    #[test]
+    fn colors_lists() {
+        assert_eq!(
+            color_spans("  - name: web", Syntax::Fields),
+            [
+                (0..4, theme::MUTED),
+                (4..9, theme::ACCENT),
+                (9..13, theme::TEXT)
+            ]
+        );
+        assert_eq!(
+            color_spans("- \"a b\"", Syntax::Fields),
+            [(0..2, theme::MUTED), (2..7, theme::GREEN)]
+        );
     }
 }

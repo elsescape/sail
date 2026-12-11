@@ -1,7 +1,9 @@
 //! A scrollable block of text that can be selected and copied.
 
+mod folds;
 mod highlight;
 mod line;
+mod search;
 mod selection;
 mod view;
 
@@ -9,13 +11,19 @@ use std::time::Duration;
 
 use anyhow::Result;
 use gpui::{
-    App, ClipboardItem, Context, ScrollStrategy, SharedString, Task, UniformListScrollHandle, px,
+    App, ClipboardItem, Context, ScrollStrategy, SharedString, Task, UniformListScrollHandle,
+    point, px,
 };
 
-pub use self::view::copy_button;
 use self::{
+    folds::Folds,
     line::{LINE_HEIGHT, display_line},
+    search::Search,
     selection::{Position, Selection},
+};
+pub use self::{
+    search::KEY_CONTEXT as SEARCH_CONTEXT,
+    view::{copy_button, fold_button},
 };
 use crate::{k8s, settings};
 
@@ -37,7 +45,7 @@ pub enum Syntax {
 enum Content {
     Empty,
     Loading,
-    Text { text: String, longest: usize },
+    Text(String),
     Error(SharedString),
 }
 
@@ -45,6 +53,12 @@ pub struct TextView {
     syntax: Syntax,
     content: Content,
     lines: Vec<SharedString>,
+    folds: Folds,
+    /// The lines that are not folded away.
+    rows: Vec<usize>,
+    /// Position in `rows` of the widest one.
+    longest: usize,
+    search: Option<Search>,
     scroll: UniformListScrollHandle,
     loading: Option<Task<()>>,
     selection: Option<Selection>,
@@ -60,6 +74,10 @@ impl TextView {
             syntax,
             content: Content::Empty,
             lines: Vec::new(),
+            folds: Folds::default(),
+            rows: Vec::new(),
+            longest: 0,
+            search: None,
             scroll: UniformListScrollHandle::new(),
             loading: None,
             selection: None,
@@ -92,16 +110,20 @@ impl TextView {
         match result {
             Err(error) => self.set_content(Content::Error(format!("{error:#}").into()), cx),
             Ok(text) => {
-                let lines: Vec<_> = text.lines().map(display_line).collect();
-                let longest = (0..lines.len())
-                    .max_by_key(|&ix| lines[ix].len())
-                    .unwrap_or_default();
-                self.set_content(Content::Text { text, longest }, cx);
+                let lines = text.lines().map(display_line).collect();
+                self.set_content(Content::Text(text), cx);
                 self.lines = lines;
+                if self.syntax == Syntax::Fields {
+                    self.folds = Folds::new(&self.lines);
+                }
+                self.update_rows(cx);
+                self.scroll_to_left();
                 self.scroll_to(match self.syntax {
                     Syntax::Fields => 0,
                     Syntax::Logs => usize::MAX,
                 });
+                self.find_matches(cx);
+                self.go_to_best_match(cx);
             }
         }
     }
@@ -109,6 +131,11 @@ impl TextView {
     fn set_content(&mut self, content: Content, cx: &mut Context<Self>) {
         self.content = content;
         self.lines.clear();
+        self.folds = Folds::default();
+        self.rows.clear();
+        if let Some(search) = &mut self.search {
+            search.clear_matches();
+        }
         self.selection = None;
         self.selecting = false;
         cx.notify();
@@ -116,16 +143,48 @@ impl TextView {
 
     fn text(&self) -> Option<&str> {
         match &self.content {
-            Content::Text { text, .. } => Some(text),
+            Content::Text(text) => Some(text),
             Content::Error(error) => Some(error),
             Content::Empty | Content::Loading => None,
         }
     }
 
-    pub fn scroll_to(&self, line: usize) {
-        let last = self.lines.len().saturating_sub(1);
+    /// Finds out which lines are on screen after folding.
+    fn update_rows(&mut self, cx: &mut Context<Self>) {
+        self.rows = match self.syntax {
+            Syntax::Fields => self.folds.visible(),
+            Syntax::Logs => (0..self.lines.len()).collect(),
+        };
+        self.longest = (0..self.rows.len())
+            .max_by_key(|&row| {
+                let line = self.rows[row];
+                let note = self.fold_note(line).map_or(0, |note| note.len());
+                self.lines[line].len() + note
+            })
+            .unwrap_or_default();
+        cx.notify();
+    }
+
+    fn toggle_fold(&mut self, line: usize, cx: &mut Context<Self>) {
+        self.folds.toggle(line);
+        self.update_rows(cx);
+    }
+
+    /// Unfolds everything, or folds everything if nothing is.
+    pub fn toggle_folds(&mut self, cx: &mut Context<Self>) {
+        self.folds.toggle_all();
+        self.update_rows(cx);
+    }
+
+    pub fn scroll_to(&self, row: usize) {
+        let last = self.rows.len().saturating_sub(1);
         self.scroll
-            .scroll_to_item_strict(line.min(last), ScrollStrategy::Top);
+            .scroll_to_item_strict(row.min(last), ScrollStrategy::Top);
+    }
+
+    fn scroll_to_left(&self) {
+        let list = &self.scroll.0.borrow().base_handle;
+        list.set_offset(point(px(0.), list.offset().y));
     }
 
     pub fn scroll_by(&self, lines: isize, cx: &App) {
@@ -226,5 +285,36 @@ mod tests {
         });
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
         assert_eq!(copied.as_deref(), Some("Name: web\nPort: 80\n"));
+    }
+
+    #[gpui::test]
+    fn finds_what_is_folded(cx: &mut TestAppContext) {
+        cx.update(settings::init);
+        let (view, cx) = cx.add_window_view(|_, _| TextView::new(Syntax::Fields));
+        view.update_in(cx, |view, window, cx| {
+            view.show(Ok("spec:\n  node: n1\nstatus:\n  phase: web\n".into()), cx);
+            view.toggle_folds(cx);
+            assert_eq!(view.rows, [0, 2]);
+            view.open_search(window, cx);
+            assert!(view.is_searching(window, cx));
+        });
+        cx.simulate_input("web");
+        view.update_in(cx, |view, window, cx| {
+            // Only what hides the match is unfolded.
+            assert_eq!(view.rows, [0, 2, 3]);
+            let found: Vec<_> = view.search.as_ref().unwrap().in_line(3).collect();
+            assert_eq!(found, [(9..12, true)]);
+
+            // Also in what is shown next.
+            view.show(Ok("web web".into()), cx);
+            view.previous_match(cx);
+            let found: Vec<_> = view.search.as_ref().unwrap().in_line(0).collect();
+            assert_eq!(found, [(0..3, false), (4..7, true)]);
+            view.clear(cx);
+            view.next_match(cx);
+
+            assert!(view.close_search(window, cx));
+            assert!(!view.close_search(window, cx));
+        });
     }
 }

@@ -3,7 +3,11 @@ use gpui::{Context, SharedString, Window, div, prelude::*, rgb};
 use super::{Detail, Mode};
 use crate::{
     assets::Icon,
-    ui::{components::tab, text_view::copy_button, theme},
+    ui::{
+        components::tab,
+        text_view::{copy_button, fold_button},
+        theme,
+    },
 };
 
 impl Mode {
@@ -53,6 +57,7 @@ impl Detail {
                     .text_color(rgb(theme::MUTED))
                     .child(title),
             )
+            .children(fold_button(&self.text, cx))
             .child(copy_button(&self.text, cx))
     }
 }

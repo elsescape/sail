@@ -144,13 +144,13 @@ impl Session {
         }
     }
 
-    /// Takes the keyboard away from shells that should not have it.
+    /// Takes the keyboard away from shells and searches that should not have it.
     pub(super) fn sync_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.typing_in_shell(window, cx)
+        let in_wrong_shell = self.typing_in_shell(window, cx)
             && self
                 .focused_shell(cx)
-                .is_none_or(|shell| !shell.is_focused(window))
-        {
+                .is_none_or(|shell| !shell.is_focused(window));
+        if in_wrong_shell || self.is_searching_out_of_sight(window, cx) {
             let this = cx.weak_entity();
             window.defer(cx, move |window, cx| {
                 this.update(cx, |this, cx| window.focus(&this.focus_handle(cx), cx))
