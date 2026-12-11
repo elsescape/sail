@@ -50,10 +50,10 @@ impl Detail {
 }
 
 impl Render for Detail {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = match self.mode {
             Mode::Describe => self.text.clone().into_any_element(),
-            Mode::Events => self.render_events(),
+            Mode::Events => self.render_events(window, cx),
         };
         div()
             .size_full()

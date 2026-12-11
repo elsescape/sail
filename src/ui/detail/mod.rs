@@ -7,7 +7,7 @@ mod view;
 use std::time::Duration;
 
 use anyhow::Result;
-use gpui::{Context, Entity, ScrollHandle, Task, point, prelude::*, px};
+use gpui::{Context, Entity, ListAlignment, ListOffset, ListState, Pixels, Task, prelude::*, px};
 
 use super::text_view::{DEBOUNCE, Syntax, TextView};
 use crate::{
@@ -56,7 +56,10 @@ pub struct Detail {
     text: Entity<TextView>,
     /// Absent until they are loaded.
     events: Option<Result<Vec<Event>>>,
-    events_scroll: ScrollHandle,
+    /// Which of the events are on screen, as only those are drawn.
+    events_list: ListState,
+    /// How large text was when events were last drawn, as their heights depend on it.
+    events_rem: Pixels,
     /// Absent until it is loaded, and for what does not use any.
     usage: Option<Result<Usage>>,
     /// Whether the pane is in the tab on screen; others do not poll.
@@ -71,7 +74,8 @@ impl Detail {
             target: None,
             text: cx.new(|_| TextView::new(Syntax::Fields)),
             events: None,
-            events_scroll: ScrollHandle::new(),
+            events_list: ListState::new(0, ListAlignment::Top, events::OVERDRAW),
+            events_rem: px(0.),
             usage: None,
             active: true,
             watching: Vec::new(),
@@ -98,7 +102,7 @@ impl Detail {
         }
         self.events = None;
         self.usage = None;
-        self.events_scroll = ScrollHandle::new();
+        self.events_list.reset(0);
         self.target = Some((cluster, object));
         self.load(DEBOUNCE, cx);
     }
@@ -155,7 +159,7 @@ impl Detail {
                     let (cluster, object) = (cluster.clone(), object.clone());
                     async move { cluster.events(&object).await }
                 },
-                |this, events| this.events = Some(events),
+                Self::show_events,
                 cx,
             )
         };
@@ -206,11 +210,8 @@ impl Detail {
         match self.mode {
             Mode::Describe => self.text.read(cx).scroll_by(lines, cx),
             Mode::Events => {
-                let list = &self.events_scroll;
-                let mut offset = list.offset();
                 let distance = events::LINE_HEIGHT * settings::layout(cx).zoom * lines as f32;
-                offset.y = (offset.y - px(distance)).clamp(-list.max_offset().y, px(0.));
-                list.set_offset(offset);
+                self.events_list.scroll_by(px(distance));
                 cx.notify();
             }
         }
@@ -220,13 +221,11 @@ impl Detail {
         match self.mode {
             Mode::Describe => self.text.read(cx).scroll_to(row),
             Mode::Events => {
-                let list = &self.events_scroll;
-                let y = if row == 0 {
-                    px(0.)
+                if row == 0 {
+                    self.events_list.scroll_to(ListOffset::default());
                 } else {
-                    -list.max_offset().y
-                };
-                list.set_offset(point(px(0.), y));
+                    self.events_list.scroll_to_end();
+                }
                 cx.notify();
             }
         }

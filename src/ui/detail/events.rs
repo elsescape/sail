@@ -1,6 +1,10 @@
 //! What happened to the selected object.
 
-use gpui::{AnyElement, ClipboardItem, Context, SharedString, div, prelude::*, rgb};
+use anyhow::Result;
+use gpui::{
+    AnyElement, ClipboardItem, Context, Empty, Pixels, SharedString, Window, div, list, prelude::*,
+    px, rgb,
+};
 
 use super::Detail;
 use crate::{
@@ -13,6 +17,10 @@ use crate::{
 };
 
 pub(super) const LINE_HEIGHT: f32 = 18.0;
+/// About how high an event is, until it has been drawn.
+const EVENT_HEIGHT: Pixels = px(80.);
+/// How far beyond the edges of the pane events are drawn.
+pub(super) const OVERDRAW: Pixels = px(400.);
 
 impl Detail {
     /// How many of the events are warnings.
@@ -23,7 +31,25 @@ impl Detail {
         }
     }
 
-    pub(super) fn render_events(&self) -> AnyElement {
+    pub(super) fn show_events(&mut self, events: Result<Vec<Event>>) {
+        if let (Some(Ok(shown)), Ok(new)) = (&self.events, &events)
+            && shown == new
+        {
+            return;
+        }
+        let top = self.events_list.logical_scroll_top();
+        let count = events.as_ref().map_or(0, Vec::len);
+        self.events_list
+            .reset_with_uniform_height(count, EVENT_HEIGHT);
+        self.events_list.scroll_to(top);
+        self.events = Some(events);
+    }
+
+    pub(super) fn render_events(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        if self.events_rem != window.rem_size() {
+            self.events_rem = window.rem_size();
+            self.events_list.remeasure();
+        }
         let message = |text: SharedString, color: u32| {
             div()
                 .size_full()
@@ -32,22 +58,27 @@ impl Detail {
                 .child(text)
                 .into_any_element()
         };
-        let events = match &self.events {
+        match &self.events {
             _ if self.target.is_none() => return message("".into(), theme::MUTED),
             None => return message("Loading…".into(), theme::MUTED),
             Some(Err(error)) => return message(format!("{error:#}").into(), theme::RED),
             Some(Ok(events)) if events.is_empty() => {
                 return message("No recent events".into(), theme::MUTED);
             }
-            Some(Ok(events)) => events,
-        };
-        div()
-            .id("events")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.events_scroll)
-            .children(events.iter().map(render_event))
-            .into_any_element()
+            Some(Ok(_)) => {}
+        }
+        list(
+            self.events_list.clone(),
+            cx.processor(|this, ix: usize, _, _| {
+                let events = this.events.as_ref().and_then(|events| events.as_ref().ok());
+                match events.and_then(|events| events.get(ix)) {
+                    Some(event) => render_event(event).into_any_element(),
+                    None => Empty.into_any_element(),
+                }
+            }),
+        )
+        .size_full()
+        .into_any_element()
     }
 
     /// A button that copies every event.
