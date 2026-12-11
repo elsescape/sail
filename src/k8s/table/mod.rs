@@ -1,4 +1,4 @@
-mod parse;
+pub(super) mod parse;
 mod sort;
 
 pub use sort::SortOrder;

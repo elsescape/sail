@@ -48,10 +48,14 @@ fn compare_amounts(a: &str, b: &str) -> Ordering {
     amount(a).total_cmp(&amount(b))
 }
 
+/// Compares numbers as such, and puts them before any text. Comparing some pairs as numbers and
+/// others as text would be no order at all, which makes sorting panic.
 fn compare_cells(a: &str, b: &str) -> Ordering {
     match (sort_number(a), sort_number(b)) {
         (Some(a), Some(b)) => a.total_cmp(&b),
-        _ => a.to_lowercase().cmp(&b.to_lowercase()),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => a.to_lowercase().cmp(&b.to_lowercase()),
     }
 }
 
@@ -132,5 +136,30 @@ mod tests {
         assert_eq!(parse_age("2d"), Some(172_800.0));
         assert_eq!(parse_age("web"), None);
         assert_eq!(parse_age(""), None);
+    }
+
+    #[test]
+    fn sorts_any_mix_of_numbers_and_text() {
+        let cells = [
+            "10", "9", "5x", "", "<none>", "1/0", "3d", "nan", "inf", "-1", "é", "a",
+        ];
+        let names: Vec<String> = (0..60)
+            .map(|ix| match ix % 4 {
+                0 => format!("{ix}"),
+                1 => format!("{ix}x"),
+                2 => cells[ix % cells.len()].into(),
+                _ => format!("{}d", ix * 7 % 101),
+            })
+            .collect();
+        for a in &names {
+            for b in &names {
+                for c in &names {
+                    let (ab, bc) = (compare_cells(a, b), compare_cells(b, c));
+                    if ab == bc {
+                        assert_eq!(compare_cells(a, c), ab, "{a:?} {b:?} {c:?}");
+                    }
+                }
+            }
+        }
     }
 }

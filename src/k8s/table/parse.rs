@@ -109,7 +109,7 @@ struct Metadata {
     namespace: Option<String>,
 }
 
-fn null_to_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+pub(in crate::k8s) fn null_to_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: Default + Deserialize<'de>,
