@@ -31,8 +31,6 @@ actions!(
         SelectLast,
         PageDown,
         PageUp,
-        FocusNextPane,
-        FocusPreviousPane,
         ShowDescribe,
         ShowYaml,
         ShowDecoded,

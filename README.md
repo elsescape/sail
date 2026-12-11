@@ -33,7 +33,6 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `r` / `s` | Restart / scale a workload |
 | `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
 | `⌘R` | Refresh |
-| `⇥` | Next pane |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
 

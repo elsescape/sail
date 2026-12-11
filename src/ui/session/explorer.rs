@@ -1,8 +1,8 @@
 //! The left pane: common resources and their shortcuts.
 
-use gpui::{Context, FontWeight, div, prelude::*, rgb};
+use gpui::{Context, FontWeight, div, prelude::*, rgb, transparent_black};
 
-use super::{Pane, Session};
+use super::Session;
 use crate::{
     k8s::CATALOG,
     ui::{
@@ -29,7 +29,7 @@ impl Session {
             .overflow_y_scroll()
             .bg(rgb(theme::PANEL))
             .border_1()
-            .border_color(self.pane_color(Pane::Explorer));
+            .border_color(transparent_black());
         let mut section = "";
         for (ix, entry) in CATALOG.iter().enumerate() {
             if entry.section != section {
@@ -48,7 +48,6 @@ impl Session {
             let resource = entry.resource();
             let (glyph, color) = resource_icon(&resource);
             let is_current = resource.qualified_name() == current;
-            let has_cursor = self.pane == Pane::Explorer && self.explorer_cursor == ix;
             list = list.child(
                 div()
                     .id(ix)
@@ -60,14 +59,13 @@ impl Session {
                     .gap_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .when(!is_current && !has_cursor, |row| {
+                    .when(!is_current, |row| {
                         row.hover(|row| row.bg(rgb(theme::HOVER)))
                     })
                     .when(is_current, |row| {
                         row.bg(rgb(theme::SELECTED_INACTIVE))
                             .text_color(rgb(theme::ACCENT))
                     })
-                    .when(has_cursor, |row| row.bg(rgb(theme::SELECTED)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_resource(CATALOG[ix].resource(), None, cx);
                     }))

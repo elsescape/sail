@@ -91,11 +91,6 @@ impl Session {
         self.loading = true;
         self.opening = None;
         self.pane = Pane::Table;
-        if let Some(cursor) = CATALOG.iter().position(|entry| {
-            entry.resource().qualified_name() == self.view.resource.qualified_name()
-        }) {
-            self.explorer_cursor = cursor;
-        }
         self.detail.update(cx, Detail::clear);
         self.logs.update(cx, Logs::clear);
         self.reload(cx);

@@ -48,8 +48,6 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-f", PageDown, context),
         KeyBinding::new("pageup", PageUp, context),
         KeyBinding::new("ctrl-b", PageUp, context),
-        KeyBinding::new("tab", FocusNextPane, context),
-        KeyBinding::new("shift-tab", FocusPreviousPane, context),
     ]);
 }
 

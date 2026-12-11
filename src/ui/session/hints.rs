@@ -6,7 +6,7 @@ use super::Session;
 use crate::k8s::Change;
 use crate::ui::{commands::*, detail::Mode, theme};
 
-fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
+fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 15] {
     [
         (":", "resource", SwitchResource.boxed_clone()),
         ("n", "namespace", SwitchNamespace.boxed_clone()),
@@ -22,7 +22,6 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
         ("s", "scale", Scale.boxed_clone()),
         ("⌃D", "delete", Delete.boxed_clone()),
         ("⌃K", "kill", Kill.boxed_clone()),
-        ("⇥", "next pane", FocusNextPane.boxed_clone()),
         ("⌘P", "commands", ShowCommands.boxed_clone()),
     ]
 }

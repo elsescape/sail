@@ -8,7 +8,6 @@ use gpui::{
 use super::Session;
 use crate::{
     assets::Icon,
-    k8s::CATALOG,
     settings::{self, Layout},
     ui::{
         components::{icon, tooltip},
@@ -26,7 +25,6 @@ const DIVIDER_GROUP: &str = "divider";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pane {
-    Explorer,
     Table,
     Logs,
     Detail,
@@ -69,38 +67,16 @@ fn reset_size(divider: Divider, cx: &mut App) {
 
 impl Session {
     pub(super) fn focus_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
-        match pane {
-            Pane::Explorer => self.explorer_shown = true,
-            Pane::Table | Pane::Logs => {}
-            Pane::Detail => self.detail_shown = true,
+        if pane == Pane::Detail {
+            self.detail_shown = true;
         }
         self.pane = pane;
         cx.notify();
     }
 
-    pub(super) fn cycle_pane(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let panes: Vec<_> = [
-            (Pane::Explorer, self.explorer_shown),
-            (Pane::Table, true),
-            (Pane::Logs, self.has_logs_pane()),
-            (Pane::Detail, self.detail_shown),
-        ]
-        .into_iter()
-        .filter_map(|(pane, shown)| shown.then_some(pane))
-        .collect();
-        let current = panes.iter().position(|&pane| pane == self.pane);
-        let step = if forward { 1 } else { panes.len() - 1 };
-        let next = (current.unwrap_or_default() + step) % panes.len();
-        self.focus_pane(panes[next], cx);
-    }
-
     /// Moves the cursor of the focused pane.
     pub(super) fn move_by(&mut self, rows: isize, cx: &mut Context<Self>) {
         match self.pane {
-            Pane::Explorer => {
-                let cursor = self.explorer_cursor.saturating_add_signed(rows);
-                self.explorer_cursor = cursor.min(CATALOG.len() - 1);
-            }
             Pane::Table => self.select(self.selected.saturating_add_signed(rows), cx),
             Pane::Logs => self.logs.read(cx).text().read(cx).scroll_by(rows, cx),
             Pane::Detail => self.detail.read(cx).text().read(cx).scroll_by(rows, cx),
@@ -110,7 +86,6 @@ impl Session {
 
     pub(super) fn move_to(&mut self, row: usize, cx: &mut Context<Self>) {
         match self.pane {
-            Pane::Explorer => self.explorer_cursor = row.min(CATALOG.len() - 1),
             Pane::Table => self.select(row, cx),
             Pane::Logs => self.logs.read(cx).text().read(cx).scroll_to(row),
             Pane::Detail => self.detail.read(cx).text().read(cx).scroll_to(row),

@@ -66,8 +66,6 @@ pub struct Session {
     logs: Entity<Logs>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
-    /// Position of the explorer's cursor in the catalog.
-    explorer_cursor: usize,
     explorer_shown: bool,
     detail_shown: bool,
     /// Whether to show logs of resources that have them.
@@ -114,7 +112,6 @@ impl Session {
             logs: cx.new(Logs::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
-            explorer_cursor: 0,
             explorer_shown: true,
             detail_shown: true,
             logs_shown: false,
@@ -229,8 +226,6 @@ impl Render for Session {
             .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_by(-PAGE, cx)))
             .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.move_to(0, cx)))
             .on_action(cx.listener(|this, _: &SelectLast, _, cx| this.move_to(usize::MAX, cx)))
-            .on_action(cx.listener(|this, _: &FocusNextPane, _, cx| this.cycle_pane(true, cx)))
-            .on_action(cx.listener(|this, _: &FocusPreviousPane, _, cx| this.cycle_pane(false, cx)))
             .on_action(cx.listener(|this, _: &AllNamespaces, _, cx| this.set_namespace(None, cx)))
             .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
                 this.show_detail(Mode::Describe, cx);

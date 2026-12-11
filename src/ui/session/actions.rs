@@ -30,9 +30,6 @@ impl Session {
             return;
         }
         match self.pane {
-            Pane::Explorer => {
-                self.open_resource(CATALOG[self.explorer_cursor].resource(), None, cx);
-            }
             Pane::Table => self.open_selected(cx),
             Pane::Logs | Pane::Detail => {}
         }
