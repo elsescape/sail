@@ -3,7 +3,10 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 
-use super::ObjectRef;
+use super::{
+    ObjectRef,
+    secret::{conceal, reveal},
+};
 
 /// What the cluster writes into the metadata of objects, which is only in the way of editing.
 const NOISE: [&str; 6] = [
@@ -34,10 +37,15 @@ pub struct Draft {
 impl Draft {
     pub(super) fn new(object: ObjectRef, json: &str) -> Result<Self> {
         let original = clean(serde_json::from_str(json)?);
-        let yaml = to_yaml(&original)?;
+        let shown = if object.resource.is_secret() {
+            reveal(&original)
+        } else {
+            original.clone()
+        };
+        let yaml = to_yaml(&shown)?;
         // Or else text that nobody touched would count as changed.
         ensure!(
-            parse(&yaml)? == original,
+            parse(&yaml)? == shown,
             "{} cannot be edited as YAML",
             object.name
         );
@@ -54,7 +62,7 @@ impl Draft {
 
     /// What the user changed, if anything, given the text as it is now.
     pub fn edit(&self, yaml: &str) -> Result<Option<Edit>> {
-        let edited = parse(yaml)?;
+        let mut edited = parse(yaml)?;
         ensure!(edited.is_object(), "this is not an object");
         for path in [
             "/apiVersion",
@@ -66,6 +74,9 @@ impl Draft {
                 let path = path[1..].replace('/', ".");
                 bail!("{path} cannot be changed");
             }
+        }
+        if self.object.resource.is_secret() {
+            edited = conceal(edited)?;
         }
         let patch = match diff(&self.original, &keep_annotations(edited)) {
             Some(patch) => patch,
@@ -415,6 +426,29 @@ spec:
                 .to_string()
                 .starts_with("spec.replicas was")
         );
+    }
+
+    #[test]
+    fn edits_secrets_as_text() {
+        // cspell:disable-next-line
+        let json = r#"{"kind":"Secret","metadata":{"name":"web"},"data":{"user":"YWRtaW4=","pass":"eA==","key":"/w=="}}"#;
+        let draft = draft(json);
+        let text = "stringData:\n  user: admin\n  pass: x\n";
+        assert!(draft.yaml().contains(text), "{}", draft.yaml());
+        assert!(draft.edit(draft.yaml()).unwrap().is_none());
+        let edit = |yaml: String| draft.edit(&yaml).unwrap().unwrap();
+        let changed = edit(draft.yaml().replace("user: admin", "user: root\n  new: x"));
+        // cspell:disable-next-line
+        assert_eq!(
+            changed.patch,
+            json!({"data": {"user": "cm9vdA==", "new": "eA=="}})
+        );
+        // Without the values.
+        let mut changes = changed.changes();
+        changes.sort();
+        assert_eq!(changes, ["data.new added", "data.user"]);
+        let removed = edit(draft.yaml().replace(text, ""));
+        assert_eq!(removed.patch, json!({"data": {"user": null, "pass": null}}));
     }
 
     #[test]
