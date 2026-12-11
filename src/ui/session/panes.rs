@@ -252,7 +252,10 @@ mod tests {
 
     #[test]
     fn fits_panes_into_the_window() {
-        let layout = Layout::default();
+        let layout = Layout {
+            right_collapsed: false,
+            ..Layout::default()
+        };
         assert_eq!(fit(layout, size(1440.0, 800.0)), layout);
 
         let small = fit(layout, size(500.0, 150.0));

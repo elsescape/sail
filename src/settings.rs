@@ -38,7 +38,7 @@ impl Default for Layout {
             left_width: 340.0,
             right_width: 340.0,
             left_collapsed: false,
-            right_collapsed: false,
+            right_collapsed: true,
             logs_height: 260.0,
             zoom: 1.0,
         }
