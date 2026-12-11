@@ -91,6 +91,8 @@ impl Manifest {
         if let Some(editor) = &mut self.editor {
             editor.is_saving = true;
             editor.error = None;
+            // What is typed meanwhile would be lost.
+            editor.text.update(cx, |text, _| text.set_locked(true));
             cx.notify();
         }
     }
@@ -100,6 +102,7 @@ impl Manifest {
         if let Some(editor) = &mut self.editor {
             editor.is_saving = false;
             editor.error = Some(format!("{error:#}").into());
+            editor.text.update(cx, |text, _| text.set_locked(false));
             cx.notify();
         }
     }

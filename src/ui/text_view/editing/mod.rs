@@ -18,6 +18,8 @@ use super::{
 };
 
 const TAB: usize = 2;
+/// How many changes can be undone, each of which takes up some memory.
+const MAX_UNDO: usize = 500;
 
 /// What is needed for text that can be changed.
 pub(super) struct Editing {
@@ -32,6 +34,8 @@ pub(super) struct Editing {
     column: Option<usize>,
     /// What an input method is still composing, in the line of the cursor.
     composing: Option<Range<usize>>,
+    /// Whether the text cannot be changed for now.
+    locked: bool,
     /// Where the cursor was drawn, for input methods to show up next to it.
     pub(super) cursor_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
@@ -60,6 +64,7 @@ impl TextView {
             latest: None,
             column: None,
             composing: None,
+            locked: false,
             cursor_bounds: Rc::default(),
         });
         view
@@ -100,9 +105,17 @@ impl TextView {
             })
     }
 
+    /// Sets whether the text cannot be changed for now.
+    pub fn set_locked(&mut self, locked: bool) {
+        if let Some(editing) = &mut self.editing {
+            editing.locked = locked;
+        }
+    }
+
     /// Whether there is text to change already.
     fn can_edit(&self) -> bool {
-        self.editing.is_some() && !self.lines.is_empty()
+        let editing = self.editing.as_ref();
+        editing.is_some_and(|editing| !editing.locked) && !self.lines.is_empty()
     }
 
     pub(super) fn move_cursor(
@@ -226,6 +239,9 @@ impl TextView {
                     lines: self.lines.clone(),
                     selection: self.selection,
                 });
+                if editing.undo.len() > MAX_UNDO {
+                    editing.undo.remove(0);
+                }
                 editing.redo.clear();
             }
             editing.latest = kind;
@@ -492,6 +508,26 @@ mod tests {
         // One step per stretch of typing, not per letter of pinyin.
         cx.simulate_keystrokes("cmd-z cmd-z cmd-z");
         assert_eq!(text(&view, cx), "名: 旧\nb: 1");
+        // Dictation may send several lines.
+        view.update_in(cx, |view, window, cx| {
+            view.replace_and_mark_text_in_range(None, "x\ny", Some(3..3), window, cx);
+            let marked = view.marked_text_range(window, cx).unwrap();
+            assert_eq!(marked.len(), 3);
+            view.replace_and_mark_text_in_range(None, "", Some(0..0), window, cx);
+        });
+        assert_eq!(text(&view, cx), "名: 旧\nb: 1");
+    }
+
+    #[gpui::test]
+    fn cannot_be_changed_while_locked(cx: &mut TestAppContext) {
+        let (view, cx) = open("a", cx);
+        view.update(cx, |view, _| view.set_locked(true));
+        cx.simulate_input("b");
+        cx.simulate_keystrokes("delete enter");
+        assert_eq!(text(&view, cx), "a");
+        view.update(cx, |view, _| view.set_locked(false));
+        cx.simulate_input("b");
+        assert_eq!(text(&view, cx), "ba");
     }
 
     #[gpui::test]

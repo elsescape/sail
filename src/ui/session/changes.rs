@@ -218,8 +218,12 @@ impl Session {
         {
             match typed.trim().parse() {
                 Ok(typed) => *replicas = typed,
-                // Not a number; let the user correct it.
-                Err(_) => return,
+                Err(_) => {
+                    let dialog = question.dialog.clone();
+                    let error = "Type how many there should be, such as 3";
+                    dialog.update(cx, |dialog, cx| dialog.show_error(error, cx));
+                    return;
+                }
             }
         }
         let mut ports = Vec::new();

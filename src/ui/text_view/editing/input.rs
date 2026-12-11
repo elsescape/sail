@@ -116,6 +116,8 @@ impl EntityInputHandler for TextView {
         if !self.can_edit() {
             return;
         }
+        // What is being composed is always within a line.
+        let text = &text.replace(['\n', '\r'], " ");
         let start = self.type_text(range, text, cx);
         if let Some(editing) = &mut self.editing {
             editing.composing = (!text.is_empty()).then(|| start..start + text.len());
