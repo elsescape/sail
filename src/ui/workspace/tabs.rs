@@ -1,4 +1,4 @@
-use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Context, SharedString, Window, div, prelude::*, rgb};
 
 use super::{Workspace, short_name};
 use crate::{
@@ -77,7 +77,7 @@ impl Workspace {
             .collect();
         div()
             .flex_none()
-            .h(px(34.))
+            .h(theme::scaled(34.))
             .flex()
             .items_center()
             .bg(rgb(theme::PANEL))
@@ -122,7 +122,7 @@ impl Workspace {
             .id(("tab", ix))
             .flex_none()
             .h_full()
-            .max_w(px(260.))
+            .max_w(theme::scaled(260.))
             .px_3()
             .flex()
             .items_center()
@@ -136,7 +136,13 @@ impl Workspace {
             .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
             .child(wheel)
             .child(div().min_w_0().truncate().child(title))
-            .child(div().flex_none().size(px(7.)).rounded_full().bg(rgb(color)))
+            .child(
+                div()
+                    .flex_none()
+                    .size(theme::scaled(7.))
+                    .rounded_full()
+                    .bg(rgb(color)),
+            )
             .child(
                 div()
                     .id("close")

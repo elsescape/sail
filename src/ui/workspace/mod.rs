@@ -9,7 +9,9 @@ use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, div, prelude::*
 
 use self::popups::Popup;
 use super::{commands::*, components::icon, session::Session, theme};
-use crate::assets::Icon;
+use crate::{assets::Icon, settings};
+
+const ZOOM_STEP: f32 = 0.1;
 
 pub struct Workspace {
     focus_handle: FocusHandle,
@@ -51,7 +53,9 @@ impl Workspace {
 }
 
 impl Render for Workspace {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let zoom = settings::layout(cx).zoom;
+        window.set_rem_size(px(theme::REM * zoom));
         let content = match self.session() {
             Some(session) => session.clone().into_any_element(),
             None => div()
@@ -62,7 +66,7 @@ impl Render for Workspace {
                 .items_center()
                 .justify_center()
                 .text_color(rgb(theme::MUTED))
-                .child(icon(Icon::Sailboat, theme::ACCENT).size(px(56.)))
+                .child(icon(Icon::Sailboat, theme::ACCENT).size(theme::scaled(56.)))
                 .child("Press ⌘T to open a cluster")
                 .into_any_element(),
         };
@@ -75,7 +79,7 @@ impl Render for Workspace {
             .flex_col()
             .bg(rgb(theme::BACKGROUND))
             .text_color(rgb(theme::TEXT))
-            .text_size(px(13.))
+            .text_size(theme::scaled(13.))
             .on_action(cx.listener(|this, _: &ShowCommands, window, cx| {
                 this.pick_command(window, cx);
             }))
@@ -107,10 +111,21 @@ impl Render for Workspace {
                     this.activate(tab.0, window, cx);
                 }
             }))
+            .on_action(cx.listener(|_, _: &ZoomIn, window, cx| zoom_by(ZOOM_STEP, window, cx)))
+            .on_action(cx.listener(|_, _: &ZoomOut, window, cx| zoom_by(-ZOOM_STEP, window, cx)))
+            .on_action(cx.listener(|_, _: &ResetZoom, window, cx| {
+                settings::set_zoom(1.0, cx);
+                window.refresh();
+            }))
             .child(self.render_tabs(cx))
             .child(div().flex_1().min_h_0().child(content))
             .children(self.popup.as_ref().map(|popup| popup.picker.clone()))
     }
+}
+
+fn zoom_by(step: f32, window: &mut Window, cx: &mut App) {
+    settings::set_zoom(settings::layout(cx).zoom + step, cx);
+    window.refresh();
 }
 
 /// The readable end of a name such as `arn:aws:eks:us-east-1:123:cluster/dev`.

@@ -174,7 +174,7 @@ impl Picker {
         let item = &self.items[self.matches[position]];
         div()
             .id(position)
-            .h(px(ROW_HEIGHT))
+            .h(theme::scaled(ROW_HEIGHT))
             .w_full()
             .px_3()
             .flex()
@@ -222,10 +222,10 @@ impl Render for Picker {
             }),
         )
         .track_scroll(&self.scroll)
-        .h(px(ROW_HEIGHT * count.min(MAX_ROWS) as f32));
+        .h(theme::scaled(ROW_HEIGHT * count.min(MAX_ROWS) as f32));
 
         let panel = div()
-            .w(px(620.))
+            .w(theme::scaled(620.))
             .max_w_full()
             .flex()
             .flex_col()
@@ -267,7 +267,7 @@ impl Render for Picker {
             .flex()
             .justify_center()
             .items_start()
-            .pt(px(90.))
+            .pt(theme::scaled(90.))
             .on_action(cx.listener(Self::select_next))
             .on_action(cx.listener(Self::select_previous))
             .on_action(cx.listener(Self::confirm))

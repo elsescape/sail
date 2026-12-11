@@ -1,8 +1,6 @@
 use std::ops::Range;
 
-use gpui::{
-    Context, HighlightStyle, MouseButton, SharedString, StyledText, div, prelude::*, px, rgb,
-};
+use gpui::{Context, HighlightStyle, MouseButton, SharedString, StyledText, div, prelude::*, rgb};
 
 use super::{
     Syntax, TextView,
@@ -55,7 +53,7 @@ impl TextView {
         let drag_position = position.clone();
         div()
             .id(ix)
-            .h(px(LINE_HEIGHT))
+            .h(theme::scaled(LINE_HEIGHT))
             .min_w_full()
             .px_3()
             .flex()

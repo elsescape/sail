@@ -69,9 +69,16 @@ pub fn display_keys(keys: &str) -> String {
 }
 
 fn display_keystroke(keystroke: &str) -> String {
-    let mut parts = keystroke.split('-');
-    let key = parts.next_back().unwrap_or_default();
-    let modifiers: String = parts
+    // The key itself may be a hyphen, so the last character is never the separator.
+    let separator = keystroke
+        .char_indices()
+        .next_back()
+        .and_then(|(last, _)| keystroke[..last].rfind('-'));
+    let (modifiers, key) = separator.map_or(("", keystroke), |at| {
+        (&keystroke[..at], &keystroke[at + 1..])
+    });
+    let modifiers: String = modifiers
+        .split('-')
         .map(|modifier| match modifier {
             "cmd" => "⌘",
             "shift" => "⇧",
@@ -109,6 +116,8 @@ mod tests {
         assert_eq!(display_keys("cmd-shift-p"), "⌘⇧P");
         assert_eq!(display_keys("ctrl-tab"), "⌃⇥");
         assert_eq!(display_keys("g n"), "g n");
+        assert_eq!(display_keys("cmd--"), "⌘-");
+        assert_eq!(display_keys("cmd-="), "⌘=");
         assert_eq!(display_keys(":"), ":");
     }
 }

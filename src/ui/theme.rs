@@ -1,4 +1,14 @@
-//! Colors and fonts.
+//! Colors, fonts and sizes.
+
+use gpui::{Rems, rems};
+
+/// The size of a rem, in pixels, at a zoom of 1.
+pub const REM: f32 = 16.0;
+
+/// A length in pixels that grows with the zoom of the interface.
+pub fn scaled(pixels: f32) -> Rems {
+    rems(pixels / REM)
+}
 
 pub const BACKGROUND: u32 = 0x16181d;
 pub const PANEL: u32 = 0x1b1e24;

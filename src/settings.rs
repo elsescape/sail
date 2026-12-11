@@ -9,24 +9,37 @@ use std::{
 use gpui::{App, Global, Task};
 use serde::{Deserialize, Serialize};
 
+const MIN_ZOOM: f32 = 0.5;
+const MAX_ZOOM: f32 = 2.0;
 /// How long dragging has to pause before the layout is written to disk.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-/// The sizes of the panes around the table, shared by all tabs.
+/// The sizes of the panes around the table, before zooming, shared by all tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Layout {
-    pub explorer_width: f32,
-    pub detail_width: f32,
+    /// The width of both the left and the right pane.
+    pub sidebar_width: f32,
     pub logs_height: f32,
+    /// How much larger than normal to draw the interface.
+    pub zoom: f32,
 }
 
 impl Default for Layout {
     fn default() -> Self {
         Self {
-            explorer_width: 210.0,
-            detail_width: 500.0,
+            sidebar_width: 340.0,
             logs_height: 260.0,
+            zoom: 1.0,
+        }
+    }
+}
+
+impl Layout {
+    fn valid(self) -> Self {
+        Self {
+            zoom: self.zoom.clamp(MIN_ZOOM, MAX_ZOOM),
+            ..self
         }
     }
 }
@@ -77,6 +90,14 @@ pub fn set_layout(layout: Layout, cx: &mut App) {
     settings.pending_save = Some(save_later);
 }
 
+/// Sets the zoom, as far as it makes sense.
+pub fn set_zoom(zoom: f32, cx: &mut App) {
+    let layout = layout(cx);
+    // Steps of a tenth add up to something else than whole tenths.
+    let zoom = (zoom * 10.0).round() / 10.0;
+    set_layout(Layout { zoom, ..layout }.valid(), cx);
+}
+
 fn save(cx: &mut App) {
     let settings = cx.default_global::<Settings>();
     // When called by the pending save itself, the task is already past its last await.
@@ -93,8 +114,9 @@ fn save(cx: &mut App) {
 fn load(path: &Path) -> Layout {
     fs::read(path)
         .ok()
-        .and_then(|json| serde_json::from_slice(&json).ok())
+        .and_then(|json| serde_json::from_slice::<Layout>(&json).ok())
         .unwrap_or_default()
+        .valid()
 }
 
 fn write(path: &Path, layout: &Layout) -> io::Result<()> {
@@ -132,9 +154,9 @@ mod tests {
         assert_eq!(load(&path), Layout::default());
 
         let layout = Layout {
-            explorer_width: 300.0,
-            detail_width: 640.0,
+            sidebar_width: 300.0,
             logs_height: 180.0,
+            zoom: 1.2,
         };
         cx.update(|cx| {
             cx.set_global(Settings {
@@ -148,8 +170,13 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(load(&path), layout);
 
-        fs::write(&path, r#"{"detail_width": 640.0, "unknown": 1}"#).unwrap();
-        assert_eq!(load(&path).detail_width, 640.0);
+        fs::write(
+            &path,
+            r#"{"sidebar_width": 640.0, "zoom": 0, "unknown": 1}"#,
+        )
+        .unwrap();
+        assert_eq!(load(&path).sidebar_width, 640.0);
+        assert_eq!(load(&path).zoom, MIN_ZOOM);
         fs::write(&path, "not json").unwrap();
         assert_eq!(load(&path), Layout::default());
         fs::remove_dir_all(folder).unwrap();

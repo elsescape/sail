@@ -1,6 +1,6 @@
 //! The left pane: common resources and their shortcuts.
 
-use gpui::{Context, FontWeight, div, prelude::*, px, rgb};
+use gpui::{Context, FontWeight, div, prelude::*, rgb};
 
 use super::{Pane, Session};
 use crate::{
@@ -23,7 +23,7 @@ impl Session {
         let mut list = div()
             .id("explorer")
             .flex_none()
-            .w(px(width))
+            .w(theme::scaled(width))
             .h_full()
             .pb_2()
             .overflow_y_scroll()
@@ -39,7 +39,7 @@ impl Session {
                         .px_3()
                         .pt_3()
                         .pb_1()
-                        .text_size(px(11.))
+                        .text_size(theme::scaled(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(rgb(section_color(section)))
                         .child(section.to_uppercase()),
@@ -54,7 +54,7 @@ impl Session {
                     .id(ix)
                     .mx_1()
                     .px_2()
-                    .h(px(26.))
+                    .h(theme::scaled(26.))
                     .flex()
                     .items_center()
                     .gap_2()
@@ -75,7 +75,7 @@ impl Session {
                         div()
                             .flex_none()
                             .font_family(theme::MONO)
-                            .text_size(px(11.))
+                            .text_size(theme::scaled(11.))
                             .text_color(rgb(theme::MUTED))
                             .child(display_keys(entry.keys)),
                     ),

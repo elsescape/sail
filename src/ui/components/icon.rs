@@ -1,6 +1,6 @@
-use gpui::{Svg, prelude::*, px, rgb, svg};
+use gpui::{Svg, prelude::*, rgb, svg};
 
-use crate::assets::Icon;
+use crate::{assets::Icon, ui::theme};
 
 const SIZE: f32 = 14.0;
 
@@ -9,6 +9,6 @@ pub fn icon(icon: Icon, color: u32) -> Svg {
     svg()
         .path(icon.path())
         .flex_none()
-        .size(px(SIZE))
+        .size(theme::scaled(SIZE))
         .text_color(rgb(color))
 }

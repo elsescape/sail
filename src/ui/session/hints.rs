@@ -1,6 +1,6 @@
 //! The line below the panes: what the user can press.
 
-use gpui::{App, div, prelude::*, px, rgb};
+use gpui::{App, div, prelude::*, rgb};
 
 use super::Session;
 use crate::ui::{detail::Mode, theme};
@@ -30,14 +30,14 @@ impl Session {
         });
         div()
             .flex_none()
-            .h(px(26.))
+            .h(theme::scaled(26.))
             .px_3()
             .flex()
             .items_center()
             .gap_4()
             .overflow_hidden()
             .font_family(theme::MONO)
-            .text_size(px(11.))
+            .text_size(theme::scaled(11.))
             .bg(rgb(theme::BACKGROUND))
             .border_t_1()
             .border_color(rgb(theme::BORDER))

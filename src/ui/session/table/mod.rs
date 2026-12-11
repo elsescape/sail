@@ -5,7 +5,7 @@ mod style;
 
 use std::ops::Range;
 
-use gpui::{Context, SharedString, div, prelude::*, px, rgb, uniform_list};
+use gpui::{Context, SharedString, div, prelude::*, rgb, uniform_list};
 
 pub(super) use self::layout::column_widths;
 use self::style::{cell_color, row_color};
@@ -39,7 +39,7 @@ impl Session {
                 pane.child(
                     div()
                         .flex_none()
-                        .h(px(30.))
+                        .h(theme::scaled(30.))
                         .px_3()
                         .flex()
                         .items_center()
@@ -86,7 +86,7 @@ impl Session {
         };
         div()
             .flex_none()
-            .h(px(30.))
+            .h(theme::scaled(30.))
             .px_3()
             .flex()
             .items_center()
@@ -94,7 +94,7 @@ impl Session {
             .border_b_1()
             .border_color(rgb(theme::BORDER))
             .font_family(theme::MONO)
-            .text_size(px(theme::MONO_SIZE))
+            .text_size(theme::scaled(theme::MONO_SIZE))
             .child(icon(glyph, color))
             .child(
                 div()
@@ -174,12 +174,12 @@ impl Session {
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
             .font_family(theme::MONO)
-            .text_size(px(theme::MONO_SIZE))
+            .text_size(theme::scaled(theme::MONO_SIZE))
             .child(
                 div()
                     .h_full()
                     .min_w_full()
-                    .w(px(width))
+                    .w(theme::scaled(width))
                     .flex()
                     .flex_col()
                     .child(self.render_column_names(&columns, cx))
@@ -201,7 +201,7 @@ impl Session {
     ) -> impl IntoElement + use<> {
         div()
             .flex_none()
-            .h(px(ROW_HEIGHT))
+            .h(theme::scaled(ROW_HEIGHT))
             .px_2()
             .flex()
             .items_center()
@@ -216,7 +216,7 @@ impl Session {
                 div()
                     .id(("column", ix))
                     .flex_none()
-                    .w(px(self.column_widths[ix]))
+                    .w(theme::scaled(self.column_widths[ix]))
                     .truncate()
                     .cursor_pointer()
                     .hover(|column| column.text_color(rgb(theme::TEXT)))
@@ -240,7 +240,7 @@ impl Session {
         let health = row_color(&self.table, row);
         div()
             .id(position)
-            .h(px(ROW_HEIGHT))
+            .h(theme::scaled(ROW_HEIGHT))
             .w_full()
             .px_2()
             .flex()
@@ -261,7 +261,7 @@ impl Session {
                 let color = cell_color(&self.table.columns[ix].name, &cell, health);
                 div()
                     .flex_none()
-                    .w(px(self.column_widths[ix]))
+                    .w(theme::scaled(self.column_widths[ix]))
                     .pr_2()
                     .truncate()
                     .text_color(rgb(color))

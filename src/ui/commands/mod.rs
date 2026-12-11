@@ -87,6 +87,9 @@ pub fn commands() -> Vec<Command> {
             OpenCatalogEntry(ix),
         )
     }));
+    commands.push(app("Zoom in", &["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn));
+    commands.push(app("Zoom out", &["cmd--"], ZoomOut));
+    commands.push(app("Reset zoom", &["cmd-0"], ResetZoom));
     commands.push(app("Quit Sail", &["cmd-q"], Quit));
     commands
 }

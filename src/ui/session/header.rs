@@ -1,6 +1,6 @@
 //! The line above the panes: which cluster and namespace are shown.
 
-use gpui::{div, prelude::*, px, rgb};
+use gpui::{div, prelude::*, rgb};
 
 use super::{Connection, Session};
 use crate::{
@@ -28,7 +28,7 @@ impl Session {
         };
         div()
             .flex_none()
-            .h(px(32.))
+            .h(theme::scaled(32.))
             .px_3()
             .flex()
             .items_center()

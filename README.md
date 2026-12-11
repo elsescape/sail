@@ -28,6 +28,7 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `d` / `y` | Describe / YAML |
 | `l` | Show or hide logs |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
+| `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `x` | Decode a secret |
 | `⇥` | Next pane |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |

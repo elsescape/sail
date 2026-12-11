@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use gpui::{Context, Entity, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{Context, Entity, SharedString, Window, div, prelude::*, rgb};
 
 use super::{
     components::icon,
@@ -73,7 +73,7 @@ impl Render for Logs {
             });
         let header = div()
             .flex_none()
-            .h(px(30.))
+            .h(theme::scaled(30.))
             .px_3()
             .flex()
             .items_center()

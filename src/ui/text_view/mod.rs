@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use gpui::{
-    ClipboardItem, Context, ScrollStrategy, SharedString, Task, UniformListScrollHandle, px,
+    App, ClipboardItem, Context, ScrollStrategy, SharedString, Task, UniformListScrollHandle, px,
 };
 
 pub use self::view::copy_button;
@@ -17,7 +17,7 @@ use self::{
     line::{LINE_HEIGHT, display_line},
     selection::{Position, Selection},
 };
-use crate::k8s;
+use crate::{k8s, settings};
 
 /// How long a selected object has to rest before it is loaded, so that moving through a list stays
 /// cheap.
@@ -128,10 +128,11 @@ impl TextView {
             .scroll_to_item_strict(line.min(last), ScrollStrategy::Top);
     }
 
-    pub fn scroll_by(&self, lines: isize) {
+    pub fn scroll_by(&self, lines: isize, cx: &App) {
         let list = &self.scroll.0.borrow().base_handle;
         let mut offset = list.offset();
-        offset.y = (offset.y - px(LINE_HEIGHT * lines as f32)).clamp(-list.max_offset().y, px(0.));
+        let distance = LINE_HEIGHT * settings::layout(cx).zoom * lines as f32;
+        offset.y = (offset.y - px(distance)).clamp(-list.max_offset().y, px(0.));
         list.set_offset(offset);
     }
 

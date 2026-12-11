@@ -1,4 +1,4 @@
-use gpui::{Context, SharedString, Window, div, prelude::*, px, rgb};
+use gpui::{Context, SharedString, Window, div, prelude::*, rgb};
 
 use super::{Detail, Mode};
 use crate::{
@@ -26,7 +26,7 @@ impl Detail {
             });
         div()
             .flex_none()
-            .h(px(30.))
+            .h(theme::scaled(30.))
             .px_2()
             .flex()
             .items_center()

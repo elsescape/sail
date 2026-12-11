@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use gpui::{
     Context, Entity, ListHorizontalSizingBehavior, MouseButton, SharedString, Window, div,
-    prelude::*, px, rgb, uniform_list,
+    prelude::*, rgb, uniform_list,
 };
 
 use super::{Content, TextView, line::LINE_HEIGHT};
@@ -47,8 +47,8 @@ impl TextView {
         .with_width_from_item(Some(longest))
         .size_full()
         .font_family(theme::MONO)
-        .text_size(px(theme::MONO_SIZE))
-        .line_height(px(LINE_HEIGHT))
+        .text_size(theme::scaled(theme::MONO_SIZE))
+        .line_height(theme::scaled(LINE_HEIGHT))
     }
 }
 

@@ -15,6 +15,9 @@ actions!(
         SwitchContext,
         SwitchResource,
         SwitchNamespace,
+        ZoomIn,
+        ZoomOut,
+        ResetZoom,
     ]
 );
 

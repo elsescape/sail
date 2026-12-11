@@ -158,7 +158,8 @@ impl Render for Session {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // While typing, plain keys must reach the filter instead of triggering shortcuts.
         let filtering = self.is_filtering(window, cx);
-        let layout = self.fit(settings::layout(cx), panes_size(window));
+        let layout = settings::layout(cx);
+        let layout = self.fit(layout, panes_size(window, layout.zoom));
         let panes = div()
             .flex_1()
             .min_h_0()
@@ -166,7 +167,7 @@ impl Render for Session {
             .on_drag_move(cx.listener(Self::drag_divider))
             .when(self.explorer_shown, |panes| {
                 panes
-                    .child(self.render_explorer(layout.explorer_width, cx))
+                    .child(self.render_explorer(layout.sidebar_width, cx))
                     .child(self.render_divider(Divider::Explorer, cx))
             })
             .child(
@@ -186,7 +187,7 @@ impl Render for Session {
             .when(self.detail_shown, |panes| {
                 panes
                     .child(self.render_divider(Divider::Detail, cx))
-                    .child(self.render_detail(layout.detail_width, cx))
+                    .child(self.render_detail(layout.sidebar_width, cx))
             });
 
         div()

@@ -1,4 +1,4 @@
-//! The panes: which is focused, and how wide they are.
+//! The panes: which is focused, and how large they are.
 
 use gpui::{
     Context, DragMoveEvent, Empty, EntityId, Pixels, Point, Size, Window, div, prelude::*, px, rgb,
@@ -38,10 +38,14 @@ pub(super) struct DividerDrag {
     divider: Divider,
 }
 
-/// How much room the window has for panes.
-pub(super) fn panes_size(window: &Window) -> Size<Pixels> {
-    let Size { width, height } = window.viewport_size();
-    size(width, height - px(CHROME_HEIGHT))
+/// How much room the window has for panes, before zooming.
+pub(super) fn panes_size(window: &Window, zoom: f32) -> Size<f32> {
+    let window = unzoomed(window.viewport_size(), zoom);
+    size(window.width, window.height - CHROME_HEIGHT)
+}
+
+fn unzoomed(size: Size<Pixels>, zoom: f32) -> Size<f32> {
+    size.map(|length| f32::from(length) / zoom)
 }
 
 impl Session {
@@ -79,8 +83,8 @@ impl Session {
                 self.explorer_cursor = cursor.min(CATALOG.len() - 1);
             }
             Pane::Table => self.select(self.selected.saturating_add_signed(rows), cx),
-            Pane::Logs => self.logs.read(cx).text().read(cx).scroll_by(rows),
-            Pane::Detail => self.detail.read(cx).text().read(cx).scroll_by(rows),
+            Pane::Logs => self.logs.read(cx).text().read(cx).scroll_by(rows, cx),
+            Pane::Detail => self.detail.read(cx).text().read(cx).scroll_by(rows, cx),
         }
         cx.notify();
     }
@@ -119,37 +123,19 @@ impl Session {
         cx.notify();
     }
 
-    /// Shrinks the side panes as needed to leave room for the table in a window this wide.
-    pub(super) fn fit(&self, layout: Layout, available: Size<Pixels>) -> Layout {
-        let limit = |size: f32, least: f32, available: Pixels, reserved: f32| {
-            let most = f32::from(available) - reserved - least;
-            size.clamp(least, most.max(least))
-        };
-        let least_detail = if self.detail_shown {
-            MIN_PANE_WIDTH
-        } else {
-            0.0
-        };
-        let explorer_width = limit(
-            layout.explorer_width,
-            MIN_PANE_WIDTH,
-            available.width,
-            least_detail,
-        );
-        let explorer = if self.explorer_shown {
-            explorer_width
-        } else {
-            0.0
-        };
+    /// Shrinks the panes as needed to leave room for the table. The side panes stay equally wide.
+    pub(super) fn fit(&self, layout: Layout, available: Size<f32>) -> Layout {
+        let sides = f32::from(u8::from(self.explorer_shown) + u8::from(self.detail_shown));
+        let widest = (available.width - MIN_PANE_WIDTH) / sides.max(1.0);
+        let tallest = available.height - MIN_PANE_HEIGHT;
         Layout {
-            explorer_width,
-            detail_width: limit(
-                layout.detail_width,
-                MIN_PANE_WIDTH,
-                available.width,
-                explorer,
-            ),
-            logs_height: limit(layout.logs_height, MIN_PANE_HEIGHT, available.height, 0.0),
+            sidebar_width: layout
+                .sidebar_width
+                .clamp(MIN_PANE_WIDTH, widest.max(MIN_PANE_WIDTH)),
+            logs_height: layout
+                .logs_height
+                .clamp(MIN_PANE_HEIGHT, tallest.max(MIN_PANE_HEIGHT)),
+            ..layout
         }
     }
 
@@ -165,12 +151,14 @@ impl Session {
         }
         let Point { x, y } = event.event.position;
         let mut layout = settings::layout(cx);
+        let zoom = layout.zoom;
+        let distance = |length: Pixels| f32::from(length) / zoom;
         match drag.divider {
-            Divider::Explorer => layout.explorer_width = (x - event.bounds.left()).into(),
-            Divider::Logs => layout.logs_height = (event.bounds.bottom() - y).into(),
-            Divider::Detail => layout.detail_width = (event.bounds.right() - x).into(),
+            Divider::Explorer => layout.sidebar_width = distance(x - event.bounds.left()),
+            Divider::Logs => layout.logs_height = distance(event.bounds.bottom() - y),
+            Divider::Detail => layout.sidebar_width = distance(event.bounds.right() - x),
         }
-        let layout = self.fit(layout, event.bounds.size);
+        let layout = self.fit(layout, unzoomed(event.bounds.size, zoom));
         settings::set_layout(layout, cx);
         cx.notify();
     }
@@ -209,7 +197,7 @@ impl Session {
         div()
             .id("logs")
             .flex_none()
-            .h(px(height))
+            .h(theme::scaled(height))
             .w_full()
             .bg(rgb(theme::PANEL))
             .border_t_2()
@@ -226,7 +214,7 @@ impl Session {
         div()
             .id("detail")
             .flex_none()
-            .w(px(width))
+            .w(theme::scaled(width))
             .h_full()
             .bg(rgb(theme::PANEL))
             .border_t_2()
