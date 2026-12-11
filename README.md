@@ -10,13 +10,13 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 ## Features
 
-- **Tabs**: each is a session with one cluster, the same or another. Drag one out for a window of its own, and back to merge them.
-- **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
+- **Tabs**: each is a session with one cluster, the same or another. Drag one out for a window of its own, and back to merge them. They are there again after a restart.
+- **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command. Or right-click a row or tab.
 - **Usage at a glance**: CPU and memory of every pod and node, to sort by.
 - **State beside the rows**: describe, events, and CPU and memory used against requests and limits (needs metrics-server).
 - **Work below the rows**: logs, shells, YAML and its editor, and decoded secrets. Text folds and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
-- **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up.
+- **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up, also after a container restarts.
 - **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
@@ -38,7 +38,7 @@ The app is not notarized by Apple, so macOS refuses to open it the first time. A
 You need Rust, and the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 
 ```sh
-cargo run                  # choose a cluster from your kubeconfig
+cargo run                  # open what was open last, or choose a cluster
 cargo run -- dev staging   # open a tab for each context
 ```
 
