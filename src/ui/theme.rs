@@ -1,0 +1,27 @@
+//! Colors and fonts.
+
+pub const BACKGROUND: u32 = 0x16181d;
+pub const PANEL: u32 = 0x1b1e24;
+pub const ELEVATED: u32 = 0x23272f;
+pub const BORDER: u32 = 0x2e333d;
+pub const HOVER: u32 = 0x262b34;
+pub const SELECTED: u32 = 0x2b3d57;
+pub const SELECTED_INACTIVE: u32 = 0x2a2f39;
+
+pub const TEXT: u32 = 0xd6dae2;
+pub const MUTED: u32 = 0x838b9a;
+pub const ACCENT: u32 = 0x6cb0f5;
+pub const GREEN: u32 = 0x8ccf7e;
+pub const YELLOW: u32 = 0xe5c76b;
+pub const RED: u32 = 0xef7177;
+
+pub const MONO_SIZE: f32 = 12.0;
+/// The advance of one character of the monospace font at [`MONO_SIZE`].
+pub const MONO_ADVANCE: f32 = 7.25;
+
+#[cfg(target_os = "macos")]
+pub const MONO: &str = "Menlo";
+#[cfg(target_os = "windows")]
+pub const MONO: &str = "Consolas";
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub const MONO: &str = "DejaVu Sans Mono";
