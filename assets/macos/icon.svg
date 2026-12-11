@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4c9bf0"/>
+      <stop offset="1" stop-color="#16305f"/>
+    </linearGradient>
+    <linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f5a763"/>
+      <stop offset="1" stop-color="#dd6f4a"/>
+    </linearGradient>
+    <linearGradient id="jib" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6f1ff"/>
+      <stop offset="1" stop-color="#b4d3f7"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <rect x="100" y="100" width="824" height="824" rx="186"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="url(#sky)"/>
+    <!-- A ship's wheel with seven spokes, as in the Kubernetes logo. -->
+    <g fill="none" opacity="0.2" stroke="#ffffff" stroke-width="30" stroke-linecap="round">
+    <circle cx="512" cy="478" r="262"/>
+    <circle cx="512" cy="478" r="58"/>
+    <path d="M512.0 420.0L512.0 142.0"/>
+    <path d="M557.3 441.8L774.7 268.5"/>
+    <path d="M568.5 490.9L839.6 552.8"/>
+    <path d="M537.2 530.3L657.8 780.7"/>
+    <path d="M486.8 530.3L366.2 780.7"/>
+    <path d="M455.5 490.9L184.4 552.8"/>
+    <path d="M466.7 441.8L249.3 268.5"/>
+    </g>
+    <!-- Sails, mast and hull. -->
+    <path d="M540 226C700 340 772 490 786 640H540Z" fill="#ffffff"/>
+    <path d="M492 318C430 440 360 560 272 640H492Z" fill="url(#jib)"/>
+    <rect x="506" y="206" width="20" height="490" rx="10" fill="#0f2348"/>
+    <path d="M236 684H800C780 776 716 830 628 830H408C320 830 256 776 236 684Z" fill="url(#hull)"/>
+    <!-- Waves, the nearer one in front of the hull. -->
+    <path d="M60 800C130 750 200 750 270 800S410 850 480 800 620 750 690 800 830 850 900 800 960 780 980 790V960H60Z" fill="#3fb8b0"/>
+    <path d="M60 866C130 826 200 826 270 866S410 906 480 866 620 826 690 866 830 906 900 866 960 850 980 856V960H60Z" fill="#23847f"/>
+  </g>
+</svg>
