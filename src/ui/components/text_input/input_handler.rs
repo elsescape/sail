@@ -43,7 +43,8 @@ impl TextInput {
             .or_else(|| self.marked.take())
             .unwrap_or_else(|| self.selection.clone());
         let mut content = self.content.to_string();
-        content.replace_range(range.clone(), text);
+        // Such as what was dictated, or comes from another app.
+        content.replace_range(range.clone(), &text.replace(['\n', '\r'], " "));
         self.content = content.into();
         self.marked = None;
         let end = range.start + text.len();

@@ -162,7 +162,7 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace('\n', " "), window, cx);
+            self.replace_text_in_range(None, &text.replace("\r\n", " "), window, cx);
         }
     }
 
@@ -241,5 +241,7 @@ mod tests {
         assert_eq!(text(cx), "a");
         cx.simulate_keystrokes("ctrl-u backspace");
         assert_eq!(text(cx), "");
+        cx.simulate_input("two\nlines\r");
+        assert_eq!(text(cx), "two lines ");
     }
 }
