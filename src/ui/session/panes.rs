@@ -5,11 +5,10 @@ use gpui::{Context, DragMoveEvent, Empty, EntityId, Window, div, prelude::*, px,
 use super::Session;
 use crate::{
     k8s::CATALOG,
+    settings::{self, Layout},
     ui::{detail::Mode, theme},
 };
 
-pub(super) const EXPLORER_WIDTH: f32 = 210.0;
-pub(super) const DETAIL_WIDTH: f32 = 500.0;
 const MIN_PANE_WIDTH: f32 = 150.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -34,11 +33,9 @@ pub(super) struct DividerDrag {
 impl Session {
     pub(super) fn focus_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
         match pane {
-            Pane::Explorer if self.explorer_width.is_none() => {
-                self.explorer_width = Some(EXPLORER_WIDTH);
-            }
-            Pane::Detail if self.detail_width.is_none() => self.detail_width = Some(DETAIL_WIDTH),
-            _ => {}
+            Pane::Explorer => self.explorer_shown = true,
+            Pane::Table => {}
+            Pane::Detail => self.detail_shown = true,
         }
         self.pane = pane;
         cx.notify();
@@ -46,9 +43,9 @@ impl Session {
 
     pub(super) fn cycle_pane(&mut self, step: usize, cx: &mut Context<Self>) {
         let panes: Vec<_> = [
-            (Pane::Explorer, self.explorer_width.is_some()),
+            (Pane::Explorer, self.explorer_shown),
             (Pane::Table, true),
-            (Pane::Detail, self.detail_width.is_some()),
+            (Pane::Detail, self.detail_shown),
         ]
         .into_iter()
         .filter_map(|(pane, shown)| shown.then_some(pane))
@@ -81,10 +78,33 @@ impl Session {
     }
 
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        self.detail_width.get_or_insert(DETAIL_WIDTH);
+        self.detail_shown = true;
         self.detail
             .update(cx, |detail, cx| detail.set_mode(mode, cx));
         cx.notify();
+    }
+
+    /// Shrinks the side panes as needed to leave room for the table in a window this wide.
+    pub(super) fn fit(&self, layout: Layout, window_width: f32) -> Layout {
+        let limit = |width: f32, reserved: f32| {
+            let most = (window_width - reserved - MIN_PANE_WIDTH).max(MIN_PANE_WIDTH);
+            width.clamp(MIN_PANE_WIDTH, most)
+        };
+        let least_detail = if self.detail_shown {
+            MIN_PANE_WIDTH
+        } else {
+            0.0
+        };
+        let explorer_width = limit(layout.explorer_width, least_detail);
+        let explorer = if self.explorer_shown {
+            explorer_width
+        } else {
+            0.0
+        };
+        Layout {
+            explorer_width,
+            detail_width: limit(layout.detail_width, explorer),
+        }
     }
 
     pub(super) fn drag_divider(
@@ -98,12 +118,13 @@ impl Session {
             return;
         }
         let x = event.event.position.x;
-        let max = event.bounds.size.width * 0.7;
-        let clamp = |width: gpui::Pixels| Some(width.clamp(px(MIN_PANE_WIDTH), max).into());
+        let mut layout = settings::layout(cx);
         match drag.divider {
-            Divider::Explorer => self.explorer_width = clamp(x - event.bounds.left()),
-            Divider::Detail => self.detail_width = clamp(event.bounds.right() - x),
+            Divider::Explorer => layout.explorer_width = (x - event.bounds.left()).into(),
+            Divider::Detail => layout.detail_width = (event.bounds.right() - x).into(),
         }
+        let layout = self.fit(layout, event.bounds.size.width.into());
+        settings::set_layout(layout, cx);
         cx.notify();
     }
 

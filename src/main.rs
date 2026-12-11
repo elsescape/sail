@@ -3,8 +3,11 @@ use gpui::{
     WindowOptions, px, size,
 };
 use gpui_platform::application;
-use sail::assets::Assets;
-use sail::ui::{self, Quit, Workspace};
+use sail::{
+    assets::Assets,
+    settings,
+    ui::{self, Quit, Workspace},
+};
 
 fn main() {
     // SAFETY: nothing has started another thread yet.
@@ -20,6 +23,7 @@ fn main() {
         .with_assets(Assets)
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
+            settings::init(cx);
             ui::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.set_menus([Menu {

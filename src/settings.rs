@@ -1,0 +1,154 @@
+//! What Sail remembers between launches.
+
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use gpui::{App, Global, Task};
+use serde::{Deserialize, Serialize};
+
+/// How long dragging has to pause before the layout is written to disk.
+const SAVE_DELAY: Duration = Duration::from_millis(500);
+
+/// The widths of the side panes, shared by all tabs.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Layout {
+    pub explorer_width: f32,
+    pub detail_width: f32,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            explorer_width: 210.0,
+            detail_width: 500.0,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Settings {
+    layout: Layout,
+    /// Where the layout is saved; nothing is saved without it.
+    path: Option<PathBuf>,
+    /// A change that is yet to be saved.
+    pending_save: Option<Task<()>>,
+}
+
+impl Global for Settings {}
+
+/// Loads the saved settings, and saves later changes to them.
+pub fn init(cx: &mut App) {
+    let path = settings_path();
+    let layout = path.as_deref().map(load).unwrap_or_default();
+    cx.set_global(Settings {
+        layout,
+        path,
+        pending_save: None,
+    });
+    // A change made just before quitting has not been saved yet.
+    cx.on_app_quit(|cx| {
+        if cx.default_global::<Settings>().pending_save.is_some() {
+            save(cx);
+        }
+        async {}
+    })
+    .detach();
+}
+
+pub fn layout(cx: &App) -> Layout {
+    cx.try_global::<Settings>()
+        .map_or_else(Layout::default, |settings| settings.layout)
+}
+
+/// Changes the layout of every tab, and remembers it for the next launch.
+pub fn set_layout(layout: Layout, cx: &mut App) {
+    let save_later = cx.spawn(async move |cx| {
+        cx.background_executor().timer(SAVE_DELAY).await;
+        cx.update(save);
+    });
+    let settings = cx.default_global::<Settings>();
+    settings.layout = layout;
+    settings.pending_save = Some(save_later);
+}
+
+fn save(cx: &mut App) {
+    let settings = cx.default_global::<Settings>();
+    // When called by the pending save itself, the task is already past its last await.
+    if let Some(task) = settings.pending_save.take() {
+        task.detach();
+    }
+    if let Some(path) = &settings.path
+        && let Err(error) = write(path, &settings.layout)
+    {
+        eprintln!("cannot save settings to {}: {error}", path.display());
+    }
+}
+
+fn load(path: &Path) -> Layout {
+    fs::read(path)
+        .ok()
+        .and_then(|json| serde_json::from_slice(&json).ok())
+        .unwrap_or_default()
+}
+
+fn write(path: &Path, layout: &Layout) -> io::Result<()> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // Renaming keeps the old file intact if writing fails halfway.
+    let unfinished = path.with_extension("json.tmp");
+    fs::write(&unfinished, serde_json::to_vec_pretty(layout)?)?;
+    fs::rename(unfinished, path)
+}
+
+fn settings_path() -> Option<PathBuf> {
+    let folder = if cfg!(target_os = "macos") {
+        PathBuf::from(env::var_os("HOME")?).join("Library/Application Support/Sail")
+    } else if cfg!(target_os = "windows") {
+        PathBuf::from(env::var_os("APPDATA")?).join("Sail")
+    } else if let Some(config) = env::var_os("XDG_CONFIG_HOME") {
+        PathBuf::from(config).join("sail")
+    } else {
+        PathBuf::from(env::var_os("HOME")?).join(".config/sail")
+    };
+    Some(folder.join("settings.json"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn saves_the_layout_and_loads_it_again(cx: &mut TestAppContext) {
+        let folder = env::temp_dir().join(format!("sail-settings-{}", std::process::id()));
+        let path = folder.join("settings.json");
+        assert_eq!(load(&path), Layout::default());
+
+        let layout = Layout {
+            explorer_width: 300.0,
+            detail_width: 640.0,
+        };
+        cx.update(|cx| {
+            cx.set_global(Settings {
+                path: Some(path.clone()),
+                ..Default::default()
+            });
+            set_layout(layout, cx);
+            assert_eq!(super::layout(cx), layout);
+        });
+        cx.executor().advance_clock(SAVE_DELAY);
+        cx.run_until_parked();
+        assert_eq!(load(&path), layout);
+
+        fs::write(&path, r#"{"detail_width": 640.0, "unknown": 1}"#).unwrap();
+        assert_eq!(load(&path).detail_width, 640.0);
+        fs::write(&path, "not json").unwrap();
+        assert_eq!(load(&path), Layout::default());
+        fs::remove_dir_all(folder).unwrap();
+    }
+}

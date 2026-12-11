@@ -17,7 +17,7 @@ use gpui::{
 
 use self::{
     navigation::{HistoryEntry, View},
-    panes::{DETAIL_WIDTH, Divider, EXPLORER_WIDTH, Pane},
+    panes::{Divider, Pane},
     rows::RowKey,
 };
 use super::{
@@ -26,6 +26,7 @@ use super::{
     detail::{Detail, Mode},
 };
 use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
+use crate::settings;
 
 const PAGE: isize = 20;
 
@@ -61,8 +62,8 @@ pub struct Session {
     pane: Pane,
     /// Position of the explorer's cursor in the catalog.
     explorer_cursor: usize,
-    explorer_width: Option<f32>,
-    detail_width: Option<f32>,
+    explorer_shown: bool,
+    detail_shown: bool,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -103,8 +104,8 @@ impl Session {
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
             explorer_cursor: 0,
-            explorer_width: Some(EXPLORER_WIDTH),
-            detail_width: Some(DETAIL_WIDTH),
+            explorer_shown: true,
+            detail_shown: true,
             active: false,
             connecting: None,
             listing: None,
@@ -151,25 +152,23 @@ impl Render for Session {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // While typing, plain keys must reach the filter instead of triggering shortcuts.
         let filtering = self.is_filtering(window, cx);
+        let layout = self.fit(settings::layout(cx), window.viewport_size().width.into());
         let panes = div()
             .flex_1()
             .min_h_0()
             .flex()
             .on_drag_move(cx.listener(Self::drag_divider))
-            .children(
-                self.explorer_width
-                    .map(|width| self.render_explorer(width, cx)),
-            )
-            .children(
-                self.explorer_width
-                    .map(|_| self.render_divider(Divider::Explorer, cx)),
-            )
+            .when(self.explorer_shown, |panes| {
+                panes
+                    .child(self.render_explorer(layout.explorer_width, cx))
+                    .child(self.render_divider(Divider::Explorer, cx))
+            })
             .child(self.render_table(filtering, cx))
-            .children(
-                self.detail_width
-                    .map(|_| self.render_divider(Divider::Detail, cx)),
-            )
-            .children(self.detail_width.map(|width| self.render_detail(width, cx)));
+            .when(self.detail_shown, |panes| {
+                panes
+                    .child(self.render_divider(Divider::Detail, cx))
+                    .child(self.render_detail(layout.detail_width, cx))
+            });
 
         div()
             .track_focus(&self.focus_handle)
@@ -212,11 +211,11 @@ impl Render for Session {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ToggleExplorer, _, cx| {
-                this.explorer_width = this.explorer_width.xor(Some(EXPLORER_WIDTH));
+                this.explorer_shown = !this.explorer_shown;
                 this.focus_pane(Pane::Table, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
-                this.detail_width = this.detail_width.xor(Some(DETAIL_WIDTH));
+                this.detail_shown = !this.detail_shown;
                 this.focus_pane(Pane::Table, cx);
             }))
             .child(self.render_header())
