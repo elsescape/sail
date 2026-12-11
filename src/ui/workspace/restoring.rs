@@ -1,5 +1,7 @@
 //! Opening the windows and tabs of the last launch again.
 
+use std::ops::RangeInclusive;
+
 use gpui::{App, Bounds, Context, Window, WindowId, point, px, size};
 
 use super::{Workspace, displays, windows};
@@ -7,6 +9,8 @@ use crate::settings::{self, SavedWindow};
 
 /// How much of the title bar has to be on a display.
 const HANDLE: (f32, f32) = (100.0, 10.0);
+/// How small and large a window can sensibly have been.
+const SIZES: RangeInclusive<f32> = 200.0..=10_000.0;
 
 /// Opens what was open last, or asks for a cluster if nothing was.
 pub fn restore_windows(cx: &mut App) {
@@ -15,7 +19,13 @@ pub fn restore_windows(cx: &mut App) {
     if saved.is_empty() {
         windows::open_window(Vec::new(), cx);
     }
-    for saved in saved {
+    for mut saved in saved {
+        if ![saved.width, saved.height]
+            .iter()
+            .all(|side| SIZES.contains(side))
+        {
+            (saved.width, saved.height) = windows::WINDOW_SIZE;
+        }
         let origin = point(px(saved.x), px(saved.y));
         let bounds = Bounds::new(origin, size(px(saved.width), px(saved.height)));
         // Its display may be gone.

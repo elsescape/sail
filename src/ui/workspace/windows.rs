@@ -17,7 +17,7 @@ use crate::{
     ui::{components::icon, resource_style::cluster_color, session::Session, theme},
 };
 
-const WINDOW_SIZE: (f32, f32) = (1440.0, 860.0);
+pub(super) const WINDOW_SIZE: (f32, f32) = (1440.0, 860.0);
 /// How far below the one it came from a window opens.
 const CASCADE: Pixels = px(28.);
 /// Where the first tab of a window is, which the mouse holds when dragging one out.

@@ -8,7 +8,8 @@ use std::{
 };
 
 use gpui::{App, Global, Task};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::Value;
 
 use crate::k8s::Resource;
 
@@ -210,14 +211,22 @@ fn save(cx: &mut App) {
 }
 
 fn load(path: &Path) -> Saved {
-    let saved: Saved = fs::read(path)
-        .ok()
+    let json = fs::read(path).ok();
+    let saved: Value = json
         .and_then(|json| serde_json::from_slice(&json).ok())
+        .filter(Value::is_object)
         .unwrap_or_default();
+    // What is wrong with one part should not cost the others.
+    let windows = saved["windows"].as_array().into_iter().flatten();
     Saved {
-        layout: saved.layout.valid(),
-        ..saved
+        layout: part::<Layout>(&saved).unwrap_or_default().valid(),
+        namespaces: part(&saved["namespaces"]).unwrap_or_default(),
+        windows: windows.filter_map(part).collect(),
     }
+}
+
+fn part<T: DeserializeOwned>(value: &Value) -> Option<T> {
+    T::deserialize(value).ok()
 }
 
 fn write(path: &Path, saved: &Saved) -> io::Result<()> {
@@ -303,6 +312,14 @@ mod tests {
         fs::write(&path, r#"{"right_width": 640.0, "zoom": 0, "unknown": 1}"#).unwrap();
         assert_eq!(load(&path).layout.right_width, 640.0);
         assert_eq!(load(&path).layout.zoom, MIN_ZOOM);
+        let json = r#"{"zoom": "big", "namespaces": {"dev": ["web"]}, "windows": [{"x": null},
+            {"x": 1, "y": 2, "width": 800, "height": 600, "active": 0, "tabs": []}]}"#;
+        fs::write(&path, json).unwrap();
+        assert_eq!(load(&path).layout, Layout::default());
+        assert_eq!(load(&path).namespaces["dev"], ["web"]);
+        assert_eq!(load(&path).windows.len(), 1);
+        fs::write(&path, "[1]").unwrap();
+        assert_eq!(load(&path), Saved::default());
         fs::write(&path, "not json").unwrap();
         assert_eq!(load(&path), Saved::default());
         fs::remove_dir_all(folder).unwrap();
