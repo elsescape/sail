@@ -33,7 +33,7 @@ actions!(
         ShowDescribe,
         ShowYaml,
         ShowDecoded,
-        ShowLogs,
+        ToggleLogs,
         ToggleWide,
         ToggleExplorer,
         ToggleDetail,
@@ -43,7 +43,7 @@ actions!(
         ReverseSort,
         CopySelection,
         CopyName,
-        SelectDetail,
+        SelectAll,
         CopyDetail,
     ]
 );

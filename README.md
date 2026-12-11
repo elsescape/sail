@@ -25,7 +25,8 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `n` / `0` | Choose a namespace / show all |
 | `/` | Filter rows |
 | `⏎` / `esc` | Open (such as a deployment's pods) / go back |
-| `d` / `y` / `l` | Describe / YAML / logs |
+| `d` / `y` | Describe / YAML |
+| `l` | Show or hide logs |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
 | `x` | Decode a secret |
 | `⇥` | Next pane |
@@ -38,6 +39,7 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 - `src/ui/components`: generic widgets
 - `src/ui/workspace`: the window, tabs and popups
 - `src/ui/session`: one tab and its panes
-- `src/ui/detail`: the right pane
+- `src/ui/detail`, `src/ui/logs.rs`: the right and bottom panes
+- `src/ui/text_view`: text that can be selected and copied
 
 Icons are from [Lucide](https://lucide.dev), see `assets/icons/LICENSE`.

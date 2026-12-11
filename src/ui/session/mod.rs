@@ -17,13 +17,14 @@ use gpui::{
 
 use self::{
     navigation::{HistoryEntry, View},
-    panes::{Divider, Pane},
+    panes::{Divider, Pane, panes_size},
     rows::RowKey,
 };
 use super::{
     commands::*,
     components::text_input::{self, TextInput},
     detail::{Detail, Mode},
+    logs::Logs,
 };
 use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
 use crate::settings;
@@ -58,12 +59,15 @@ pub struct Session {
 
     filter: Entity<TextInput>,
     detail: Entity<Detail>,
+    logs: Entity<Logs>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
     /// Position of the explorer's cursor in the catalog.
     explorer_cursor: usize,
     explorer_shown: bool,
     detail_shown: bool,
+    /// Whether to show logs of resources that have them.
+    logs_shown: bool,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -100,12 +104,14 @@ impl Session {
             loading: true,
             error: None,
             filter,
-            detail: cx.new(|_| Detail::new()),
+            detail: cx.new(Detail::new),
+            logs: cx.new(Logs::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
             explorer_cursor: 0,
             explorer_shown: true,
             detail_shown: true,
+            logs_shown: false,
             active: false,
             connecting: None,
             listing: None,
@@ -152,7 +158,7 @@ impl Render for Session {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // While typing, plain keys must reach the filter instead of triggering shortcuts.
         let filtering = self.is_filtering(window, cx);
-        let layout = self.fit(settings::layout(cx), window.viewport_size().width.into());
+        let layout = self.fit(settings::layout(cx), panes_size(window));
         let panes = div()
             .flex_1()
             .min_h_0()
@@ -163,7 +169,20 @@ impl Render for Session {
                     .child(self.render_explorer(layout.explorer_width, cx))
                     .child(self.render_divider(Divider::Explorer, cx))
             })
-            .child(self.render_table(filtering, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(self.render_table(filtering, cx))
+                    .when(self.has_logs_pane(), |column| {
+                        column
+                            .child(self.render_divider(Divider::Logs, cx))
+                            .child(self.render_logs(layout.logs_height, cx))
+                    }),
+            )
             .when(self.detail_shown, |panes| {
                 panes
                     .child(self.render_divider(Divider::Detail, cx))
@@ -183,10 +202,7 @@ impl Render for Session {
             .on_action(cx.listener(Self::open_catalog_entry))
             .on_action(cx.listener(Self::copy_selection))
             .on_action(cx.listener(Self::copy_name))
-            .on_action(cx.listener(|this, _: &SelectDetail, _, cx| {
-                this.focus_pane(Pane::Detail, cx);
-                this.detail.update(cx, Detail::select_all);
-            }))
+            .on_action(cx.listener(Self::select_all))
             .on_action(cx.listener(Self::copy_detail))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_by(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_by(-1, cx)))
@@ -194,8 +210,8 @@ impl Render for Session {
             .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_by(-PAGE, cx)))
             .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.move_to(0, cx)))
             .on_action(cx.listener(|this, _: &SelectLast, _, cx| this.move_to(usize::MAX, cx)))
-            .on_action(cx.listener(|this, _: &FocusNextPane, _, cx| this.cycle_pane(1, cx)))
-            .on_action(cx.listener(|this, _: &FocusPreviousPane, _, cx| this.cycle_pane(2, cx)))
+            .on_action(cx.listener(|this, _: &FocusNextPane, _, cx| this.cycle_pane(true, cx)))
+            .on_action(cx.listener(|this, _: &FocusPreviousPane, _, cx| this.cycle_pane(false, cx)))
             .on_action(cx.listener(|this, _: &AllNamespaces, _, cx| this.set_namespace(None, cx)))
             .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
                 this.show_detail(Mode::Describe, cx);
@@ -204,7 +220,7 @@ impl Render for Session {
             .on_action(cx.listener(|this, _: &ShowDecoded, _, cx| {
                 this.show_detail(Mode::Decoded, cx);
             }))
-            .on_action(cx.listener(|this, _: &ShowLogs, _, cx| this.show_detail(Mode::Logs, cx)))
+            .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
             .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
             .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))

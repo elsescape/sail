@@ -1,0 +1,89 @@
+use std::ops::Range;
+
+use gpui::{
+    Context, Entity, ListHorizontalSizingBehavior, MouseButton, SharedString, Window, div,
+    prelude::*, px, rgb, uniform_list,
+};
+
+use super::{Content, TextView, line::LINE_HEIGHT};
+use crate::{
+    assets::Icon,
+    ui::{components::icon, theme},
+};
+
+/// A button that copies everything in `view`.
+pub fn copy_button<T: 'static>(
+    view: &Entity<TextView>,
+    cx: &mut Context<T>,
+) -> impl IntoElement + use<T> {
+    let (glyph, color) = if view.read(cx).copied.is_some() {
+        (Icon::Check, theme::GREEN)
+    } else {
+        (Icon::Copy, theme::MUTED)
+    };
+    let view = view.clone();
+    div()
+        .id("copy")
+        .flex_none()
+        .p_1()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(|button| button.bg(rgb(theme::HOVER)))
+        .on_click(move |_, _, cx| view.update(cx, TextView::copy_all))
+        .child(icon(glyph, color))
+}
+
+impl TextView {
+    fn render_lines(&self, longest: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        uniform_list(
+            "lines",
+            self.lines.len(),
+            cx.processor(|this, range: Range<usize>, _, cx| {
+                range.map(|ix| this.render_line(ix, cx)).collect()
+            }),
+        )
+        .track_scroll(&self.scroll)
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(Some(longest))
+        .size_full()
+        .font_family(theme::MONO)
+        .text_size(px(theme::MONO_SIZE))
+        .line_height(px(LINE_HEIGHT))
+    }
+}
+
+impl Render for TextView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let message = |text: SharedString, color: u32| {
+            div()
+                .id("message")
+                .size_full()
+                .overflow_y_scroll()
+                .p_3()
+                .text_color(rgb(color))
+                .child(text)
+                .into_any_element()
+        };
+        let body = match &self.content {
+            Content::Empty => message("Nothing selected".into(), theme::MUTED),
+            Content::Loading => message("Loading…".into(), theme::MUTED),
+            Content::Error(error) => message(error.clone(), theme::RED),
+            Content::Text { .. } if self.lines.is_empty() => {
+                message("No output".into(), theme::MUTED)
+            }
+            Content::Text { longest, .. } => self.render_lines(*longest, cx).into_any_element(),
+        };
+        let stop_selecting = |this: &mut Self| this.selecting = false;
+        div()
+            .size_full()
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| stop_selecting(this)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| stop_selecting(this)),
+            )
+            .child(body)
+    }
+}

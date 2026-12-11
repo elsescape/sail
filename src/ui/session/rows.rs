@@ -66,11 +66,21 @@ impl Session {
         })
     }
 
+    /// Shows the selected object in the panes beside the table.
     pub(super) fn update_detail(&mut self, cx: &mut Context<Self>) {
         let target = self.cluster().cloned().zip(self.selected_object());
         self.detail.update(cx, |detail, cx| match target {
             Some((cluster, object)) => detail.show_object(cluster, object, cx),
             None => detail.clear(cx),
+        });
+        let target = self
+            .cluster()
+            .filter(|_| self.has_logs_pane())
+            .cloned()
+            .zip(self.selected_object());
+        self.logs.update(cx, |logs, cx| match target {
+            Some((cluster, object)) => logs.show_object(cluster, object, cx),
+            None => logs.clear(cx),
         });
     }
 

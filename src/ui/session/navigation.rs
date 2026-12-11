@@ -5,7 +5,7 @@ use gpui::{Context, SharedString};
 use super::{Pane, Session, rows::RowKey};
 use crate::{
     k8s::{self, CATALOG, ListQuery, Resource, Table},
-    ui::detail::Detail,
+    ui::{detail::Detail, logs::Logs},
 };
 
 /// What the table lists.
@@ -97,6 +97,7 @@ impl Session {
             self.explorer_cursor = cursor;
         }
         self.detail.update(cx, Detail::clear);
+        self.logs.update(cx, Logs::clear);
         self.reload(cx);
     }
 

@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use super::{
-    Detail, Mode,
+    Syntax, TextView,
     highlight::{log_color, split_key, value_color},
     selection::Position,
 };
@@ -23,7 +23,7 @@ pub fn display_line(line: &str) -> SharedString {
     line.replace('\t', "    ").into()
 }
 
-impl Detail {
+impl TextView {
     pub(super) fn render_line(
         &self,
         ix: usize,
@@ -34,7 +34,7 @@ impl Detail {
             .selection
             .map_or(0..0, |selection| selection.range_in_line(ix, line.len()));
         let text = StyledText::new(line.clone()).with_highlights(
-            segments(color_spans(line, self.mode), &selected)
+            segments(color_spans(line, self.syntax), &selected)
                 .into_iter()
                 .map(|(range, color, selected)| {
                     let style = HighlightStyle {
@@ -84,8 +84,8 @@ impl Detail {
 }
 
 /// Splits a line into spans of one color.
-fn color_spans(line: &str, mode: Mode) -> Vec<(Range<usize>, u32)> {
-    if mode == Mode::Logs {
+fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
+    if syntax == Syntax::Logs {
         return vec![(0..line.len(), log_color(line))];
     }
     match split_key(line) {

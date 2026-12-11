@@ -3,8 +3,10 @@
 mod commands;
 mod components;
 mod detail;
+mod logs;
 mod resource_style;
 mod session;
+mod text_view;
 mod theme;
 mod workspace;
 

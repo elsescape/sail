@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 /// How long dragging has to pause before the layout is written to disk.
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 
-/// The widths of the side panes, shared by all tabs.
+/// The sizes of the panes around the table, shared by all tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Layout {
     pub explorer_width: f32,
     pub detail_width: f32,
+    pub logs_height: f32,
 }
 
 impl Default for Layout {
@@ -25,6 +26,7 @@ impl Default for Layout {
         Self {
             explorer_width: 210.0,
             detail_width: 500.0,
+            logs_height: 260.0,
         }
     }
 }
@@ -132,6 +134,7 @@ mod tests {
         let layout = Layout {
             explorer_width: 300.0,
             detail_width: 640.0,
+            logs_height: 180.0,
         };
         cx.update(|cx| {
             cx.set_global(Settings {

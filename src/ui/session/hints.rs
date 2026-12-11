@@ -25,7 +25,7 @@ impl Session {
         let detail = self.detail.read(cx);
         let hints = HINTS.iter().filter(|(keys, _)| match *keys {
             "x" => detail.supports(Mode::Decoded),
-            "l" => detail.supports(Mode::Logs),
+            "l" => self.view.resource.has_logs(),
             _ => true,
         });
         div()
