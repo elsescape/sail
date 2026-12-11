@@ -1,14 +1,11 @@
 use std::ops::Range;
 
 use gpui::{
-    Context, ListHorizontalSizingBehavior, SharedString, Window, div, prelude::*, px, rgb,
-    uniform_list,
+    Context, ListHorizontalSizingBehavior, MouseButton, SharedString, Window, div, prelude::*, px,
+    rgb, uniform_list,
 };
 
-use super::{
-    Content, Detail, Mode,
-    line::{LINE_HEIGHT, render_line},
-};
+use super::{Content, Detail, Mode, line::LINE_HEIGHT};
 use crate::{
     assets::Icon,
     ui::{components::icon, theme},
@@ -39,7 +36,7 @@ impl Detail {
             .gap_1()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
-            .children(Mode::ALL.map(|mode| {
+            .children(self.modes().iter().map(|&mode| {
                 let active = mode == self.mode;
                 div()
                     .id(mode.label())
@@ -68,16 +65,32 @@ impl Detail {
                     .text_color(rgb(theme::MUTED))
                     .child(title),
             )
+            .child(self.render_copy_button(cx))
+    }
+
+    fn render_copy_button(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (glyph, color) = if self.copied.is_some() {
+            (Icon::Check, theme::GREEN)
+        } else {
+            (Icon::Copy, theme::MUTED)
+        };
+        div()
+            .id("copy")
+            .flex_none()
+            .p_1()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(|button| button.bg(rgb(theme::HOVER)))
+            .on_click(cx.listener(|this, _, _, cx| this.copy_all(cx)))
+            .child(icon(glyph, color))
     }
 
     fn render_lines(&self, longest: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         uniform_list(
             "detail-lines",
             self.lines.len(),
-            cx.processor(|this, range: Range<usize>, _, _| {
-                range
-                    .map(|ix| render_line(&this.lines[ix], this.mode))
-                    .collect()
+            cx.processor(|this, range: Range<usize>, _, cx| {
+                range.map(|ix| this.render_line(ix, cx)).collect()
             }),
         )
         .track_scroll(&self.scroll)
@@ -115,6 +128,14 @@ impl Render for Detail {
             .size_full()
             .flex()
             .flex_col()
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.selecting = false),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.selecting = false),
+            )
             .child(self.render_header(cx))
             .child(div().flex_1().min_h_0().child(body))
     }

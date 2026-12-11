@@ -40,7 +40,9 @@ actions!(
         SortByAge,
         SortByStatus,
         ReverseSort,
+        CopySelection,
         CopyName,
+        SelectDetail,
         CopyDetail,
     ]
 );

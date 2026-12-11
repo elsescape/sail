@@ -182,7 +182,12 @@ impl Render for Session {
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::refresh))
             .on_action(cx.listener(Self::open_catalog_entry))
+            .on_action(cx.listener(Self::copy_selection))
             .on_action(cx.listener(Self::copy_name))
+            .on_action(cx.listener(|this, _: &SelectDetail, _, cx| {
+                this.focus_pane(Pane::Detail, cx);
+                this.detail.update(cx, Detail::select_all);
+            }))
             .on_action(cx.listener(Self::copy_detail))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_by(1, cx)))
             .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_by(-1, cx)))
@@ -216,6 +221,6 @@ impl Render for Session {
             }))
             .child(self.render_header())
             .child(panes)
-            .child(Self::render_hints())
+            .child(self.render_hints(cx))
     }
 }

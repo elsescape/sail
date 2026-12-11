@@ -36,6 +36,7 @@ icons! {
     Bell "bell"
     Box "box"
     Calendar "calendar-clock"
+    Check "check"
     Close "x"
     Code "file-code"
     Config "file-cog"

@@ -1,6 +1,6 @@
 //! The line below the panes: what the user can press.
 
-use gpui::{div, prelude::*, px, rgb};
+use gpui::{App, div, prelude::*, px, rgb};
 
 use super::Session;
 use crate::ui::theme;
@@ -20,7 +20,11 @@ const HINTS: &[(&str, &str)] = &[
 ];
 
 impl Session {
-    pub(super) fn render_hints() -> impl IntoElement + use<> {
+    pub(super) fn render_hints(&self, cx: &App) -> impl IntoElement + use<> {
+        let has_logs = self.detail.read(cx).has_logs();
+        let hints = HINTS
+            .iter()
+            .filter(move |(keys, _)| *keys != "l" || has_logs);
         div()
             .flex_none()
             .h(px(26.))
@@ -33,7 +37,7 @@ impl Session {
             .bg(rgb(theme::BACKGROUND))
             .border_t_1()
             .border_color(rgb(theme::BORDER))
-            .children(HINTS.iter().map(|(keys, label)| {
+            .children(hints.map(|(keys, label)| {
                 div()
                     .flex_none()
                     .flex()
