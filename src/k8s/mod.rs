@@ -5,6 +5,7 @@
 mod change;
 mod cluster;
 mod context;
+mod kubectl;
 mod query;
 mod resource;
 mod runtime;

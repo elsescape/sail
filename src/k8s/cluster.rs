@@ -6,7 +6,7 @@ use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    Change, ListQuery, ObjectRef, Resource, Table, resource::parse_discovery,
+    Change, ListQuery, ObjectRef, Resource, Table, kubectl::kubectl, resource::parse_discovery,
     secret::decode_secret, selector::parse_pod_selector,
 };
 
@@ -113,7 +113,7 @@ impl Cluster {
     }
 
     async fn kubectl(&self, object: &ObjectRef, flags: &[&str], args: &[&str]) -> Result<String> {
-        let mut command = Command::new("kubectl");
+        let mut command = Command::new(kubectl());
         command
             .args(flags)
             .arg(format!("--context={}", self.context))

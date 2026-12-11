@@ -4,7 +4,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 ## Running
 
-You need Rust, `kubectl`, and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+You need Rust, `kubectl` (the macOS app has one for those without), and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 
 ```sh
 cargo run                  # choose a cluster from your kubeconfig

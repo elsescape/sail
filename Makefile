@@ -9,6 +9,12 @@ UNIVERSAL_DIR ?= $(shell getconf DARWIN_USER_TEMP_DIR)sail-build
 BINARY := $(TARGET_DIR)/$(if $(UNIVERSAL),universal,release)/sail
 APP := $(TARGET_DIR)/macos/$(NAME).app
 DMG := $(TARGET_DIR)/macos/$(NAME)-$(VERSION).dmg
+KUBECTL_VERSION := v1.37.4
+KUBECTL_SHA256_arm64 := 8d1fa50cc2f7d4bce004a0fd91c3e4d25cb4f8af4ba72c0ca2f6087c594b4e70
+KUBECTL_SHA256_amd64 := c05ca5243893c412800aae8f5fbec76408775bc4df5bff20c0d174cc8a51f410
+KUBECTL_DIR := $(TARGET_DIR)/kubectl/$(KUBECTL_VERSION)
+KUBECTL_ARCHS := $(if $(UNIVERSAL),arm64 amd64,$(if $(filter arm64,$(shell uname -m)),arm64,amd64))
+KUBECTL := $(KUBECTL_ARCHS:%=$(KUBECTL_DIR)/%/kubectl)
 ICON := $(TARGET_DIR)/macos/$(NAME).icns
 INSTALL_DIR ?= /Applications
 # Signs for this Mac only; set to a Developer ID to distribute the app.
@@ -45,13 +51,17 @@ else
 endif
 
 .PHONY: app
-app: build $(ICON) ## Build the macOS app
+app: build $(ICON) $(KUBECTL) $(KUBECTL_DIR)/LICENSE ## Build the macOS app
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp $(BINARY) $(APP)/Contents/MacOS/sail
+	lipo -create -output $(APP)/Contents/MacOS/kubectl $(KUBECTL)
+	chmod 755 $(APP)/Contents/MacOS/kubectl
+	cp $(KUBECTL_DIR)/LICENSE $(APP)/Contents/Resources/kubectl-LICENSE.txt
 	cp $(ICON) $(APP)/Contents/Resources/$(NAME).icns
 	cp assets/icons/LICENSE $(APP)/Contents/Resources/Lucide-LICENSE.txt
 	sed 's/@VERSION@/$(VERSION)/' assets/macos/Info.plist > $(APP)/Contents/Info.plist
+	codesign --force --options runtime --sign "$(SIGN_IDENTITY)" $(APP)/Contents/MacOS/kubectl
 	codesign --force --options runtime --sign "$(SIGN_IDENTITY)" $(APP)
 	@echo "Built $(APP)"
 
@@ -88,3 +98,17 @@ $(ICON): assets/macos/icon.svg scripts/render-icon.swift
 	swift scripts/render-icon.swift $< $(basename $@).iconset
 	iconutil --convert icns --output $@ $(basename $@).iconset
 	rm -rf $(basename $@).iconset
+
+# Only kept if the checksum is right.
+$(KUBECTL_DIR)/%/kubectl:
+	mkdir -p $(@D)
+	curl --fail --silent --show-error --location --output $@.download \
+		https://dl.k8s.io/release/$(KUBECTL_VERSION)/bin/darwin/$*/kubectl
+	echo "$(KUBECTL_SHA256_$*)  $@.download" | shasum -a 256 --check --status
+	mv $@.download $@
+
+$(KUBECTL_DIR)/LICENSE:
+	mkdir -p $(@D)
+	curl --fail --silent --show-error --location --output $@.download \
+		https://raw.githubusercontent.com/kubernetes/kubernetes/$(KUBECTL_VERSION)/LICENSE
+	mv $@.download $@
