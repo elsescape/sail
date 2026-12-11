@@ -55,7 +55,8 @@ Most keys are those of [k9s](https://k9scli.io).
 | Keys | Action |
 | --- | --- |
 | `:` | Switch resource, such as `:po` or `:dp`; `:po kube-system` also switches namespace, `:ctx` the cluster, `:q` quits |
-| `?` / `⌘P` | Every command and shortcut |
+| `?` / `⌘/` | Every shortcut |
+| `⌘P` | Every command |
 | `/` | Filter rows (`!` excludes), or find text if a pane with text is focused |
 | `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers) / go back |
 | `[` / `]` / `-` | Previous / next / last view |
