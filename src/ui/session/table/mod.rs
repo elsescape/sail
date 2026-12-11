@@ -93,6 +93,8 @@ impl Session {
             .gap_2()
             .border_b_1()
             .border_color(rgb(theme::BORDER))
+            .font_family(theme::MONO)
+            .text_size(px(theme::MONO_SIZE))
             .child(icon(glyph, color))
             .child(
                 div()
