@@ -51,6 +51,18 @@ mod tests {
     use crate::k8s::CATALOG;
 
     #[test]
+    fn kubectl_commands() {
+        let command = |change: Change| change.kubectl_args().join(" ");
+        assert_eq!(command(Change::Delete), "delete --wait=false");
+        assert_eq!(
+            command(Change::Kill),
+            "delete --wait=false --grace-period=0 --force"
+        );
+        assert_eq!(command(Change::Restart), "rollout restart");
+        assert_eq!(command(Change::Scale(0)), "scale --replicas=0");
+    }
+
+    #[test]
     fn only_workloads_restart_and_only_pods_are_killed() {
         let able = |change| -> Vec<_> {
             let resources = CATALOG.iter().map(|entry| entry.resource());

@@ -191,7 +191,7 @@ impl Render for Dialog {
             .rounded_lg()
             .shadow_lg()
             .occlude()
-            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed)))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
                     .flex()
@@ -235,7 +235,75 @@ impl Render for Dialog {
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::cancel))
             .on_action(cx.listener(Self::next_button))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // Not any click outside the panel, as that could be in a popup above the dialog.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(DialogEvent::Dismissed);
+                }),
+            )
             .child(panel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::components::{picker, text_input};
+    use gpui::{TestAppContext, VisualTestContext};
+    use std::{cell::RefCell, rc::Rc};
+
+    /// Opens a dialog, and collects what the user typed or `None` if they cancelled.
+    fn open(
+        with_input: bool,
+        cx: &mut TestAppContext,
+    ) -> (Rc<RefCell<Vec<Option<String>>>>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            text_input::bind_keys(cx);
+            picker::bind_keys(cx);
+            bind_keys(cx);
+        });
+        let (dialog, cx) = cx.add_window_view(|window, cx| {
+            let text = DialogText {
+                title: "Sure?".into(),
+                facts: Vec::new(),
+                warning: None,
+                confirm: "Yes".into(),
+            };
+            let dialog = Dialog::new(text, window, cx);
+            if with_input {
+                dialog.with_input("", window, cx)
+            } else {
+                dialog
+            }
+        });
+        let answers = Rc::new(RefCell::new(Vec::new()));
+        let log = answers.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&dialog, move |_, event, _| {
+                log.borrow_mut().push(match event {
+                    DialogEvent::Confirmed(typed) => Some(typed.clone()),
+                    DialogEvent::Dismissed => None,
+                });
+            })
+            .detach();
+        });
+        (answers, cx)
+    }
+
+    #[gpui::test]
+    fn enter_cancels_unless_the_other_button_is_chosen(cx: &mut TestAppContext) {
+        let (answers, cx) = open(false, cx);
+        cx.simulate_keystrokes("enter escape tab enter tab enter");
+        assert_eq!(*answers.borrow(), [None, None, Some(String::new()), None]);
+    }
+
+    #[gpui::test]
+    fn enter_confirms_what_was_typed(cx: &mut TestAppContext) {
+        let (answers, cx) = open(true, cx);
+        cx.simulate_input("3");
+        cx.simulate_keystrokes("enter escape tab enter");
+        assert_eq!(*answers.borrow(), [Some("3".to_string()), None, None]);
     }
 }
