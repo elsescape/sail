@@ -11,6 +11,8 @@ cargo run                  # choose a cluster from your kubeconfig
 cargo run -- dev staging   # open a tab for each context
 ```
 
+To build the macOS app, run `make app` (or `make install`, `make dmg`). `make help` lists all targets.
+
 ## Using
 
 Each tab is a session with one cluster: resources on the left, rows in the middle, and the selected object on the right.
@@ -24,6 +26,7 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `/` | Filter rows |
 | `⏎` / `esc` | Open (such as a deployment's pods) / go back |
 | `d` / `y` / `l` | Describe / YAML / logs |
+| `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
 | `⇥` | Next pane |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
