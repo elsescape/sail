@@ -1,6 +1,7 @@
 //! The middle pane: the rows of the current view.
 
 mod layout;
+mod notice;
 mod style;
 
 use std::ops::Range;
@@ -71,15 +72,14 @@ impl Session {
                     .clone()
                     .map(|error| banner(Icon::Alert, theme::RED, error)),
             )
-            .children(self.notice.as_ref().map(|notice| {
-                let (glyph, color) = if notice.is_error {
-                    (Icon::Alert, theme::RED)
-                } else {
-                    (Icon::Check, theme::GREEN)
-                };
-                banner(glyph, color, notice.text.clone())
-            }))
-            .child(div().flex_1().min_h_0().child(self.render_body(cx)))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(self.render_body(cx))
+                    .children(self.render_notice(cx)),
+            )
     }
 
     /// The k9s-style title, such as `Pods(kube-system)[4]`.
