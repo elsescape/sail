@@ -130,13 +130,16 @@ impl Session {
                     .child(icon(Icon::Alert, theme::YELLOW))
                     .child(div().text_color(rgb(theme::YELLOW)).child("only faults"))
             })
-            .children((self.count_marked() > 0).then(|| {
-                let count = self.count_marked();
-                div()
-                    .flex_none()
-                    .text_color(rgb(theme::PURPLE))
-                    .child(format!("{count} marked"))
-            }))
+            .children(
+                Some(self.count_marked())
+                    .filter(|&count| count > 0)
+                    .map(|count| {
+                        div()
+                            .flex_none()
+                            .text_color(rgb(theme::PURPLE))
+                            .child(format!("{count} marked"))
+                    }),
+            )
             .children(origin.clone().map(|origin| {
                 div()
                     .min_w_0()

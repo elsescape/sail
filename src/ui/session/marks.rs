@@ -1,5 +1,7 @@
 //! Marking rows, to change several objects at once.
 
+use std::collections::HashSet;
+
 use gpui::Context;
 
 use super::{Session, rows::RowKey};
@@ -13,6 +15,9 @@ impl Session {
 
     /// How many of the rows on screen are marked.
     pub(super) fn count_marked(&self) -> usize {
+        if self.marked.is_empty() {
+            return 0;
+        }
         (0..self.visible.len())
             .filter(|&position| self.is_marked(position))
             .count()
@@ -31,18 +36,21 @@ impl Session {
         if self.view.resource.is_containers() {
             return;
         }
-        match self.marked.iter().position(|marked| *marked == key) {
-            Some(ix) => {
-                self.marked.remove(ix);
-            }
-            None => self.marked.push(key),
+        self.last_marked = None;
+        if !self.marked.remove(&key) {
+            self.marked.insert(key.clone());
+            self.last_marked = Some(key);
         }
         cx.notify();
     }
 
     /// Marks all rows between the one that was marked last and the selected one.
     pub(super) fn mark_range(&mut self, cx: &mut Context<Self>) {
-        let last = self.marked.last().and_then(|last| {
+        let last = self
+            .last_marked
+            .as_ref()
+            .filter(|key| self.marked.contains(key));
+        let last = last.and_then(|last| {
             (0..self.visible.len()).find(|&ix| self.key_at(ix).as_ref() == Some(last))
         });
         let Some(last) = last else {
@@ -51,11 +59,8 @@ impl Session {
         };
         let range = last.min(self.selected)..=last.max(self.selected);
         let keys: Vec<_> = range.filter_map(|position| self.key_at(position)).collect();
-        for key in keys {
-            if !self.marked.contains(&key) {
-                self.marked.push(key);
-            }
-        }
+        self.last_marked = keys.last().cloned();
+        self.marked.extend(keys);
         cx.notify();
     }
 
@@ -66,9 +71,10 @@ impl Session {
 
     /// Forgets marks of what is gone.
     pub(super) fn prune_marks(&mut self) {
-        let rows = &self.table.rows;
-        self.marked
-            .retain(|key| rows.iter().any(|row| RowKey::of(row) == *key));
+        if !self.marked.is_empty() {
+            let rows: HashSet<_> = self.table.rows.iter().map(RowKey::of).collect();
+            self.marked.retain(|key| rows.contains(key));
+        }
     }
 
     /// What a change applies to: the marked rows that are on screen, or else the selected one.

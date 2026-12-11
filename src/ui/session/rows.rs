@@ -5,7 +5,7 @@ use gpui::{Context, ScrollStrategy};
 use super::{Session, bottom::BottomTab, table::is_faulty};
 use crate::k8s::{CATALOG, ObjectRef, Row, SortOrder};
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct RowKey {
     namespace: Option<String>,
     name: String,

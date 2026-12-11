@@ -24,6 +24,8 @@ mod table;
 
 pub use self::closing::CloseConfirmed;
 
+use std::collections::HashSet;
+
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,
     Window, deferred, div, prelude::*,
@@ -77,7 +79,9 @@ pub struct Session {
     selected: usize,
     selected_key: Option<RowKey>,
     /// The rows that the next change applies to.
-    marked: Vec<RowKey>,
+    marked: HashSet<RowKey>,
+    /// The row that was marked last.
+    last_marked: Option<RowKey>,
     sort: Option<SortOrder>,
     wide: bool,
     /// Whether to list only what is in trouble.
@@ -145,7 +149,8 @@ impl Session {
             column_widths: Vec::new(),
             selected: 0,
             selected_key: None,
-            marked: Vec::new(),
+            marked: HashSet::new(),
+            last_marked: None,
             sort: None,
             wide: false,
             faults_only: false,
