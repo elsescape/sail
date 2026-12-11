@@ -8,7 +8,6 @@ use crate::{
         commands::*,
         components::picker::{Picker, PickerEvent, PickerItem},
         resource_style::{cluster_color, resource_icon},
-        session::Session,
         theme,
     },
 };
@@ -247,15 +246,8 @@ impl Workspace {
     ) {
         match choice {
             Choice::Context { name, new_tab } => {
-                if !new_tab && let Some(session) = self.session() {
-                    if session.read(cx).has_changes(cx) {
-                        session.clone().update(cx, |session, cx| {
-                            session.ask_to_discard(window, cx);
-                        });
-                        return;
-                    }
-                    self.tabs[self.active] = cx.new(|cx| Session::new(name, cx));
-                    self.activate(self.active, window, cx);
+                if !new_tab && self.session().is_some() {
+                    self.switch_tab(self.active, name, window, cx);
                 } else {
                     self.open_context(name, window, cx);
                 }

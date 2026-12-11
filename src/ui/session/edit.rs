@@ -58,11 +58,6 @@ impl Session {
             .is_some_and(|focus| focus.is_focused(window))
     }
 
-    /// Whether closing the session would lose changes.
-    pub fn has_changes(&self, cx: &App) -> bool {
-        self.manifest.read(cx).has_changes(cx)
-    }
-
     pub(super) fn save_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let manifest = self.manifest.read(cx);
         if self.question.is_some() || !manifest.is_editing() || manifest.is_saving() {
@@ -110,7 +105,7 @@ impl Session {
     }
 
     /// Asks before losing changes.
-    pub fn ask_to_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn ask_to_discard(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.question.is_some() {
             return;
         }

@@ -1,6 +1,7 @@
 //! The window: tabs, the popups over them, and switching between the two.
 
 mod popups;
+mod quitting;
 mod tabs;
 #[cfg(test)]
 mod tests;
@@ -8,10 +9,11 @@ mod tests;
 pub use self::tabs::titlebar;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, Window, deferred, div, prelude::*, px, rgb,
+    App, Context, Entity, EntityId, FocusHandle, Focusable, Window, deferred, div, prelude::*, px,
+    rgb,
 };
 
-use self::popups::Popup;
+use self::{popups::Popup, quitting::QuitQuestion};
 use super::{commands::*, components::icon, session::Session, theme};
 use crate::{assets::Icon, settings};
 
@@ -22,6 +24,9 @@ pub struct Workspace {
     tabs: Vec<Entity<Session>>,
     active: usize,
     popup: Option<Popup>,
+    quit_question: Option<QuitQuestion>,
+    /// The tab that is to show another cluster, if the user agrees.
+    switching: Option<(EntityId, String)>,
 }
 
 impl Workspace {
@@ -32,9 +37,16 @@ impl Workspace {
             tabs: Vec::new(),
             active: 0,
             popup: None,
+            quit_question: None,
+            switching: None,
         };
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_quit(window, cx))
+                .unwrap_or(true)
+        });
         for context in contexts {
-            workspace.add_tab(context, cx);
+            workspace.add_tab(context, window, cx);
         }
         workspace.activate(0, window, cx);
         if workspace.tabs.is_empty() {
@@ -99,6 +111,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SwitchNamespace, window, cx| {
                 this.pick_namespace(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &Quit, window, cx| this.quit(window, cx)))
             .on_action(cx.listener(Self::duplicate_tab))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
@@ -128,6 +141,11 @@ impl Render for Workspace {
                 self.popup
                     .as_ref()
                     .map(|popup| deferred(popup.picker.clone()).with_priority(2)),
+            )
+            .children(
+                self.quit_question
+                    .as_ref()
+                    .map(|question| deferred(question.dialog.clone()).with_priority(3)),
             )
     }
 }

@@ -4,6 +4,7 @@ mod actions;
 mod bottom;
 mod bottom_bar;
 mod changes;
+mod closing;
 mod data;
 mod dividers;
 mod edit;
@@ -18,6 +19,8 @@ mod rows;
 mod search;
 mod shells;
 mod table;
+
+pub use self::closing::CloseConfirmed;
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,

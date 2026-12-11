@@ -1,6 +1,6 @@
 use gpui::{
-    ClickEvent, Context, MouseButton, Pixels, SharedString, TitlebarOptions, Window, div, point,
-    prelude::*, px, rgb, transparent_black,
+    ClickEvent, Context, Entity, MouseButton, Pixels, SharedString, TitlebarOptions, Window, div,
+    point, prelude::*, px, rgb, transparent_black,
 };
 
 use super::{Workspace, short_name};
@@ -10,7 +10,7 @@ use crate::{
         commands::DuplicateTab,
         components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
-        session::{Connection, Session},
+        session::{CloseConfirmed, Connection, Session},
         theme,
     },
 };
@@ -32,12 +32,66 @@ pub fn titlebar() -> TitlebarOptions {
 }
 
 impl Workspace {
-    pub(super) fn add_tab(&mut self, context: String, cx: &mut Context<Self>) {
-        self.tabs.push(cx.new(|cx| Session::new(context, cx)));
+    pub(super) fn add_tab(&mut self, context: String, window: &mut Window, cx: &mut Context<Self>) {
+        let session = Self::new_session(context, window, cx);
+        self.tabs.push(session);
+    }
+
+    fn new_session(
+        context: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Session> {
+        let session = cx.new(|cx| Session::new(context, cx));
+        cx.subscribe_in(
+            &session,
+            window,
+            |this, session, _: &CloseConfirmed, window, cx| {
+                let Some(ix) = this.tabs.iter().position(|tab| tab == session) else {
+                    return;
+                };
+                let switching = this.switching.take();
+                match switching.filter(|(id, _)| *id == session.entity_id()) {
+                    Some((_, context)) => this.replace_tab(ix, context, window, cx),
+                    None => this.remove_tab(ix, window, cx),
+                }
+            },
+        )
+        .detach();
+        session
+    }
+
+    /// Shows another cluster in the tab at `ix`, after asking if that ends something.
+    pub(super) fn switch_tab(
+        &mut self,
+        ix: usize,
+        context: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tabs[ix].read(cx).at_stake(cx).is_empty() {
+            self.replace_tab(ix, context, window, cx);
+        } else {
+            self.switching = Some((self.tabs[ix].entity_id(), context));
+            self.tabs[ix].update(cx, |session, cx| session.ask_to_close(window, cx));
+        }
+    }
+
+    fn replace_tab(
+        &mut self,
+        ix: usize,
+        context: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.tabs[ix] = Self::new_session(context, window, cx);
+        self.activate(ix, window, cx);
     }
 
     /// Shows the tab at `ix` and gives it the keyboard.
     pub(super) fn activate(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        // Switching tabs is an answer too.
+        self.quit_question = None;
         self.active = ix.min(self.tabs.len().saturating_sub(1));
         for (ix, tab) in self.tabs.iter().enumerate() {
             let active = ix == self.active;
@@ -53,7 +107,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.add_tab(name, cx);
+        self.add_tab(name, window, cx);
         self.activate(self.tabs.len() - 1, window, cx);
     }
 
@@ -62,11 +116,16 @@ impl Workspace {
             return;
         }
         self.popup = None;
-        if self.tabs[ix].read(cx).has_changes(cx) {
+        if !self.tabs[ix].read(cx).at_stake(cx).is_empty() {
+            self.switching = None;
             self.activate(ix, window, cx);
-            self.tabs[ix].update(cx, |session, cx| session.ask_to_discard(window, cx));
+            self.tabs[ix].update(cx, |session, cx| session.ask_to_close(window, cx));
             return;
         }
+        self.remove_tab(ix, window, cx);
+    }
+
+    fn remove_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.remove(ix);
         let active = if ix < self.active {
             self.active - 1

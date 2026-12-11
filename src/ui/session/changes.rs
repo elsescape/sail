@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window, prelude::*};
 
-use super::{Pane, Session};
+use super::{CloseConfirmed, Pane, Session};
 use crate::{
     k8s::{self, Change, Cluster, Edit, ObjectRef, PortPair},
     ui::components::dialog::{Dialog, DialogEvent, DialogText},
@@ -36,6 +36,8 @@ pub(super) enum Subject {
     },
     /// Losing what was edited.
     Discard,
+    /// Closing the tab.
+    Close,
 }
 
 /// How a change went.
@@ -195,6 +197,7 @@ impl Session {
                     }
                 }
                 Subject::Discard => self.close_editor(window, cx),
+                Subject::Close => cx.emit(CloseConfirmed),
             }
         }
         cx.notify();
