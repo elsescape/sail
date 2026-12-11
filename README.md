@@ -1,10 +1,38 @@
 # Sail
 
+[![Build](https://github.com/elsescape/sail/actions/workflows/build.yml/badge.svg)](https://github.com/elsescape/sail/actions/workflows/build.yml)
+
 A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Anything that changes a cluster asks first, except for what you do in a shell.
 
-## Running
+![The pods of a cluster, with the details of one](docs/images/pods.png)
 
-You need Rust, `kubectl` (the macOS app has one for those without), and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+**[▶ Watch the demo](docs/demo.mp4)** (80 seconds)
+
+## Features
+
+- **Tabs**: each is a session with one cluster, the same or another.
+- **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
+- **Details beside the rows**: describe, YAML, and decoded secrets.
+- **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
+- **Logs and shells** of a pod or of one of its containers, in the pane below.
+- **Trouble stands out**: rows are colored by health.
+- **Changes**: scale, restart, delete and kill, after a confirmation.
+
+| Shell in a container | Logs |
+| --- | --- |
+| ![A shell in a container of a pod](docs/images/shell.png) | ![The logs of a pod](docs/images/logs.png) |
+
+![Switching to another resource](docs/images/switch.png)
+
+## Installing
+
+Download the disk image from [Releases](https://github.com/elsescape/sail/releases) and drag Sail to Applications. It runs on Apple silicon and Intel, and comes with a `kubectl` for those without.
+
+The app is not notarized by Apple, so macOS refuses to open it the first time. Allow it in System Settings → Privacy & Security → Open Anyway.
+
+## Building
+
+You need Rust, and the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
 
 ```sh
 cargo run                  # choose a cluster from your kubeconfig
@@ -12,6 +40,8 @@ cargo run -- dev staging   # open a tab for each context
 ```
 
 To build the macOS app, run `make app` (or `make install`, or `make dist` for a disk image that runs on any Mac). `make help` lists all targets.
+
+To try it out without a cluster of your own, start Kubernetes in [OrbStack](https://orbstack.dev) and run `make demo`. It deploys nginx, PostgreSQL, Redis, Prometheus, Grafana, and a few workloads that are broken on purpose. `make demo-clean` removes them.
 
 ## Using
 
@@ -24,10 +54,10 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `1`–`9`, `g` + letter | Common resources, as shown in the explorer |
 | `n` / `0` | Choose a namespace / show all |
 | `/` | Filter rows |
-| `⏎` / `esc` | Open (such as a deployment's pods) / go back |
+| `⏎` / `esc` | Open (a deployment's pods, a pod's containers) / go back |
 | `d` / `y` | Describe / YAML |
 | `l` | Show or hide logs; double-click their title to fill the window |
-| `s` | Open a shell in the pod |
+| `s` | Open a shell in the pod or container |
 | `` ⌃` `` | Switch between the table and the shell |
 | `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
@@ -38,6 +68,14 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `⌘R` | Refresh |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
+
+## Releasing
+
+Every push to `main` is checked and built. Pushing a tag such as `v1.2.3` also publishes a release with a disk image of that version:
+
+```sh
+git tag v1.2.3 && git push origin v1.2.3
+```
 
 ## Code
 
