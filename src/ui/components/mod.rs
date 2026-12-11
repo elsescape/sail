@@ -1,5 +1,6 @@
 //! Reusable building blocks that know nothing about Kubernetes.
 
+pub mod dialog;
 mod fuzzy;
 mod icon;
 mod icon_button;

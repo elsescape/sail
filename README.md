@@ -1,6 +1,6 @@
 # Sail
 
-A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Sail only reads from clusters; it never changes them.
+A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Anything that changes a cluster asks first.
 
 ## Running
 
@@ -30,6 +30,9 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `x` | Decode a secret |
+| `r` / `s` | Restart / scale a workload |
+| `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
+| `⌘R` | Refresh |
 | `⇥` | Next pane |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |

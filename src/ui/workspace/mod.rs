@@ -127,7 +127,7 @@ impl Render for Workspace {
             .children(
                 self.popup
                     .as_ref()
-                    .map(|popup| deferred(popup.picker.clone()).with_priority(1)),
+                    .map(|popup| deferred(popup.picker.clone()).with_priority(2)),
             )
     }
 }

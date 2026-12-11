@@ -39,6 +39,15 @@ impl Resource {
         }
     }
 
+    /// What to call one of these, such as `pod`.
+    pub fn singular_name(&self) -> &str {
+        if self.singular.is_empty() {
+            &self.plural
+        } else {
+            &self.singular
+        }
+    }
+
     /// Whether pods can be listed through this resource's selector.
     pub fn selects_pods(&self) -> bool {
         matches!(

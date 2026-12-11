@@ -6,8 +6,8 @@ use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    ListQuery, ObjectRef, Resource, Table, resource::parse_discovery, secret::decode_secret,
-    selector::parse_pod_selector,
+    Change, ListQuery, ObjectRef, Resource, Table, resource::parse_discovery,
+    secret::decode_secret, selector::parse_pod_selector,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -99,6 +99,17 @@ impl Cluster {
             &[&object.slash_name()],
         )
         .await
+    }
+
+    /// Changes `object`, and returns what `kubectl` says about it.
+    pub async fn change(&self, object: &ObjectRef, change: Change) -> Result<String> {
+        // Without a namespace, kubectl would silently pick one.
+        if object.resource.namespaced && object.namespace.is_none() {
+            bail!("the namespace of {} is unknown", object.name);
+        }
+        let args = change.kubectl_args();
+        let args: Vec<_> = args.iter().map(String::as_str).collect();
+        self.kubectl(object, &args, &[&object.slash_name()]).await
     }
 
     async fn kubectl(&self, object: &ObjectRef, flags: &[&str], args: &[&str]) -> Result<String> {

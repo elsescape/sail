@@ -3,11 +3,12 @@ use std::rc::Rc;
 use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 
 use super::*;
-use crate::ui::components::{picker, text_input};
+use crate::ui::components::{dialog, picker, text_input};
 
 pub fn bind_keys(cx: &mut App) {
     text_input::bind_keys(cx);
     picker::bind_keys(cx);
+    dialog::bind_keys(cx);
 
     let mut bindings = Vec::new();
     for command in commands() {

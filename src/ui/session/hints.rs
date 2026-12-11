@@ -3,9 +3,10 @@
 use gpui::{Action, App, div, prelude::*, rgb};
 
 use super::Session;
+use crate::k8s::Change;
 use crate::ui::{commands::*, detail::Mode, theme};
 
-fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 12] {
+fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
     [
         (":", "resource", SwitchResource.boxed_clone()),
         ("n", "namespace", SwitchNamespace.boxed_clone()),
@@ -17,6 +18,10 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 12] {
         ("y", "yaml", ShowYaml.boxed_clone()),
         ("x", "decode", ShowDecoded.boxed_clone()),
         ("l", "logs", ToggleLogs.boxed_clone()),
+        ("r", "restart", Restart.boxed_clone()),
+        ("s", "scale", Scale.boxed_clone()),
+        ("⌃D", "delete", Delete.boxed_clone()),
+        ("⌃K", "kill", Kill.boxed_clone()),
         ("⇥", "next pane", FocusNextPane.boxed_clone()),
         ("⌘P", "commands", ShowCommands.boxed_clone()),
     ]
@@ -25,9 +30,13 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 12] {
 impl Session {
     pub(super) fn render_hints(&self, cx: &App) -> impl IntoElement + use<> {
         let detail = self.detail.read(cx);
+        let resource = &self.view.resource;
         let hints = hints().into_iter().filter(|(keys, _, _)| match *keys {
             "x" => detail.supports(Mode::Decoded),
-            "l" => self.view.resource.has_logs(),
+            "l" => resource.has_logs(),
+            "r" => resource.can_change(Change::Restart),
+            "s" => resource.can_change(Change::Scale(0)),
+            "⌃K" => resource.can_change(Change::Kill),
             _ => true,
         });
         div()

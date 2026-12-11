@@ -1,6 +1,7 @@
 //! One tab: a connection to a cluster and what is being looked at.
 
 mod actions;
+mod changes;
 mod data;
 mod explorer;
 mod header;
@@ -12,10 +13,11 @@ mod table;
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,
-    Window, div, prelude::*,
+    Window, deferred, div, prelude::*,
 };
 
 use self::{
+    changes::{Notice, Question},
     navigation::{HistoryEntry, View},
     panes::{Divider, Pane, panes_size},
     rows::RowKey,
@@ -26,7 +28,7 @@ use super::{
     detail::{Detail, Mode},
     logs::Logs,
 };
-use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
+use crate::k8s::{CATALOG, Change, Cluster, ListQuery, Resource, SortOrder, Table};
 use crate::settings;
 
 const PAGE: isize = 20;
@@ -56,6 +58,8 @@ pub struct Session {
     wide: bool,
     loading: bool,
     error: Option<SharedString>,
+    question: Option<Question>,
+    notice: Option<Notice>,
 
     filter: Entity<TextInput>,
     detail: Entity<Detail>,
@@ -103,6 +107,8 @@ impl Session {
             wide: false,
             loading: true,
             error: None,
+            question: None,
+            notice: None,
             filter,
             detail: cx.new(Detail::new),
             logs: cx.new(Logs::new),
@@ -149,8 +155,11 @@ impl Session {
 }
 
 impl Focusable for Session {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus_handle.clone()
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        match &self.question {
+            Some(question) => question.dialog.focus_handle(cx),
+            None => self.focus_handle.clone(),
+        }
     }
 }
 
@@ -192,7 +201,10 @@ impl Render for Session {
 
         div()
             .track_focus(&self.focus_handle)
-            .when(!filtering, |session| session.key_context(SESSION_CONTEXT))
+            .when(!filtering && self.question.is_none(), |session| {
+                session.key_context(SESSION_CONTEXT)
+            })
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -222,6 +234,18 @@ impl Render for Session {
                 this.show_detail(Mode::Decoded, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
+            .on_action(cx.listener(|this, _: &Delete, window, cx| {
+                this.ask_to_change(Change::Delete, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Kill, window, cx| {
+                this.ask_to_change(Change::Kill, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Restart, window, cx| {
+                this.ask_to_change(Change::Restart, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Scale, window, cx| {
+                this.ask_to_change(Change::Scale(0), window, cx);
+            }))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
             .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
             .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
@@ -241,5 +265,10 @@ impl Render for Session {
             .child(self.render_header())
             .child(panes)
             .child(self.render_hints(cx))
+            .children(
+                self.question
+                    .as_ref()
+                    .map(|question| deferred(question.dialog.clone()).with_priority(1)),
+            )
     }
 }

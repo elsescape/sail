@@ -16,6 +16,7 @@ use crate::{assets::Icon, ui::theme};
 
 actions!(picker, [Confirm, Cancel, SelectNext, SelectPrevious]);
 
+const KEY_CONTEXT: &str = "Picker";
 const ROW_HEIGHT: f32 = 28.0;
 const MAX_ROWS: usize = 14;
 
@@ -23,7 +24,7 @@ pub fn bind_keys(cx: &mut App) {
     let context = Some(text_input::KEY_CONTEXT);
     cx.bind_keys([
         KeyBinding::new("enter", Confirm, context),
-        KeyBinding::new("tab", Confirm, context),
+        KeyBinding::new("tab", Confirm, Some(KEY_CONTEXT)),
         KeyBinding::new("escape", Cancel, context),
         KeyBinding::new("down", SelectNext, context),
         KeyBinding::new("ctrl-n", SelectNext, context),
@@ -265,6 +266,7 @@ impl Render for Picker {
             });
 
         div()
+            .key_context(KEY_CONTEXT)
             .absolute()
             .inset_0()
             .occlude()

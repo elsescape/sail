@@ -61,6 +61,23 @@ impl Session {
                     .child(icon(Icon::Alert, theme::RED))
                     .child(div().min_w_0().child(error))
             }))
+            .children(self.notice.as_ref().map(|notice| {
+                let (glyph, color) = if notice.is_error {
+                    (Icon::Alert, theme::RED)
+                } else {
+                    (Icon::Check, theme::GREEN)
+                };
+                div()
+                    .flex_none()
+                    .px_3()
+                    .py_1()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .text_color(rgb(color))
+                    .child(icon(glyph, color))
+                    .child(div().min_w_0().child(notice.text.clone()))
+            }))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
     }
 
@@ -136,7 +153,7 @@ impl Session {
                 );
             }
             Connection::Failed(error) => {
-                return message(format!("{error}\n\nPress r to retry.").into(), theme::RED);
+                return message(format!("{error}\n\nPress ⌘R to retry.").into(), theme::RED);
             }
             Connection::Ready(_) => {}
         }
