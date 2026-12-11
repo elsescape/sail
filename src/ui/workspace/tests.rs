@@ -172,3 +172,42 @@ fn tabs_are_dragged(cx: &mut TestAppContext) {
     drag(100., (300., 400.), cx);
     assert_eq!(windows(cx), [vec!["b"], vec!["c", "a"]]);
 }
+
+#[gpui::test]
+fn windows_are_restored(cx: &mut TestAppContext) {
+    use crate::{
+        k8s::CATALOG,
+        settings::{self, SavedView},
+    };
+
+    let (workspace, cx) = open(&["a", "b"], cx);
+    let view = SavedView {
+        resource: CATALOG[2].resource(),
+        namespace: Some("web".into()),
+    };
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.tabs[1].update(cx, |session, _| session.restore(view.clone()));
+        workspace.activate(1, window, cx);
+    });
+    let saved = cx.update(|_, cx| settings::windows(cx));
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].active, 1);
+    assert_eq!(saved[0].tabs[0].view, None);
+    assert_eq!(saved[0].tabs[1].view.as_ref(), Some(&view));
+
+    let (restored, cx) = cx.add_window_view(|window, cx| {
+        let mut workspace = Workspace::restored(&saved[0], window, cx);
+        workspace.remember(window, cx);
+        workspace.popup = None;
+        workspace
+    });
+    assert_eq!(tabs(&restored, cx), (vec!["a".into(), "b".into()], 1));
+    let saved = cx.update(|_, cx| settings::windows(cx));
+    assert_eq!(saved.len(), 2);
+    assert_eq!(saved[0], saved[1]);
+
+    // Closed windows stay closed.
+    cx.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert_eq!(cx.cx.update(|cx| settings::windows(cx)).len(), 1);
+}

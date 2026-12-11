@@ -3,10 +3,14 @@
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, Entity, EntityId, Global, MouseUpEvent, Pixels, Point,
     SharedString, TaskExt, WeakEntity, Window, WindowBounds, WindowOptions, div, point, prelude::*,
-    px, rgb, size,
+    px, rgb,
 };
 
-use super::{Workspace, tabs::titlebar};
+use super::{
+    Workspace,
+    displays::{self, Place},
+    tabs::titlebar,
+};
 use crate::{
     assets::Icon,
     settings,
@@ -16,6 +20,8 @@ use crate::{
 const WINDOW_SIZE: (f32, f32) = (1440.0, 860.0);
 /// How far below the one it came from a window opens.
 const CASCADE: Pixels = px(28.);
+/// Where the first tab of a window is, which the mouse holds when dragging one out.
+const GRIP: Point<Pixels> = point(px(140.), px(20.));
 /// How far from the top of a window a tab is still meant for the tabs of it.
 const REACH: f32 = 90.0;
 
@@ -54,17 +60,26 @@ impl Render for DraggedTab {
 
 /// Opens the first window, with a tab for each of `contexts`.
 pub fn open_window(contexts: Vec<String>, cx: &mut App) {
-    let (width, height) = WINDOW_SIZE;
-    let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-    cx.open_window(options(bounds), |window, cx| {
-        cx.new(|cx| Workspace::new(contexts, window, cx))
+    open(displays::center(WINDOW_SIZE, cx), cx, |window, cx| {
+        Workspace::new(contexts, window, cx)
+    });
+}
+
+pub(super) fn open(
+    place: Place,
+    cx: &mut App,
+    content: impl FnOnce(&mut Window, &mut Context<Workspace>) -> Workspace + 'static,
+) {
+    cx.open_window(options(place), |window, cx| {
+        cx.new(|cx| content(window, cx))
     })
     .detach_and_log_err(cx);
 }
 
-fn options(bounds: Bounds<Pixels>) -> WindowOptions {
+fn options(place: Place) -> WindowOptions {
     WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_bounds: Some(WindowBounds::Windowed(place.bounds)),
+        display_id: place.display,
         titlebar: Some(titlebar()),
         // Or else dragging a tab would move the window.
         app_owns_titlebar_drag: true,
@@ -72,22 +87,28 @@ fn options(bounds: Bounds<Pixels>) -> WindowOptions {
     }
 }
 
-/// The other windows, from front to back.
-fn others(window: &Window, cx: &mut App) -> Vec<(AnyWindowHandle, Entity<Workspace>)> {
-    let own = window.window_handle();
+/// All windows, from front to back.
+fn all(cx: &mut App) -> Vec<(AnyWindowHandle, Entity<Workspace>)> {
     let stack = cx.window_stack().unwrap_or_default();
     let windows = &mut cx.default_global::<Windows>().0;
     windows.retain(|(_, workspace)| workspace.upgrade().is_some());
-    let mut others: Vec<_> = windows
+    let mut all: Vec<_> = windows
         .iter()
-        .filter(|(handle, _)| *handle != own)
         .filter_map(|(handle, workspace)| Some((*handle, workspace.upgrade()?)))
         .collect();
-    others.sort_by_key(|(handle, _)| {
+    all.sort_by_key(|(handle, _)| {
         let position = stack.iter().position(|it| it == handle);
         position.unwrap_or(usize::MAX)
     });
-    others
+    all
+}
+
+/// The other windows, from front to back.
+fn others(window: &Window, cx: &mut App) -> Vec<(AnyWindowHandle, Entity<Workspace>)> {
+    let own = window.window_handle();
+    let mut windows = all(cx);
+    windows.retain(|(handle, _)| *handle != own);
+    windows
 }
 
 impl Workspace {
@@ -96,6 +117,22 @@ impl Workspace {
         let handle = window.window_handle();
         let workspace = cx.weak_entity();
         cx.default_global::<Windows>().0.push((handle, workspace));
+    }
+
+    /// Whether nothing is lost by quitting. Asks the user in the window in front if something is.
+    pub(super) fn may_quit(cx: &mut App) -> bool {
+        let Some((handle, workspace)) = all(cx).into_iter().next() else {
+            return true;
+        };
+        let may_quit = handle.update(cx, |_, window, cx| {
+            let may_quit =
+                workspace.update(cx, |workspace, cx| workspace.may_quit_from(window, cx));
+            if !may_quit {
+                window.activate_window();
+            }
+            may_quit
+        });
+        may_quit.unwrap_or(true)
     }
 
     pub(super) fn has_others(window: &Window, cx: &mut App) -> bool {
@@ -121,14 +158,20 @@ impl Workspace {
         if self.tabs.len() < 2 || ix >= self.tabs.len() {
             return;
         }
-        let bounds = window.bounds();
+        let bounds = displays::window_bounds(window, cx);
         let origin = origin.unwrap_or(bounds.origin + point(CASCADE, CASCADE));
-        let bounds = Bounds::new(origin, bounds.size);
+        let place = displays::place(
+            Bounds::new(origin, bounds.size),
+            // Where the tab is, which may hang over the edge of the display.
+            origin + GRIP,
+            cx,
+        )
+        .unwrap_or_else(|| displays::center(WINDOW_SIZE, cx));
         let session = self.tabs[ix].clone();
         self.remove_tab(ix, window, cx);
         let opened = {
             let session = session.clone();
-            cx.open_window(options(bounds), |window, cx| {
+            cx.open_window(options(place), |window, cx| {
                 cx.new(|cx| {
                     let mut workspace = Self::empty(window, cx);
                     workspace.receive(session, window, cx);
@@ -233,7 +276,7 @@ impl Workspace {
             return;
         };
         let reach = px(REACH * settings::layout(cx).zoom);
-        let origin = window.bounds().origin;
+        let origin = displays::window_bounds(window, cx).origin;
         let is_inside =
             Bounds::new(Point::default(), window.viewport_size()).contains(&event.position);
         if is_inside && event.position.y < reach {
@@ -241,7 +284,7 @@ impl Workspace {
         }
         let dropped_at = origin + event.position;
         let target = others(window, cx).into_iter().find(|(handle, _)| {
-            let bounds = handle.update(cx, |_, window, _| window.bounds());
+            let bounds = handle.update(cx, |_, window, cx| displays::window_bounds(window, cx));
             !is_inside
                 && bounds.is_ok_and(|bounds| {
                     bounds.contains(&dropped_at) && dropped_at.y < bounds.origin.y + reach
@@ -250,7 +293,7 @@ impl Workspace {
         match target {
             Some((handle, workspace)) => self.move_tab(ix, handle, &workspace, window, cx),
             // With the tab about where the mouse is.
-            None => self.detach_tab(ix, Some(dropped_at - point(px(140.), px(20.))), window, cx),
+            None => self.detach_tab(ix, Some(dropped_at - GRIP), window, cx),
         }
     }
 }

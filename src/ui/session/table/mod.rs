@@ -157,7 +157,7 @@ impl Session {
                 .into_any_element()
         };
         match &self.connection {
-            Connection::Connecting => {
+            Connection::Idle | Connection::Connecting => {
                 return message(
                     format!("Connecting to {}…", self.context).into(),
                     theme::MUTED,

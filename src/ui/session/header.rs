@@ -96,7 +96,9 @@ impl Session {
         };
         let namespace = self.view.query.namespace.as_deref().unwrap_or("all");
         let (status, status_icon, color) = match (&self.connection, &self.error) {
-            (Connection::Connecting, _) => ("connecting", Icon::Loader, theme::YELLOW),
+            (Connection::Idle | Connection::Connecting, _) => {
+                ("connecting", Icon::Loader, theme::YELLOW)
+            }
             (Connection::Failed(_), _) | (_, Some(_)) => ("error", Icon::Alert, theme::RED),
             _ if self.loading => ("loading", Icon::Loader, theme::YELLOW),
             _ => ("live", Icon::Check, theme::GREEN),

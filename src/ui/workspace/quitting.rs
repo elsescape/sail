@@ -1,6 +1,6 @@
 //! Asking before closing a window or quitting, if that would end something.
 
-use gpui::{Context, Entity, Subscription, Window, prelude::*};
+use gpui::{BorrowAppContext, Context, Entity, Global, Subscription, Window, prelude::*};
 
 use super::{Workspace, short_name};
 use crate::ui::{
@@ -13,6 +13,12 @@ pub(super) struct QuitQuestion {
     _subscription: Subscription,
 }
 
+/// Whether the user has agreed to quit.
+#[derive(Default)]
+struct QuitConfirmed(bool);
+
+impl Global for QuitConfirmed {}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Closing {
     Window,
@@ -21,11 +27,19 @@ enum Closing {
 
 impl Workspace {
     pub(super) fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let mut tabs = self.tabs.clone();
-        tabs.extend(Self::other_tabs(window, cx));
-        if self.may_close(Closing::App, &tabs, window, cx) {
+        if self.may_quit_from(window, cx) {
             cx.quit();
         }
+    }
+
+    /// Whether nothing is lost by quitting. Asks the user in this window if something is.
+    pub(super) fn may_quit_from(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if cx.default_global::<QuitConfirmed>().0 {
+            return true;
+        }
+        let mut tabs = self.tabs.clone();
+        tabs.extend(Self::other_tabs(window, cx));
+        self.may_close(Closing::App, &tabs, window, cx)
     }
 
     /// Whether nothing is lost by closing the window. Asks the user if something is.
@@ -78,7 +92,10 @@ impl Workspace {
             if let DialogEvent::Confirmed(_) = event {
                 match what {
                     Closing::Window => window.remove_window(),
-                    Closing::App => cx.quit(),
+                    Closing::App => {
+                        cx.set_global(QuitConfirmed(true));
+                        cx.quit();
+                    }
                 }
             }
         });

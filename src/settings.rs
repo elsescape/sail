@@ -10,6 +10,8 @@ use std::{
 use gpui::{App, Global, Task};
 use serde::{Deserialize, Serialize};
 
+use crate::k8s::Resource;
+
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 2.0;
 /// How long dragging has to pause before the layout is written to disk.
@@ -51,6 +53,32 @@ impl Layout {
     }
 }
 
+/// A window to open again.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct SavedWindow {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// The position of the tab on screen.
+    pub active: usize,
+    pub tabs: Vec<SavedTab>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SavedTab {
+    pub context: String,
+    /// Missing if the tab never got to show anything.
+    pub view: Option<SavedView>,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+pub struct SavedView {
+    pub resource: Resource,
+    /// `None` is all namespaces.
+    pub namespace: Option<String>,
+}
+
 /// What is written to disk.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 struct Saved {
@@ -59,11 +87,15 @@ struct Saved {
     /// The namespaces with keys of their own, by context.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     namespaces: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    windows: Vec<SavedWindow>,
 }
 
 #[derive(Default)]
 struct Settings {
     saved: Saved,
+    /// The windows that are open, by their ids.
+    windows: BTreeMap<u64, SavedWindow>,
     /// Where they are saved; nothing is saved without it.
     path: Option<PathBuf>,
     /// A change that is yet to be saved.
@@ -79,7 +111,7 @@ pub fn init(cx: &mut App) {
     cx.set_global(Settings {
         saved,
         path,
-        pending_save: None,
+        ..Default::default()
     });
     // A change made just before quitting has not been saved yet.
     cx.on_app_quit(|cx| {
@@ -114,6 +146,39 @@ pub fn namespaces(context: &str, cx: &App) -> Vec<String> {
 pub fn set_namespaces(context: &str, namespaces: Vec<String>, cx: &mut App) {
     let saved = &mut cx.default_global::<Settings>().saved;
     saved.namespaces.insert(context.into(), namespaces);
+    save_later(cx);
+}
+
+/// The windows of the last launch, or those that are open.
+pub fn windows(cx: &App) -> Vec<SavedWindow> {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.windows.clone())
+        .unwrap_or_default()
+}
+
+/// Remembers how a window is now, for the next launch.
+pub fn remember_window(id: u64, window: SavedWindow, cx: &mut App) {
+    let settings = cx.default_global::<Settings>();
+    if settings.windows.get(&id) != Some(&window) {
+        settings.windows.insert(id, window);
+        save_windows(cx);
+    }
+}
+
+pub fn forget_window(id: u64, cx: &mut App) {
+    if cx
+        .default_global::<Settings>()
+        .windows
+        .remove(&id)
+        .is_some()
+    {
+        save_windows(cx);
+    }
+}
+
+fn save_windows(cx: &mut App) {
+    let settings = cx.default_global::<Settings>();
+    settings.saved.windows = settings.windows.values().cloned().collect();
     save_later(cx);
 }
 
@@ -207,12 +272,33 @@ mod tests {
             set_namespaces("dev", vec!["web".into()], cx);
             assert_eq!(namespaces("dev", cx), ["web"]);
             assert!(namespaces("prod", cx).is_empty());
+            for (id, context) in [(2, "dev"), (1, "prod"), (3, "test")] {
+                let view = SavedView {
+                    resource: crate::k8s::CATALOG[1].resource(),
+                    namespace: Some("web".into()),
+                };
+                let tab = SavedTab {
+                    context: context.into(),
+                    view: Some(view),
+                };
+                let window = SavedWindow {
+                    tabs: vec![tab],
+                    ..Default::default()
+                };
+                remember_window(id, window, cx);
+            }
+            forget_window(3, cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
         let saved = load(&path);
         assert_eq!(saved.layout, layout);
         assert_eq!(saved.namespaces["dev"], ["web"]);
+        let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
+        let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
+        assert_eq!(contexts, ["prod", "dev"]);
+        let view = saved.windows[0].tabs[0].view.as_ref().unwrap();
+        assert_eq!(view.resource, crate::k8s::CATALOG[1].resource());
 
         fs::write(&path, r#"{"right_width": 640.0, "zoom": 0, "unknown": 1}"#).unwrap();
         assert_eq!(load(&path).layout.right_width, 640.0);

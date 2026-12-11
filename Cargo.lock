@@ -5214,6 +5214,7 @@ dependencies = [
  "http",
  "k8s-openapi",
  "kube",
+ "objc2 0.6.5",
  "serde",
  "serde-saphyr",
  "serde_json",

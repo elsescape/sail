@@ -17,6 +17,9 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "time", "macros", "sync", "io-util"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }
 

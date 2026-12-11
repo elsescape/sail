@@ -13,7 +13,7 @@ fn main() {
         sail::shell_env::load();
     }
 
-    // Contexts to open, one tab each.
+    // Contexts to open, one tab each, rather than what was open last.
     let contexts: Vec<String> = std::env::args().skip(1).collect();
 
     application()
@@ -29,7 +29,12 @@ fn main() {
                 disabled: false,
             }]);
 
-            ui::open_window(contexts, cx);
+            ui::ask_before_quitting(cx);
+            if contexts.is_empty() {
+                ui::restore_windows(cx);
+            } else {
+                ui::open_window(contexts, cx);
+            }
             cx.activate(true);
         });
 }

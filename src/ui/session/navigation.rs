@@ -47,14 +47,16 @@ impl Session {
         self.navigate(view, cx);
     }
 
-    /// The namespace that the user wants to see, rather than that of an object they opened.
-    fn chosen_namespace(&self) -> Option<String> {
+    /// The view that the user chose, rather than that of an object they opened.
+    pub(super) fn chosen_view(&self) -> &View {
         let views = self.history.iter().map(|entry| &entry.view);
-        let chosen = views
-            .chain([&self.view])
-            .rev()
-            .find(|view| view.origin.is_none());
-        chosen.unwrap_or(&self.view).query.namespace.clone()
+        let mut views = views.chain([&self.view]).rev();
+        let chosen = views.find(|view| view.origin.is_none());
+        chosen.unwrap_or(&self.view)
+    }
+
+    fn chosen_namespace(&self) -> Option<String> {
+        self.chosen_view().query.namespace.clone()
     }
 
     /// Switches namespace; `None` shows all of them.

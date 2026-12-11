@@ -1,11 +1,13 @@
 mod catalog;
 mod discovery;
 
+use serde::{Deserialize, Serialize};
+
 pub use catalog::{CATALOG, CatalogEntry};
 pub use discovery::parse_discovery;
 
 /// A listable Kubernetes resource type, built in or discovered from the cluster.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Resource {
     pub group: String,
     pub version: String,

@@ -58,8 +58,12 @@ impl Workspace {
         self.tabs.push(session);
     }
 
-    /// Closes the tab of a session when the user has agreed to that.
+    /// Remembers what a session shows, and closes its tab when the user has agreed to that.
     fn watch(session: &Entity<Session>, window: &mut Window, cx: &mut Context<Self>) {
+        cx.observe_in(session, window, |this, _, window, cx| {
+            this.remember(window, cx)
+        })
+        .detach();
         cx.subscribe_in(
             session,
             window,
@@ -115,6 +119,7 @@ impl Workspace {
             tab.update(cx, |session, cx| session.set_active(active, cx));
         }
         self.focus_content(window, cx);
+        self.remember(window, cx);
         cx.notify();
     }
 
@@ -261,7 +266,7 @@ impl Workspace {
         // A working connection needs no attention.
         let status = match session.connection() {
             Connection::Connecting => Some(theme::YELLOW),
-            Connection::Ready(_) => None,
+            Connection::Idle | Connection::Ready(_) => None,
             Connection::Failed(_) => Some(theme::RED),
         };
         let wheel = icon(Icon::Wheel, cluster_color(session.context()));

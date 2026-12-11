@@ -44,9 +44,11 @@ use super::{
     manifest::Manifest,
 };
 use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
-use crate::settings;
+use crate::settings::{self, SavedTab, SavedView};
 
 pub enum Connection {
+    /// Not before the tab is on screen.
+    Idle,
     Connecting,
     Ready(Cluster),
     Failed(SharedString),
@@ -60,6 +62,8 @@ pub struct Session {
 
     view: View,
     history: Vec<HistoryEntry>,
+    /// Whether the namespace is not just a guess any more.
+    has_namespace: bool,
     /// Views that the user went back from, the next one last.
     future: Vec<HistoryEntry>,
     /// Namespaces that were used before, each with a key of its own.
@@ -121,10 +125,10 @@ impl Session {
         if favorites.is_empty() {
             favorites.push("default".into());
         }
-        let mut session = Self {
+        Self {
             focus_handle: cx.focus_handle(),
             context,
-            connection: Connection::Connecting,
+            connection: Connection::Idle,
             resources: CATALOG.iter().map(|entry| entry.resource()).collect(),
             view: View {
                 resource: CATALOG[0].resource(),
@@ -132,6 +136,7 @@ impl Session {
                 origin: None,
             },
             history: Vec::new(),
+            has_namespace: false,
             future: Vec::new(),
             favorites,
             table: Table::default(),
@@ -162,12 +167,26 @@ impl Session {
             connecting: None,
             listing: None,
             opening: None,
-        };
-        // Work on other threads would make tests unpredictable.
-        if !cfg!(test) {
-            session.connect(cx);
         }
-        session
+    }
+
+    /// Shows what the tab showed when the app was last open.
+    pub fn restore(&mut self, saved: SavedView) {
+        self.view.resource = saved.resource;
+        self.view.query.namespace = saved.namespace;
+        self.has_namespace = true;
+    }
+
+    /// What to show when the app is opened again.
+    pub fn saved(&self) -> SavedTab {
+        let view = self.chosen_view();
+        SavedTab {
+            context: self.context.clone(),
+            view: self.has_namespace.then(|| SavedView {
+                resource: view.resource.clone(),
+                namespace: view.query.namespace.clone(),
+            }),
+        }
     }
 
     pub fn context(&self) -> &str {
@@ -192,6 +211,10 @@ impl Session {
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
         if self.active != active {
             self.active = active;
+            // Work on other threads would make tests unpredictable.
+            if active && matches!(self.connection, Connection::Idle) && !cfg!(test) {
+                self.connect(cx);
+            }
             self.reload(cx);
             self.detail
                 .update(cx, |detail, cx| detail.set_active(active, cx));

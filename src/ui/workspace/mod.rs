@@ -1,13 +1,19 @@
 //! The window: tabs, the popups over them, and switching between the two.
 
+mod displays;
 mod popups;
 mod quitting;
+mod restoring;
 mod tabs;
+mod terminating;
 #[cfg(test)]
 mod tests;
 mod windows;
 
-pub use self::{tabs::titlebar, windows::open_window};
+pub use self::{
+    restoring::restore_windows, tabs::titlebar, terminating::ask_before_quitting,
+    windows::open_window,
+};
 
 use gpui::{
     App, Context, Entity, EntityId, FocusHandle, Focusable, Window, deferred, div, prelude::*, px,
@@ -49,6 +55,9 @@ impl Workspace {
     /// The content of a window, without tabs yet.
     fn empty(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::register(window, cx);
+        Self::forget_when_closed(window, cx);
+        cx.observe_window_bounds(window, |this, window, cx| this.remember(window, cx))
+            .detach();
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close_window(window, cx))

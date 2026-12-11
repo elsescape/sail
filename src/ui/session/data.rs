@@ -33,7 +33,10 @@ impl Session {
             this.update(cx, |this, cx| {
                 let namespace = cluster.default_namespace().to_string();
                 this.remember_namespace(namespace.clone(), cx);
-                this.view.query.namespace = Some(namespace);
+                if !this.has_namespace {
+                    this.view.query.namespace = Some(namespace);
+                    this.has_namespace = true;
+                }
                 this.connection = Connection::Ready(cluster.clone());
                 this.reload(cx);
             })
