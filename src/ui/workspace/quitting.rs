@@ -91,7 +91,7 @@ impl Workspace {
             cx.notify();
             if let DialogEvent::Confirmed(_) = event {
                 match what {
-                    Closing::Window => window.remove_window(),
+                    Closing::Window => this.close_window(window, cx),
                     Closing::App => {
                         cx.set_global(QuitConfirmed(true));
                         cx.quit();

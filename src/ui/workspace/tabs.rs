@@ -160,7 +160,7 @@ impl Workspace {
         self.tabs.remove(ix);
         // Nothing to do here that other windows are not better for.
         if self.tabs.is_empty() && Self::has_others(window, cx) {
-            window.remove_window();
+            self.close_window(window, cx);
             return;
         }
         let active = if ix < self.active {
