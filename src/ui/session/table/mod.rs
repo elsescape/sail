@@ -5,7 +5,7 @@ mod style;
 
 use std::ops::Range;
 
-use gpui::{Context, SharedString, div, prelude::*, rgb, uniform_list};
+use gpui::{Context, Div, SharedString, div, prelude::*, rgb, uniform_list};
 
 pub(super) use self::layout::column_widths;
 use self::style::{cell_color, row_color};
@@ -16,6 +16,21 @@ use crate::{
 };
 
 const ROW_HEIGHT: f32 = 24.0;
+
+/// A message above the rows.
+fn banner(glyph: Icon, color: u32, text: SharedString) -> Div {
+    div()
+        .flex_none()
+        .px_3()
+        .py_1()
+        .flex()
+        .items_center()
+        .gap_2()
+        .text_color(rgb(color))
+        .child(icon(glyph, color))
+        .child(div().min_w_0().child(text))
+}
+
 impl Session {
     pub(super) fn render_table(
         &self,
@@ -49,34 +64,18 @@ impl Session {
                         .child(self.filter.clone()),
                 )
             })
-            .children(self.error.clone().map(|error| {
-                div()
-                    .flex_none()
-                    .px_3()
-                    .py_1()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_color(rgb(theme::RED))
-                    .child(icon(Icon::Alert, theme::RED))
-                    .child(div().min_w_0().child(error))
-            }))
+            .children(
+                self.error
+                    .clone()
+                    .map(|error| banner(Icon::Alert, theme::RED, error)),
+            )
             .children(self.notice.as_ref().map(|notice| {
                 let (glyph, color) = if notice.is_error {
                     (Icon::Alert, theme::RED)
                 } else {
                     (Icon::Check, theme::GREEN)
                 };
-                div()
-                    .flex_none()
-                    .px_3()
-                    .py_1()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_color(rgb(color))
-                    .child(icon(glyph, color))
-                    .child(div().min_w_0().child(notice.text.clone()))
+                banner(glyph, color, notice.text.clone())
             }))
             .child(div().flex_1().min_h_0().child(self.render_body(cx)))
     }

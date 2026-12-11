@@ -10,6 +10,7 @@ use crate::k8s::{self, Cluster, Table};
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 /// Failing requests are retried more slowly, as each may run a credential plugin.
 const RETRY_INTERVAL: Duration = Duration::from_secs(20);
+
 impl Session {
     pub(super) fn connect(&mut self, cx: &mut Context<Self>) {
         self.connection = Connection::Connecting;

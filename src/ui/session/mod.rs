@@ -3,9 +3,11 @@
 mod actions;
 mod changes;
 mod data;
+mod dividers;
 mod explorer;
 mod header;
 mod hints;
+mod logs_pane;
 mod navigation;
 mod panes;
 mod rows;
@@ -18,20 +20,18 @@ use gpui::{
 
 use self::{
     changes::{Notice, Question},
+    logs_pane::LogsSize,
     navigation::{HistoryEntry, View},
-    panes::{Divider, Pane, panes_size},
+    panes::Pane,
     rows::RowKey,
 };
 use super::{
     commands::*,
     components::text_input::{self, TextInput},
-    detail::{Detail, Mode},
+    detail::Detail,
     logs::Logs,
 };
-use crate::k8s::{CATALOG, Change, Cluster, ListQuery, Resource, SortOrder, Table};
-use crate::settings;
-
-const PAGE: isize = 20;
+use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
 
 pub enum Connection {
     Connecting,
@@ -66,9 +66,8 @@ pub struct Session {
     logs: Entity<Logs>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
-    /// Whether to show logs of resources that have them.
-    logs_shown: bool,
-    logs_zoomed: bool,
+    /// How to show the logs of resources that have them.
+    logs_size: LogsSize,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -111,8 +110,7 @@ impl Session {
             logs: cx.new(Logs::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
-            logs_shown: false,
-            logs_zoomed: false,
+            logs_size: LogsSize::Collapsed,
             active: false,
             connecting: None,
             listing: None,
@@ -165,58 +163,7 @@ impl Render for Session {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // While typing, plain keys must reach the filter instead of triggering shortcuts.
         let filtering = self.is_filtering(window, cx);
-        let layout = settings::layout(cx);
-        let layout = Self::fit(layout, panes_size(window, layout.zoom));
-        let zoomed = self.has_zoomed_logs();
-        let panes = div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .on_drag_move(cx.listener(Self::drag_divider))
-            .map(|panes| {
-                if zoomed {
-                    panes
-                } else if layout.left_collapsed {
-                    panes.child(self.render_explorer_strip(cx))
-                } else {
-                    panes
-                        .child(self.render_explorer(layout.left_width, cx))
-                        .child(self.render_divider(Divider::Explorer, cx))
-                }
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .when(!zoomed, |column| {
-                        column.child(self.render_table(filtering, cx))
-                    })
-                    .when(self.has_collapsed_logs(), |column| {
-                        column.child(self.render_collapsed_logs(cx))
-                    })
-                    .when(self.has_logs_pane() && !zoomed, |column| {
-                        column
-                            .child(self.render_divider(Divider::Logs, cx))
-                            .child(self.render_logs(Some(layout.logs_height), cx))
-                    })
-                    .when(zoomed, |column| column.child(self.render_logs(None, cx))),
-            )
-            .map(|panes| {
-                if zoomed {
-                    panes
-                } else if layout.right_collapsed {
-                    panes.child(self.render_detail_strip(cx))
-                } else {
-                    panes
-                        .child(self.render_divider(Divider::Detail, cx))
-                        .child(self.render_detail(layout.right_width, cx))
-                }
-            });
-
-        div()
+        let root = div()
             .track_focus(&self.focus_handle)
             .when(!filtering && self.question.is_none(), |session| {
                 session.key_context(SESSION_CONTEXT)
@@ -224,66 +171,10 @@ impl Render for Session {
             .relative()
             .size_full()
             .flex()
-            .flex_col()
-            .on_action(cx.listener(Self::start_filter))
-            .on_action(cx.listener(Self::confirm))
-            .on_action(cx.listener(Self::cancel))
-            .on_action(cx.listener(Self::refresh))
-            .on_action(cx.listener(Self::open_catalog_entry))
-            .on_action(cx.listener(Self::copy_selection))
-            .on_action(cx.listener(Self::copy_name))
-            .on_action(cx.listener(Self::select_all))
-            .on_action(cx.listener(Self::copy_detail))
-            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_by(1, cx)))
-            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_by(-1, cx)))
-            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.move_by(PAGE, cx)))
-            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_by(-PAGE, cx)))
-            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.move_to(0, cx)))
-            .on_action(cx.listener(|this, _: &SelectLast, _, cx| this.move_to(usize::MAX, cx)))
-            .on_action(cx.listener(|this, _: &AllNamespaces, _, cx| this.set_namespace(None, cx)))
-            .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
-                this.show_detail(Mode::Describe, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ShowYaml, _, cx| this.show_detail(Mode::Yaml, cx)))
-            .on_action(cx.listener(|this, _: &ShowDecoded, _, cx| {
-                this.show_detail(Mode::Decoded, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
-            .on_action(cx.listener(|this, _: &ZoomLogs, _, cx| this.toggle_zoomed_logs(cx)))
-            .on_action(cx.listener(|this, _: &Delete, window, cx| {
-                this.ask_to_change(Change::Delete, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &Kill, window, cx| {
-                this.ask_to_change(Change::Kill, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &Restart, window, cx| {
-                this.ask_to_change(Change::Restart, window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &Scale, window, cx| {
-                this.ask_to_change(Change::Scale(0), window, cx);
-            }))
-            .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
-            .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
-            .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
-            .on_action(cx.listener(|this, _: &ReverseSort, _, cx| this.reverse_sort(cx)))
-            .on_action(cx.listener(|this, _: &ToggleWide, _, cx| {
-                this.wide = !this.wide;
-                cx.notify();
-            }))
-            .on_action(cx.listener(|this, _: &ToggleExplorer, _, cx| {
-                let mut layout = settings::layout(cx);
-                layout.left_collapsed = !layout.left_collapsed;
-                settings::set_layout(layout, cx);
-                this.focus_pane(Pane::Table, cx);
-            }))
-            .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
-                let mut layout = settings::layout(cx);
-                layout.right_collapsed = !layout.right_collapsed;
-                settings::set_layout(layout, cx);
-                this.focus_pane(Pane::Table, cx);
-            }))
+            .flex_col();
+        Self::register_actions(root, cx)
             .child(self.render_header())
-            .child(panes)
+            .child(self.render_panes(filtering, window, cx))
             .child(self.render_hints(cx))
             .children(
                 self.question

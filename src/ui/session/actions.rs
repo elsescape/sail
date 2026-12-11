@@ -1,14 +1,83 @@
 //! What the keyboard shortcuts do.
 
-use gpui::{App, ClipboardItem, Context, Entity, Focusable, Window};
+use gpui::{App, ClipboardItem, Context, Div, Entity, Focusable, InteractiveElement, Window};
 
 use super::{Connection, Pane, Session};
 use crate::{
-    k8s::CATALOG,
-    ui::{commands::*, detail::Detail, logs::Logs, text_view::TextView},
+    k8s::{CATALOG, Change},
+    settings,
+    ui::{
+        commands::*,
+        detail::{Detail, Mode},
+        logs::Logs,
+        text_view::TextView,
+    },
 };
 
+const PAGE: isize = 20;
+
 impl Session {
+    /// Makes `root` respond to everything that can be done in a session.
+    pub(super) fn register_actions(root: Div, cx: &mut Context<Self>) -> Div {
+        root.on_action(cx.listener(Self::start_filter))
+            .on_action(cx.listener(Self::confirm))
+            .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::refresh))
+            .on_action(cx.listener(Self::open_catalog_entry))
+            .on_action(cx.listener(Self::copy_selection))
+            .on_action(cx.listener(Self::copy_name))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::copy_detail))
+            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_by(1, cx)))
+            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_by(-1, cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.move_by(PAGE, cx)))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_by(-PAGE, cx)))
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.move_to(0, cx)))
+            .on_action(cx.listener(|this, _: &SelectLast, _, cx| this.move_to(usize::MAX, cx)))
+            .on_action(cx.listener(|this, _: &AllNamespaces, _, cx| this.set_namespace(None, cx)))
+            .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
+                this.show_detail(Mode::Describe, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowYaml, _, cx| this.show_detail(Mode::Yaml, cx)))
+            .on_action(cx.listener(|this, _: &ShowDecoded, _, cx| {
+                this.show_detail(Mode::Decoded, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
+            .on_action(cx.listener(|this, _: &ZoomLogs, _, cx| this.toggle_zoomed_logs(cx)))
+            .on_action(cx.listener(|this, _: &Delete, window, cx| {
+                this.ask_to_change(Change::Delete, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Kill, window, cx| {
+                this.ask_to_change(Change::Kill, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Restart, window, cx| {
+                this.ask_to_change(Change::Restart, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &Scale, window, cx| {
+                this.ask_to_change(Change::Scale(0), window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
+            .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
+            .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
+            .on_action(cx.listener(|this, _: &ReverseSort, _, cx| this.reverse_sort(cx)))
+            .on_action(cx.listener(|this, _: &ToggleWide, _, cx| {
+                this.wide = !this.wide;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleExplorer, _, cx| {
+                settings::update_layout(cx, |layout| {
+                    layout.left_collapsed = !layout.left_collapsed;
+                });
+                this.focus_pane(Pane::Table, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
+                settings::update_layout(cx, |layout| {
+                    layout.right_collapsed = !layout.right_collapsed;
+                });
+                this.focus_pane(Pane::Table, cx);
+            }))
+    }
+
     pub(super) fn is_filtering(&self, window: &Window, cx: &App) -> bool {
         self.filter.focus_handle(cx).is_focused(window)
     }

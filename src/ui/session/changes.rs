@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window, prelude::*};
 
-use super::Session;
+use super::{Pane, Session};
 use crate::{
     k8s::{self, Change, Cluster, ObjectRef},
     ui::components::dialog::{Dialog, DialogEvent, DialogText},
@@ -48,6 +48,8 @@ impl Session {
         if !object.resource.can_change(change) {
             return;
         }
+        // Show what is selected, and later how it went.
+        self.focus_pane(Pane::Table, cx);
         let dialog = cx.new(|cx| {
             let dialog = Dialog::new(self.question_text(change, &object), window, cx);
             match change {

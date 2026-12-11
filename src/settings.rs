@@ -86,22 +86,22 @@ pub fn layout(cx: &App) -> Layout {
 }
 
 /// Changes the layout of every tab, and remembers it for the next launch.
-pub fn set_layout(layout: Layout, cx: &mut App) {
+pub fn update_layout(cx: &mut App, change: impl FnOnce(&mut Layout)) {
+    let mut layout = layout(cx);
+    change(&mut layout);
     let save_later = cx.spawn(async move |cx| {
         cx.background_executor().timer(SAVE_DELAY).await;
         cx.update(save);
     });
     let settings = cx.default_global::<Settings>();
-    settings.layout = layout;
+    settings.layout = layout.valid();
     settings.pending_save = Some(save_later);
 }
 
 /// Sets the zoom, as far as it makes sense.
 pub fn set_zoom(zoom: f32, cx: &mut App) {
-    let layout = layout(cx);
     // Steps of a tenth add up to something else than whole tenths.
-    let zoom = (zoom * 10.0).round() / 10.0;
-    set_layout(Layout { zoom, ..layout }.valid(), cx);
+    update_layout(cx, |layout| layout.zoom = (zoom * 10.0).round() / 10.0);
 }
 
 fn save(cx: &mut App) {
@@ -172,7 +172,7 @@ mod tests {
                 path: Some(path.clone()),
                 ..Default::default()
             });
-            set_layout(layout, cx);
+            update_layout(cx, |current| *current = layout);
             assert_eq!(super::layout(cx), layout);
         });
         cx.executor().advance_clock(SAVE_DELAY);
