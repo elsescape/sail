@@ -114,4 +114,6 @@ git tag v1.2.3 && git push origin v1.2.3
 - `src/ui/detail`, `src/ui/logs.rs`, `src/ui/terminal`: what the right and bottom panes show
 - `src/ui/text_view`: text that can be selected and copied
 
-Icons are from [Lucide](https://lucide.dev), see `assets/icons/LICENSE`.
+## License
+
+[MIT](LICENSE). The icons are from [Lucide](https://lucide.dev), see `assets/icons/LICENSE`.

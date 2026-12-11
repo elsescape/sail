@@ -59,6 +59,7 @@ app: build $(ICON) $(KUBECTL) $(KUBECTL_DIR)/LICENSE ## Build the macOS app
 	cp $(BINARY) $(APP)/Contents/MacOS/sail
 	lipo -create -output $(APP)/Contents/MacOS/kubectl $(KUBECTL)
 	chmod 755 $(APP)/Contents/MacOS/kubectl
+	cp LICENSE $(APP)/Contents/Resources/LICENSE.txt
 	cp $(KUBECTL_DIR)/LICENSE $(APP)/Contents/Resources/kubectl-LICENSE.txt
 	cp $(ICON) $(APP)/Contents/Resources/$(NAME).icns
 	cp assets/icons/LICENSE $(APP)/Contents/Resources/Lucide-LICENSE.txt
