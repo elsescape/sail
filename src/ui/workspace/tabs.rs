@@ -3,7 +3,7 @@ use gpui::{
     point, prelude::*, px, rgb, transparent_black,
 };
 
-use super::{Workspace, short_name};
+use super::{Workspace, short_name, windows::DraggedTab};
 use crate::{
     assets::Icon,
     ui::{
@@ -43,11 +43,29 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Entity<Session> {
         let session = cx.new(|cx| Session::new(context, cx));
+        Self::watch(&session, window, cx);
+        session
+    }
+
+    /// Adds a tab for a session that was in another window.
+    pub(super) fn adopt(
+        &mut self,
+        session: Entity<Session>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        Self::watch(&session, window, cx);
+        self.tabs.push(session);
+    }
+
+    /// Closes the tab of a session when the user has agreed to that.
+    fn watch(session: &Entity<Session>, window: &mut Window, cx: &mut Context<Self>) {
         cx.subscribe_in(
-            &session,
+            session,
             window,
             |this, session, _: &CloseConfirmed, window, cx| {
-                let Some(ix) = this.tabs.iter().position(|tab| tab == session) else {
+                // It may be in another window by now.
+                let Some(ix) = this.position(session.entity_id()) else {
                     return;
                 };
                 let switching = this.switching.take();
@@ -58,7 +76,6 @@ impl Workspace {
             },
         )
         .detach();
-        session
     }
 
     /// Shows another cluster in the tab at `ix`, after asking if that ends something.
@@ -125,8 +142,13 @@ impl Workspace {
         self.remove_tab(ix, window, cx);
     }
 
-    fn remove_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn remove_tab(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.tabs.remove(ix);
+        // Nothing to do here that other windows are not better for.
+        if self.tabs.is_empty() && Self::has_others(window, cx) {
+            window.remove_window();
+            return;
+        }
         let active = if ix < self.active {
             self.active - 1
         } else {
@@ -177,6 +199,14 @@ impl Workspace {
             .flex()
             .items_end()
             .bg(rgb(theme::PANEL))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::drop_tab_outside))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, _| this.dragged = None),
+            )
+            .on_drop(cx.listener(|this, tab: &DraggedTab, window, cx| {
+                this.reorder_tab(tab.session, usize::MAX, window, cx);
+            }))
             // Drawn before the tabs, so that the active one covers it.
             .child(
                 div()
@@ -237,6 +267,12 @@ impl Workspace {
         let wheel = icon(Icon::Wheel, cluster_color(session.context()));
         let context = session.context().to_string();
         let title: SharedString = short_name(session.context()).to_string().into();
+        let dragged = DraggedTab {
+            session: self.tabs[ix].entity_id(),
+            context: context.clone(),
+            title: title.clone(),
+        };
+        let this = cx.weak_entity();
         let keys = if ix < 9 {
             format!("⌘{}", ix + 1)
         } else {
@@ -290,6 +326,16 @@ impl Workspace {
                 if event.is_middle_click() {
                     this.close_tab(ix, window, cx);
                 }
+            }))
+            .on_drag(dragged, move |tab, _, _, cx| {
+                this.update(cx, |this, _| this.dragged = Some(tab.session))
+                    .ok();
+                cx.new(|_| tab.clone())
+            })
+            .drag_over::<DraggedTab>(|tab, _, _, _| tab.bg(rgb(theme::HOVER)))
+            .on_drop(cx.listener(move |this, tab: &DraggedTab, window, cx| {
+                cx.stop_propagation();
+                this.reorder_tab(tab.session, ix, window, cx);
             }))
             .tooltip(tooltip(context, keys))
             .child(wheel)

@@ -1,12 +1,9 @@
-use gpui::{
-    App, AppContext, Bounds, Menu, MenuItem, QuitMode, TaskExt, WindowBounds, WindowOptions, px,
-    size,
-};
+use gpui::{App, Menu, MenuItem, QuitMode};
 use gpui_platform::application;
 use sail::{
     assets::Assets,
     settings,
-    ui::{self, Quit, Workspace},
+    ui::{self, Quit},
 };
 
 fn main() {
@@ -32,16 +29,7 @@ fn main() {
                 disabled: false,
             }]);
 
-            let bounds = Bounds::centered(None, size(px(1440.0), px(860.0)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(ui::titlebar()),
-                ..Default::default()
-            };
-            cx.open_window(options, |window, cx| {
-                cx.new(|cx| Workspace::new(contexts, window, cx))
-            })
-            .detach_and_log_err(cx);
+            ui::open_window(contexts, cx);
             cx.activate(true);
         });
 }

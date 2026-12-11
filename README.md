@@ -10,7 +10,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 ## Features
 
-- **Tabs**: each is a session with one cluster, the same or another.
+- **Tabs**: each is a session with one cluster, the same or another. Drag one out for a window of its own, and back to merge them.
 - **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
 - **Usage at a glance**: CPU and memory of every pod and node, to sort by.
 - **State beside the rows**: describe, events, and CPU and memory used against requests and limits (needs metrics-server).
@@ -85,6 +85,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
+| `⌘⇧N` / `⌘⇧M` | Move the tab to a new window / to the other window |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
 
 ## Releasing

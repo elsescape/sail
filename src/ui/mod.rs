@@ -13,4 +13,4 @@ mod theme;
 mod workspace;
 
 pub use commands::{Quit, bind_keys};
-pub use workspace::{Workspace, titlebar};
+pub use workspace::{Workspace, open_window, titlebar};

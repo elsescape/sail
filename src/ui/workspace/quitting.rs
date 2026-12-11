@@ -1,26 +1,47 @@
-//! Asking before quitting, if that would end something.
+//! Asking before closing a window or quitting, if that would end something.
 
 use gpui::{Context, Entity, Subscription, Window, prelude::*};
 
 use super::{Workspace, short_name};
-use crate::ui::components::dialog::{Dialog, DialogEvent, DialogText};
+use crate::ui::{
+    components::dialog::{Dialog, DialogEvent, DialogText},
+    session::Session,
+};
 
 pub(super) struct QuitQuestion {
     pub(super) dialog: Entity<Dialog>,
     _subscription: Subscription,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Closing {
+    Window,
+    App,
+}
+
 impl Workspace {
     pub(super) fn quit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.may_quit(window, cx) {
+        let mut tabs = self.tabs.clone();
+        tabs.extend(Self::other_tabs(window, cx));
+        if self.may_close(Closing::App, &tabs, window, cx) {
             cx.quit();
         }
     }
 
-    /// Whether nothing is lost by quitting. Asks the user if something is.
-    pub(super) fn may_quit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let at_stake: Vec<_> = self
-            .tabs
+    /// Whether nothing is lost by closing the window. Asks the user if something is.
+    pub(super) fn may_close_window(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let tabs = self.tabs.clone();
+        self.may_close(Closing::Window, &tabs, window, cx)
+    }
+
+    fn may_close(
+        &mut self,
+        what: Closing,
+        tabs: &[Entity<Session>],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let at_stake: Vec<_> = tabs
             .iter()
             .filter_map(|tab| {
                 let session = tab.read(cx);
@@ -36,22 +57,29 @@ impl Workspace {
             return false;
         }
         self.popup = None;
+        let (title, confirm) = match what {
+            Closing::Window => ("Close this window?", "Close"),
+            Closing::App => ("Quit Sail?", "Quit"),
+        };
         let facts = at_stake.into_iter().enumerate();
         let text = DialogText {
-            title: "Quit Sail?".into(),
+            title: title.into(),
             facts: facts
                 .map(|(ix, what)| (if ix == 0 { "Ends" } else { "" }, what.into()))
                 .collect(),
             warning: None,
-            confirm: "Quit".into(),
+            confirm: confirm.into(),
         };
         let dialog = cx.new(|cx| Dialog::new(text, window, cx));
-        let subscription = cx.subscribe_in(&dialog, window, |this, _, event, window, cx| {
+        let subscription = cx.subscribe_in(&dialog, window, move |this, _, event, window, cx| {
             this.quit_question = None;
             this.focus_content(window, cx);
             cx.notify();
             if let DialogEvent::Confirmed(_) = event {
-                cx.quit();
+                match what {
+                    Closing::Window => window.remove_window(),
+                    Closing::App => cx.quit(),
+                }
             }
         });
         self.quit_question = Some(QuitQuestion {

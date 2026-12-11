@@ -5,8 +5,9 @@ mod quitting;
 mod tabs;
 #[cfg(test)]
 mod tests;
+mod windows;
 
-pub use self::tabs::titlebar;
+pub use self::{tabs::titlebar, windows::open_window};
 
 use gpui::{
     App, Context, Entity, EntityId, FocusHandle, Focusable, Window, deferred, div, prelude::*, px,
@@ -27,24 +28,14 @@ pub struct Workspace {
     quit_question: Option<QuitQuestion>,
     /// The tab that is to show another cluster, if the user agrees.
     switching: Option<(EntityId, String)>,
+    /// The session of the tab that is being dragged.
+    dragged: Option<EntityId>,
 }
 
 impl Workspace {
     /// Opens a tab for each of `contexts`, or asks for one if there are none.
     pub fn new(contexts: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut workspace = Self {
-            focus_handle: cx.focus_handle(),
-            tabs: Vec::new(),
-            active: 0,
-            popup: None,
-            quit_question: None,
-            switching: None,
-        };
-        let this = cx.weak_entity();
-        window.on_window_should_close(cx, move |window, cx| {
-            this.update(cx, |this, cx| this.may_quit(window, cx))
-                .unwrap_or(true)
-        });
+        let mut workspace = Self::empty(window, cx);
         for context in contexts {
             workspace.add_tab(context, window, cx);
         }
@@ -53,6 +44,25 @@ impl Workspace {
             workspace.pick_context(true, window, cx);
         }
         workspace
+    }
+
+    /// The content of a window, without tabs yet.
+    fn empty(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::register(window, cx);
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.may_close_window(window, cx))
+                .unwrap_or(true)
+        });
+        Self {
+            focus_handle: cx.focus_handle(),
+            tabs: Vec::new(),
+            active: 0,
+            popup: None,
+            quit_question: None,
+            switching: None,
+            dragged: None,
+        }
     }
 
     fn session(&self) -> Option<&Entity<Session>> {
@@ -112,6 +122,15 @@ impl Render for Workspace {
                 this.pick_namespace(window, cx);
             }))
             .on_action(cx.listener(|this, _: &Quit, window, cx| this.quit(window, cx)))
+            .on_action(cx.listener(|this, _: &DetachTab, window, cx| {
+                this.detach_tab(this.active, None, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &AttachTab, window, cx| {
+                this.attach_tab(this.active, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &MergeWindows, window, cx| {
+                this.merge_windows(window, cx);
+            }))
             .on_action(cx.listener(Self::duplicate_tab))
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
                 this.close_tab(this.active, window, cx);
@@ -128,11 +147,11 @@ impl Render for Workspace {
                     this.activate(tab.0, window, cx);
                 }
             }))
-            .on_action(cx.listener(|_, _: &ZoomIn, window, cx| zoom_by(ZOOM_STEP, window, cx)))
-            .on_action(cx.listener(|_, _: &ZoomOut, window, cx| zoom_by(-ZOOM_STEP, window, cx)))
-            .on_action(cx.listener(|_, _: &ResetZoom, window, cx| {
+            .on_action(cx.listener(|_, _: &ZoomIn, _, cx| zoom_by(ZOOM_STEP, cx)))
+            .on_action(cx.listener(|_, _: &ZoomOut, _, cx| zoom_by(-ZOOM_STEP, cx)))
+            .on_action(cx.listener(|_, _: &ResetZoom, _, cx| {
                 settings::set_zoom(1.0, cx);
-                window.refresh();
+                cx.refresh_windows();
             }))
             .child(self.render_tabs(window, cx))
             .child(div().flex_1().min_h_0().child(content))
@@ -150,9 +169,9 @@ impl Render for Workspace {
     }
 }
 
-fn zoom_by(step: f32, window: &mut Window, cx: &mut App) {
+fn zoom_by(step: f32, cx: &mut App) {
     settings::set_zoom(settings::layout(cx).zoom + step, cx);
-    window.refresh();
+    cx.refresh_windows();
 }
 
 /// The readable end of a name such as `arn:aws:eks:us-east-1:123:cluster/dev`.

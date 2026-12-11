@@ -100,3 +100,75 @@ fn searches_that_are_collapsed_give_the_keyboard_back(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("cmd-f cmd-i :");
     assert!(has_popup(&workspace, cx));
 }
+
+/// The contexts of the tabs of each window.
+fn windows(cx: &mut VisualTestContext) -> Vec<Vec<String>> {
+    let windows = cx.windows();
+    let tabs = windows.iter().map(|window| {
+        let window = window.downcast::<Workspace>().unwrap();
+        let tabs = window.read_with(cx, |workspace, cx| {
+            let tabs = workspace.tabs.iter();
+            tabs.map(|tab| tab.read(cx).context().to_string()).collect()
+        });
+        tabs.unwrap()
+    });
+    let mut tabs: Vec<_> = tabs.collect();
+    tabs.sort();
+    tabs
+}
+
+#[gpui::test]
+fn tabs_move_between_windows(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["a", "b"], cx);
+    cx.simulate_keystrokes("cmd-shift-n");
+    cx.run_until_parked();
+    assert_eq!(windows(cx), [["a"], ["b"]]);
+    // A tab that is alone has its window already.
+    cx.simulate_keystrokes("cmd-shift-n");
+    assert_eq!(windows(cx), [["a"], ["b"]]);
+    assert_eq!(tabs(&workspace, cx).0, ["b"]);
+
+    // The window goes away with its last tab.
+    cx.simulate_keystrokes("cmd-shift-m");
+    cx.run_until_parked();
+    assert_eq!(windows(cx), [["a", "b"]]);
+}
+
+#[gpui::test]
+fn windows_merge(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["a", "b", "c"], cx);
+    cx.simulate_keystrokes("cmd-shift-n cmd-shift-n");
+    cx.run_until_parked();
+    assert_eq!(windows(cx), [["a"], ["b"], ["c"]]);
+    workspace.update_in(cx, |workspace, window, cx| {
+        workspace.merge_windows(window, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(windows(cx).len(), 1);
+    assert_eq!(tabs(&workspace, cx).0.len(), 3);
+    assert_eq!(tabs(&workspace, cx).1, 0);
+}
+
+#[gpui::test]
+fn tabs_are_dragged(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point};
+
+    let (workspace, cx) = open(&["a", "b", "c"], cx);
+    let drag = |from: f32, to: (f32, f32), cx: &mut VisualTestContext| {
+        let (from, to) = (point(px(from), px(20.)), point(px(to.0), px(to.1)));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        let start = from + point(px(5.), px(0.));
+        cx.simulate_mouse_move(start, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+    };
+    // Past the other tabs.
+    drag(100., (500., 20.), cx);
+    assert_eq!(tabs(&workspace, cx).0, ["b", "c", "a"]);
+    // Not far enough.
+    drag(100., (300., 60.), cx);
+    assert_eq!(windows(cx).len(), 1);
+    drag(100., (300., 400.), cx);
+    assert_eq!(windows(cx), [vec!["b"], vec!["c", "a"]]);
+}
