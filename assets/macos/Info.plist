@@ -7,7 +7,7 @@
 	<key>CFBundleDisplayName</key>
 	<string>Sail</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.sail.Sail</string>
+	<string>com.elsescape.sail</string>
 	<key>CFBundleExecutable</key>
 	<string>sail</string>
 	<key>CFBundleIconFile</key>
