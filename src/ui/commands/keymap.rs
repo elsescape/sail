@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use gpui::{App, KeyBinding, KeyBindingContextPredicate};
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate};
 
 use super::*;
 use crate::ui::components::{picker, text_input};
@@ -11,29 +11,21 @@ pub fn bind_keys(cx: &mut App) {
 
     let mut bindings = Vec::new();
     for command in commands() {
-        let context = KeyBindingContextPredicate::parse(command.context)
-            .map(Rc::new)
-            .expect("contexts are valid identifiers");
         for keys in command.keys {
-            let binding = KeyBinding::load(
-                keys,
-                command.action.boxed_clone(),
-                Some(context.clone()),
-                false,
-                None,
-                cx,
-            );
-            bindings.push(binding.expect("shortcuts are valid keystrokes"));
+            // Shortcuts with a modifier also work while the user is typing a filter.
+            let typed = !keys.starts_with("cmd-") && !keys.starts_with("ctrl-");
+            let context = if typed {
+                command.context
+            } else {
+                WORKSPACE_CONTEXT
+            };
+            bindings.push(binding(keys, command.action.boxed_clone(), context, cx));
         }
     }
     for number in 1..=9 {
-        let context = KeyBindingContextPredicate::parse(WORKSPACE_CONTEXT)
-            .map(Rc::new)
-            .expect("contexts are valid identifiers");
         let keys = format!("cmd-{number}");
         let action = Box::new(ActivateTab(number - 1));
-        let binding = KeyBinding::load(&keys, action, Some(context), false, None, cx);
-        bindings.push(binding.expect("shortcuts are valid keystrokes"));
+        bindings.push(binding(&keys, action, WORKSPACE_CONTEXT, cx));
     }
     cx.bind_keys(bindings);
 
@@ -58,6 +50,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("tab", FocusNextPane, context),
         KeyBinding::new("shift-tab", FocusPreviousPane, context),
     ]);
+}
+
+fn binding(keys: &str, action: Box<dyn Action>, context: &str, cx: &App) -> KeyBinding {
+    let context = KeyBindingContextPredicate::parse(context)
+        .map(Rc::new)
+        .expect("contexts are valid identifiers");
+    KeyBinding::load(keys, action, Some(context), false, None, cx)
+        .expect("shortcuts are valid keystrokes")
 }
 
 /// Formats key binding syntax for people: `cmd-shift-p` becomes `⌘⇧P`.

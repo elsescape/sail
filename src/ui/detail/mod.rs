@@ -69,6 +69,9 @@ impl Detail {
         if self.target.as_ref().is_some_and(|t| t.object == object) {
             return;
         }
+        if !object.resource.has_logs() && self.mode == Mode::Logs {
+            self.mode = Mode::Describe;
+        }
         self.target = Some(Target { cluster, object });
         self.load(DEBOUNCE, cx);
     }

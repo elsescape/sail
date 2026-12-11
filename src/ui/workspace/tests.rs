@@ -59,6 +59,16 @@ fn popups_open_run_commands_and_return_focus(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn modified_shortcuts_work_while_filtering(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["sail-test-a", "sail-test-b"], cx);
+    cx.simulate_keystrokes("/");
+    cx.simulate_input("n0:");
+    assert!(!has_popup(&workspace, cx));
+    cx.simulate_keystrokes("ctrl-tab");
+    assert_eq!(tabs(&workspace, cx).1, 1);
+}
+
+#[gpui::test]
 fn asks_for_a_context_without_tabs(cx: &mut TestAppContext) {
     let (workspace, cx) = open(&["sail-test-a"], cx);
     cx.simulate_keystrokes("cmd-w");
