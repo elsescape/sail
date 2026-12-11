@@ -12,13 +12,14 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 - **Tabs**: each is a session with one cluster, the same or another.
 - **Keyboard first**: a key for every common resource, `:` for all others, `⌘P` for every command.
+- **Usage at a glance**: CPU and memory of every pod and node, to sort by.
 - **State beside the rows**: describe, events, and CPU and memory used against requests and limits (needs metrics-server).
 - **Work below the rows**: logs, shells, YAML and its editor, and decoded secrets. Text folds and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
-- **Logs and shells** of a pod or of one of its containers, in the pane below.
+- **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up.
 - **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
-- **Changes**: edit YAML, scale, restart, delete and kill, after a confirmation.
+- **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
 
 | Shell in a container | Logs |
 | --- | --- |
@@ -64,14 +65,17 @@ Most keys are those of [k9s](https://k9scli.io).
 | `d` / `v` | Describe / events, on the right |
 | `y` | YAML, below |
 | `e` | Edit the YAML, without what the cluster wrote into it; `⌘S` to save, `esc` to cancel |
-| `x` | Decode a secret |
+| `x` | Decode a secret; `e` edits it as plain text |
 | `l` / `p` | Logs / logs from before a restart; in them, `0`–`6` choose how far back and `t` adds timestamps |
 | `s` / `a` | Open a shell in / attach to the pod or container; `` ⌃` `` switches between it and the table |
 | `⇧F` / `f` | Forward ports to this computer, until the tab is closed / show those that are |
 | `s` / `r` | Scale / restart a workload |
 | `z` / `o` / `⇧J` | Replica sets of a deployment / node of a pod / owner |
+| `c` / `u` / `r` | On a node: cordon / uncordon / drain |
+| `t` / `s` | On a cron job: run it now / suspend or resume it |
+| `space` / `⌃space` / `⌃\` | Mark a row / all up to this one / none; or `⌘`- and `⇧`-click. Changes apply to all that are marked |
 | `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
-| `⇧N` `⇧A` `⇧S` `⇧P` `⇧R` `⇧T` `⇧I` | Sort by name, age, status, namespace, readiness, restarts, IP; again to reverse |
+| `⇧N` `⇧A` `⇧S` `⇧P` `⇧R` `⇧T` `⇧I` `⇧C` `⇧M` | Sort by name, age, status, namespace, readiness, restarts, IP, CPU, memory; again to reverse |
 | `⌃W` / `⌃Z` | Toggle wide columns / only what is in trouble |
 | `c` / `n` | Copy the name (in text, all of it) / namespace; `⌘C` copies the selected text |
 | `⌃R` | Refresh |
