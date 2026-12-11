@@ -31,6 +31,7 @@ impl Manifest {
             return;
         }
         let text = cx.new(TextView::editor);
+        text.update(cx, |text, _| text.set_numbered(true));
         let loaded = object.clone();
         let loading = cx.spawn(async move |this, cx| {
             let draft = k8s::spawn(async move { cluster.draft(&loaded).await }).await;

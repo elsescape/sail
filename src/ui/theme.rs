@@ -33,6 +33,7 @@ pub const SELECTED_INACTIVE: u32 = 0x26292f;
 
 pub const TEXT: u32 = 0xd6dae2;
 pub const MUTED: u32 = 0x838b9a;
+pub const LINE_NUMBER: u32 = 0x515762;
 pub const ACCENT: u32 = 0x6cb0f5;
 pub const TEAL: u32 = 0x5fc9c0;
 pub const ORANGE: u32 = 0xe8a26a;

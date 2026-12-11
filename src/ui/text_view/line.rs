@@ -16,6 +16,8 @@ use crate::{
 };
 
 pub const LINE_HEIGHT: f32 = 18.0;
+/// How many digits of line numbers there is always room for.
+const MIN_DIGITS: u32 = 2;
 /// Longer lines are cut when shown, as shaping them would stall the frame.
 const MAX_LINE_CHARS: usize = 2000;
 
@@ -104,7 +106,8 @@ impl TextView {
             .relative()
             .h(theme::scaled(LINE_HEIGHT))
             .min_w_full()
-            .px(theme::scaled(theme::GUTTER))
+            .pl(theme::scaled(self.gutter()))
+            .pr(theme::scaled(theme::GUTTER))
             .flex()
             .whitespace_nowrap()
             .cursor_text()
@@ -126,7 +129,6 @@ impl TextView {
                     }
                 }),
             )
-            .children(self.folds.can_fold(ix).then(|| self.render_fold(ix, cx)))
             .child(div().flex_none().child(text))
             .children(cursor)
             .children(self.fold_note(ix).map(|note| {
@@ -149,6 +151,56 @@ impl TextView {
                     )
                     .child(note)
             }))
+            // Over the text, which scrolls below the numbers.
+            .child(self.render_gutter(ix, cx))
+    }
+
+    /// How far the text is from the side.
+    pub(super) fn gutter(&self) -> f32 {
+        if !self.numbered {
+            return theme::GUTTER;
+        }
+        let digits = (self.lines.len().max(1).ilog10() + 1).max(MIN_DIGITS);
+        theme::GUTTER + digits as f32 * theme::MONO_ADVANCE + theme::GUTTER
+    }
+
+    /// What is before a line: its number, and the arrow that folds it.
+    fn render_gutter(&self, line: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let is_current = self.editing.is_some() && self.cursor().line == line;
+        let scrolled = self.scroll.0.borrow().base_handle.offset().x;
+        div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .h_full()
+            .w(theme::scaled(self.gutter()))
+            .flex()
+            .justify_end()
+            .when(self.numbered, |gutter| {
+                let color = if is_current {
+                    theme::TEXT
+                } else {
+                    theme::LINE_NUMBER
+                };
+                gutter
+                    // Stays where it is when the text scrolls sideways.
+                    .left(-scrolled)
+                    .bg(rgb(theme::PANEL))
+                    .cursor_default()
+                    .text_color(rgb(color))
+                    .child((line + 1).to_string())
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(theme::scaled(theme::GUTTER))
+                    .h_full()
+                    .children(
+                        self.folds
+                            .can_fold(line)
+                            .then(|| self.render_fold(line, cx)),
+                    ),
+            )
     }
 
     /// The arrow in the margin that folds a line.
@@ -161,11 +213,7 @@ impl TextView {
         div()
             .id("fold")
             .group("fold")
-            .absolute()
-            .left_0()
-            .top_0()
-            .w(theme::scaled(theme::GUTTER))
-            .h_full()
+            .size_full()
             .flex()
             .items_center()
             .justify_center()

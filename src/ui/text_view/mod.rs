@@ -62,6 +62,8 @@ pub struct TextView {
     syntax: Syntax,
     /// Which end to show first.
     reads_from_top: bool,
+    /// Whether lines have numbers.
+    numbered: bool,
     content: Content,
     lines: Vec<SharedString>,
     folds: Folds,
@@ -88,6 +90,7 @@ impl TextView {
         Self {
             syntax,
             reads_from_top: syntax == Syntax::Fields,
+            numbered: false,
             content: Content::Empty,
             lines: Vec::new(),
             folds: Folds::default(),
@@ -106,6 +109,10 @@ impl TextView {
 
     pub fn set_reads_from_top(&mut self, from_top: bool) {
         self.reads_from_top = from_top;
+    }
+
+    pub fn set_numbered(&mut self, numbered: bool) {
+        self.numbered = numbered;
     }
 
     /// Shows the text that `fetch` resolves to, in place of what is being loaded now.

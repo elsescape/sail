@@ -131,7 +131,10 @@ impl Manifest {
                 Mode::Decoded => cluster.decode_secret(&object).await,
             }
         };
-        self.text.update(cx, |text, cx| text.load(delay, fetch, cx));
+        self.text.update(cx, |text, cx| {
+            text.set_numbered(mode == Mode::Yaml);
+            text.load(delay, fetch, cx);
+        });
     }
 }
 

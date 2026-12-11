@@ -203,18 +203,24 @@ impl TextView {
         let zoom = settings::layout(cx).zoom;
         let x = |offset: usize| {
             let columns = self.lines[line][..offset].chars().count();
-            (columns as f32 * theme::MONO_ADVANCE + theme::GUTTER) * zoom
+            (columns as f32 * theme::MONO_ADVANCE + self.gutter()) * zoom
+        };
+        // What covers the start of the lines.
+        let covered = if self.numbered {
+            self.gutter() * zoom
+        } else {
+            0.
         };
         let (start, end) = (x(range.start), x(range.end));
         let offset = list.offset();
         let width = f32::from(list.bounds().size.width);
         let left = -f32::from(offset.x);
-        if start < left || end > left + width {
+        if start < left + covered || end > left + width {
             // Back to the start of the lines if that is enough.
             let left = if end + MARGIN <= width {
                 0.
             } else {
-                start - MARGIN
+                start - covered - MARGIN
             };
             list.set_offset(point(px(-left), offset.y));
         }
