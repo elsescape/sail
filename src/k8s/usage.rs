@@ -5,7 +5,7 @@ use std::{collections::HashMap, iter};
 use anyhow::Result;
 use serde::Deserialize;
 
-use super::{Resource, quantity::parse_quantity};
+use super::{Resource, quantity::parse_quantity, table::parse::null_to_default};
 
 /// An amount of CPU in cores, or of memory in bytes.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -72,7 +72,11 @@ impl Resource {
 
 #[derive(Deserialize)]
 struct List<T> {
-    #[serde(default = "Vec::new")]
+    #[serde(
+        default = "Vec::new",
+        deserialize_with = "null_to_default",
+        bound = "T: Deserialize<'de>"
+    )]
     items: Vec<T>,
 }
 

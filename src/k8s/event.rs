@@ -6,7 +6,7 @@ use anyhow::Result;
 use k8s_openapi::jiff::Timestamp;
 use serde::Deserialize;
 
-use super::{Resource, age::age, usage::Pod};
+use super::{Resource, age::age, table::parse::null_to_default, usage::Pod};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Event {
@@ -23,7 +23,7 @@ pub struct Event {
 
 #[derive(Deserialize)]
 struct List {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_to_default")]
     items: Vec<Item>,
 }
 
