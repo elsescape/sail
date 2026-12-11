@@ -2,4 +2,6 @@
 
 pub mod assets;
 pub mod k8s;
+#[cfg(unix)]
+pub mod shell_env;
 pub mod ui;

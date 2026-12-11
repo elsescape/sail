@@ -7,6 +7,12 @@ use sail::assets::Assets;
 use sail::ui::{self, Quit, Workspace};
 
 fn main() {
+    // SAFETY: nothing has started another thread yet.
+    #[cfg(unix)]
+    unsafe {
+        sail::shell_env::load();
+    }
+
     // Contexts to open, one tab each.
     let contexts: Vec<String> = std::env::args().skip(1).collect();
 
