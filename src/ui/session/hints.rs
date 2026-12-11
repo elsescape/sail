@@ -74,6 +74,7 @@ fn text_hints(is_logs: bool) -> Vec<Hint> {
                     (key, label, Box::new(ShowLogRange(ix)))
                 }),
         );
+        hints.push(("⇧G", "follow", SelectLast.boxed_clone()));
         hints.push(("t", "timestamps", ToggleTimestamps.boxed_clone()));
     }
     hints.push(("?", "help", ShowCommands.boxed_clone()));

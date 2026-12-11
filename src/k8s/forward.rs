@@ -3,21 +3,21 @@
 use std::{
     io::ErrorKind,
     net::{Ipv4Addr, Ipv6Addr, TcpListener},
-    process::Stdio,
-    sync::{Arc, Mutex, PoisonError},
     time::Duration,
 };
 
 use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, BufReader},
-    process::{Child, Command},
     sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel},
     task::JoinHandle,
 };
 
-use super::{ObjectRef, Resource, kubectl::kubectl, runtime::RUNTIME};
+use super::{
+    ObjectRef, Resource,
+    process::{Lines, SharedChild},
+    runtime::RUNTIME,
+};
 
 /// How long to wait before connecting again, as when a pod is replaced by another.
 const RETRY_DELAY: Duration = Duration::from_secs(2);
@@ -151,8 +151,6 @@ pub struct Forward {
     work: JoinHandle<()>,
 }
 
-type SharedChild = Arc<Mutex<Option<Child>>>;
-
 impl Forward {
     pub(super) fn start(
         context: &str,
@@ -171,15 +169,8 @@ impl Forward {
 impl Drop for Forward {
     fn drop(&mut self) {
         self.work.abort();
-        if let Some(child) = lock(&self.child).as_mut() {
-            // It may have ended by itself.
-            child.start_kill().ok();
-        }
+        self.child.kill();
     }
-}
-
-fn lock(child: &SharedChild) -> std::sync::MutexGuard<'_, Option<Child>> {
-    child.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn kubectl_args(context: &str, object: &ObjectRef, ports: PortPair) -> Vec<String> {
@@ -227,47 +218,35 @@ async fn run(args: &[String], child: &SharedChild, report: &UnboundedSender<Forw
 /// Runs `kubectl` until it ends. Returns whether it ever worked, and what it said last.
 async fn forward_once(
     args: &[String],
-    shared: &SharedChild,
+    child: &SharedChild,
     report: &UnboundedSender<ForwardStatus>,
 ) -> Result<(bool, String)> {
-    let mut child = Command::new(kubectl())
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-        .context("cannot run kubectl")?;
-    let output = child.stdout.take().context("kubectl has no output")?;
-    let errors = child.stderr.take().context("kubectl has no errors")?;
-    *lock(shared) = Some(child);
-
+    let (output, errors) = child.start(args)?;
     let mut worked = false;
     let mut error = String::new();
+    let (mut output, mut errors) = (Lines::of(output), Lines::of(errors));
     tokio::join!(
-        for_each_line(output, |line| {
-            if line.starts_with("Forwarding from") {
-                worked = true;
-                report.send(ForwardStatus::Ready).ok();
+        async {
+            while let Some(line) = output.next().await {
+                if line.starts_with("Forwarding from") {
+                    worked = true;
+                    report.send(ForwardStatus::Ready).ok();
+                }
             }
-        }),
-        for_each_line(errors, |line| error = line),
+        },
+        async {
+            while let Some(line) = errors.next().await {
+                if !line.trim().is_empty() {
+                    error = line.trim().into();
+                }
+            }
+        },
     );
-    // Dropping it also makes sure that it has ended.
-    lock(shared).take();
+    child.finish().await;
     if error.is_empty() {
         error = "kubectl ended".into();
     }
     Ok((worked, error.trim_start_matches("error: ").into()))
-}
-
-async fn for_each_line(stream: impl AsyncRead + Unpin, mut read: impl FnMut(String)) {
-    let mut lines = BufReader::new(stream).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
-        if !line.trim().is_empty() {
-            read(line);
-        }
-    }
 }
 
 #[cfg(test)]

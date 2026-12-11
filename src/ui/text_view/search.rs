@@ -55,6 +55,25 @@ impl Search {
             .map(move |(ix, found)| (found.range.clone(), start + ix == self.current))
     }
 
+    /// Searches the lines from `first` on, which are new.
+    pub fn find_more(&mut self, lines: &[SharedString], first: usize, cx: &gpui::App) {
+        let found = find(&lines[first..], self.input.read(cx).text());
+        self.matches.extend(found.into_iter().map(|found| Match {
+            line: found.line + first,
+            ..found
+        }));
+    }
+
+    /// Forgets about the first `count` lines, which are gone.
+    pub fn drop_lines(&mut self, count: usize) {
+        let gone = self.matches.partition_point(|found| found.line < count);
+        self.matches.drain(..gone);
+        for found in &mut self.matches {
+            found.line -= count;
+        }
+        self.current = self.current.saturating_sub(gone);
+    }
+
     pub fn clear_matches(&mut self) {
         self.matches.clear();
         self.current = 0;

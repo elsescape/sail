@@ -145,6 +145,9 @@ impl Session {
             BottomTab::Manifest => editor_title,
             BottomTab::Shell(_) | BottomTab::Forwards => None,
         };
+        let status = (visible == BottomTab::Logs)
+            .then(|| self.logs.read(cx).status(cx))
+            .flatten();
         let buttons = (visible == BottomTab::Manifest)
             .then(|| self.manifest.read(cx).editor_buttons())
             .flatten();
@@ -161,6 +164,7 @@ impl Session {
                     .px_2()
                     .flex()
                     .items_center()
+                    .gap_2()
                     .text_color(rgb(theme::MUTED))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                         if event.click_count() == 2 {
@@ -168,7 +172,10 @@ impl Session {
                             this.toggle_zoomed_bottom(window, cx);
                         }
                     }))
-                    .children(title.map(|title| div().truncate().child(title))),
+                    .children(title.map(|title| div().truncate().child(title)))
+                    .children(status.map(|(status, color)| {
+                        div().flex_none().text_color(rgb(color)).child(status)
+                    })),
             )
             .children(buttons)
             .children(fold)

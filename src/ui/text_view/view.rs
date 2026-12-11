@@ -73,6 +73,7 @@ impl TextView {
 
 impl Render for TextView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.going_to_end = false;
         let message = |text: SharedString, color: u32| {
             div()
                 .id("message")

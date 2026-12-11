@@ -104,8 +104,9 @@ impl Session {
         })
         .detach();
         // Nothing is dropped on quitting, which would leave programs running.
-        cx.on_app_quit(|this, _| {
+        cx.on_app_quit(|this, cx| {
             this.forwards.clear();
+            this.logs.update(cx, |logs, _| logs.stop());
             async {}
         })
         .detach();

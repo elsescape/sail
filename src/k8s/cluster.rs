@@ -10,8 +10,8 @@ use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::{process::Command, sync::mpsc::UnboundedReceiver};
 
 use super::{
-    CATALOG, Change, Draft, Edit, Event, Forward, ForwardStatus, ListQuery, LogOptions, ObjectRef,
-    Owner, Port, PortPair, Resource, ShellCommand, Table, Usage,
+    CATALOG, Change, Draft, Edit, Event, Forward, ForwardStatus, ListQuery, LogOptions, LogStream,
+    ObjectRef, Owner, Port, PortPair, Resource, ShellCommand, Table, Usage,
     container::container_table,
     event::{names_of, parse_events},
     forward::parse_ports,
@@ -213,14 +213,9 @@ impl Cluster {
             .await
     }
 
-    pub async fn logs(&self, object: &ObjectRef, options: LogOptions) -> Result<String> {
-        let containers = object
-            .container_flag()
-            .unwrap_or_else(|| "--all-containers".into());
-        let options = options.kubectl_args();
-        let mut flags = vec!["logs", &containers];
-        flags.extend(options.iter().map(String::as_str));
-        self.kubectl(object, &flags, &[&object.slash_name()]).await
+    /// Starts to read the logs of `object`.
+    pub fn logs(&self, object: &ObjectRef, options: LogOptions) -> LogStream {
+        LogStream::start(&self.context, object, options)
     }
 
     /// Changes `object`, and returns what `kubectl` says about it.

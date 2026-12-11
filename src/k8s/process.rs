@@ -1,0 +1,74 @@
+//! Running `kubectl` for as long as it has something to say.
+
+use std::{
+    process::Stdio,
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
+};
+
+use anyhow::{Context as _, Result};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncRead, BufReader},
+    process::{Child, ChildStderr, ChildStdout, Command},
+};
+
+use super::kubectl::kubectl;
+
+/// A program that can be ended at once, even when the app is about to quit.
+#[derive(Clone, Default)]
+pub(super) struct SharedChild(Arc<Mutex<Option<Child>>>);
+
+impl SharedChild {
+    /// Starts `kubectl`, and returns what it has to say.
+    pub(super) fn start(&self, args: &[String]) -> Result<(ChildStdout, ChildStderr)> {
+        let mut child = Command::new(kubectl())
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .context("cannot run kubectl")?;
+        let output = child.stdout.take().context("kubectl has no output")?;
+        let errors = child.stderr.take().context("kubectl has no errors")?;
+        *self.lock() = Some(child);
+        Ok((output, errors))
+    }
+
+    /// Waits until it has ended, and returns whether it succeeded.
+    pub(super) async fn finish(&self) -> bool {
+        let child = self.lock().take();
+        match child {
+            Some(mut child) => child.wait().await.is_ok_and(|status| status.success()),
+            None => false,
+        }
+    }
+
+    pub(super) fn kill(&self) {
+        if let Some(child) = self.lock().as_mut() {
+            // It may have ended by itself.
+            child.start_kill().ok();
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Option<Child>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Lines of output, including their ends.
+pub(super) struct Lines<T>(BufReader<T>);
+
+impl<T: AsyncRead + Unpin> Lines<T> {
+    pub(super) fn of(stream: T) -> Self {
+        Self(BufReader::new(stream))
+    }
+
+    pub(super) async fn next(&mut self) -> Option<String> {
+        let mut line = Vec::new();
+        // Not everything that a program writes is text.
+        match self.0.read_until(b'\n', &mut line).await {
+            Ok(1..) => Some(String::from_utf8_lossy(&line).into_owned()),
+            _ => None,
+        }
+    }
+}

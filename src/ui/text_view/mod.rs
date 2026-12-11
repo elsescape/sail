@@ -33,6 +33,10 @@ use crate::{k8s, settings};
 /// How long a selected object has to rest before it is loaded, so that moving through a list stays
 /// cheap.
 pub const DEBOUNCE: Duration = Duration::from_millis(200);
+/// How many lines of a growing text to keep.
+const MAX_LINES: usize = 20_000;
+/// How many more there may be before the oldest are dropped, as that is slow.
+const SPARE_LINES: usize = 2_000;
 /// How long the copy button confirms that it worked.
 const COPIED_NOTICE: Duration = Duration::from_millis(1500);
 
@@ -67,6 +71,8 @@ pub struct TextView {
     /// Set if the text can be changed.
     editing: Option<Editing>,
     scroll: UniformListScrollHandle,
+    /// Whether the end is about to be shown, but has not been drawn yet.
+    going_to_end: bool,
     loading: Option<Task<()>>,
     selection: Option<Selection>,
     /// Whether the mouse button is held to select.
@@ -88,6 +94,7 @@ impl TextView {
             search: None,
             editing: None,
             scroll: UniformListScrollHandle::new(),
+            going_to_end: false,
             loading: None,
             selection: None,
             selecting: false,
@@ -114,6 +121,73 @@ impl TextView {
         }));
     }
 
+    /// Waits for the start of a growing text.
+    pub fn start(&mut self, cx: &mut Context<Self>) {
+        self.loading = None;
+        self.set_content(Content::Loading, cx);
+    }
+
+    pub fn is_loading(&self) -> bool {
+        matches!(self.content, Content::Loading)
+    }
+
+    /// Adds whole lines, and keeps showing the end if that is on screen.
+    pub fn append(&mut self, text: &str, cx: &mut Context<Self>) {
+        let follows = self.is_at_end();
+        let Content::Text(shown) = &mut self.content else {
+            self.show(Ok(text.into()), cx);
+            self.drop_old_lines();
+            self.update_rows(cx);
+            self.going_to_end = !self.reads_from_top;
+            return;
+        };
+        shown.push_str(text);
+        let first = self.lines.len();
+        self.lines.extend(text.lines().map(display_line));
+        if let Some(search) = &mut self.search {
+            search.find_more(&self.lines, first, cx);
+        }
+        let dropped = self.drop_old_lines();
+        self.update_rows(cx);
+        if follows {
+            self.scroll_to(usize::MAX);
+            self.going_to_end = true;
+        } else if dropped > 0 {
+            self.scroll_by(-isize::try_from(dropped).unwrap_or_default(), cx);
+        }
+    }
+
+    /// Whether the end of the text is on screen, and nothing there is being selected.
+    pub fn is_at_end(&self) -> bool {
+        let list = &self.scroll.0.borrow().base_handle;
+        let below = list.max_offset().y + list.offset().y;
+        !self.selecting && (self.going_to_end || below <= px(LINE_HEIGHT))
+    }
+
+    /// Returns how many lines were dropped.
+    fn drop_old_lines(&mut self) -> usize {
+        if self.lines.len() <= MAX_LINES + SPARE_LINES {
+            return 0;
+        }
+        let dropped = self.lines.len() - MAX_LINES;
+        self.lines.drain(..dropped);
+        if let Content::Text(text) = &mut self.content
+            && let Some((end, _)) = text.match_indices('\n').nth(dropped - 1)
+        {
+            text.drain(..=end);
+        }
+        if let Some(search) = &mut self.search {
+            search.drop_lines(dropped);
+        }
+        self.selection = self.selection.map(|selection| {
+            selection.map(|position| match position.line.checked_sub(dropped) {
+                Some(line) => Position { line, ..position },
+                None => Position { line: 0, offset: 0 },
+            })
+        });
+        dropped
+    }
+
     pub fn clear(&mut self, cx: &mut Context<Self>) {
         self.loading = None;
         self.set_content(Content::Empty, cx);
@@ -124,7 +198,7 @@ impl TextView {
         self.set_content(Content::Error(error.into()), cx);
     }
 
-    fn show(&mut self, result: Result<String>, cx: &mut Context<Self>) {
+    pub fn show(&mut self, result: Result<String>, cx: &mut Context<Self>) {
         match result {
             Err(error) => self.show_error(format!("{error:#}"), cx),
             Ok(text) => {
@@ -305,6 +379,36 @@ mod tests {
         });
         let copied = cx.read_from_clipboard().and_then(|item| item.text());
         assert_eq!(copied.as_deref(), Some("Name: web\nPort: 80\n"));
+    }
+
+    #[gpui::test]
+    fn grows_and_drops_old_lines(cx: &mut TestAppContext) {
+        cx.update(settings::init);
+        let (view, cx) = cx.add_window_view(|_, _| TextView::new(Syntax::Logs));
+        view.update_in(cx, |view, window, cx| {
+            view.start(cx);
+            view.append("one web\n", cx);
+            view.open_search(window, cx);
+        });
+        cx.simulate_input("web");
+        view.update_in(cx, |view, _, cx| {
+            view.append("two\nweb web\n", cx);
+            let found = |view: &TextView, line| view.search.as_ref().unwrap().in_line(line).count();
+            assert_eq!([found(view, 0), found(view, 2)], [1, 2]);
+            view.start_selection(Position { line: 2, offset: 0 }, 2, cx);
+
+            view.append(&"x\n".repeat(MAX_LINES + SPARE_LINES), cx);
+            assert_eq!(view.lines.len(), MAX_LINES);
+            assert_eq!(view.text().unwrap().lines().count(), MAX_LINES);
+            assert_eq!(found(view, 0), 0);
+            assert!(view.selection.unwrap().is_empty());
+            // Whatever was current is gone, so there is nothing to go to.
+            view.next_match(cx);
+
+            view.append("web\n", cx);
+            view.next_match(cx);
+            assert_eq!(found(view, MAX_LINES), 1);
+        });
     }
 
     #[gpui::test]
