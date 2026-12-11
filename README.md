@@ -25,6 +25,10 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 | --- | --- |
 | ![A shell in a container of a pod](docs/images/shell.png) | ![The logs of a pod](docs/images/logs.png) |
 
+| Editing YAML | Shortcuts |
+| --- | --- |
+| ![The YAML of a deployment in the editor](docs/images/yaml.png) | ![The list of all shortcuts](docs/images/shortcuts.png) |
+
 ![Switching to another resource](docs/images/switch.png)
 
 ## Installing
