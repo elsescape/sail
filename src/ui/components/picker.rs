@@ -11,8 +11,8 @@ use gpui::{
 use super::{
     fuzzy,
     text_input::{self, TextInput},
-    theme,
 };
+use crate::ui::theme;
 
 actions!(picker, [Confirm, Cancel, SelectNext, SelectPrevious]);
 

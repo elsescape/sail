@@ -1,11 +1,9 @@
 //! The GPUI interface.
 
 mod commands;
+mod components;
 mod detail;
-mod fuzzy;
-mod picker;
 mod session;
-mod text_input;
 mod theme;
 mod workspace;
 

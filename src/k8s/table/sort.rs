@@ -1,0 +1,120 @@
+use std::cmp::Ordering;
+
+use super::{Row, Table};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SortOrder {
+    pub column: String,
+    pub descending: bool,
+}
+
+impl Table {
+    /// Sorts rows, breaking ties by namespace and name so refreshes keep a stable order.
+    pub fn sort(&mut self, order: Option<&SortOrder>) {
+        let column = order.and_then(|order| Some((self.column(&order.column)?, order.descending)));
+        self.rows.sort_by(|a, b| {
+            let primary = column.map_or(Ordering::Equal, |(ix, descending)| {
+                let ordering = compare_cells(cell(a, ix), cell(b, ix));
+                if descending {
+                    ordering.reverse()
+                } else {
+                    ordering
+                }
+            });
+            primary
+                .then_with(|| a.namespace.cmp(&b.namespace))
+                .then_with(|| a.name.cmp(&b.name))
+        });
+    }
+}
+
+fn cell(row: &Row, ix: usize) -> &str {
+    row.cells.get(ix).map_or("", String::as_str)
+}
+
+fn compare_cells(a: &str, b: &str) -> Ordering {
+    match (sort_number(a), sort_number(b)) {
+        (Some(a), Some(b)) => a.total_cmp(&b),
+        _ => a.to_lowercase().cmp(&b.to_lowercase()),
+    }
+}
+
+/// The number a cell sorts by: a plain number, a ratio such as `1/2`, or an age such as `5d3h`.
+fn sort_number(cell: &str) -> Option<f64> {
+    // Restart counts look like `3 (5m ago)`.
+    let cell = cell.split(" (").next()?.trim();
+    if let Ok(number) = cell.parse() {
+        return Some(number);
+    }
+    if let Some((numerator, denominator)) = cell.split_once('/') {
+        let (numerator, denominator): (f64, f64) =
+            (numerator.parse().ok()?, denominator.parse().ok()?);
+        return Some(if denominator == 0.0 {
+            1.0
+        } else {
+            numerator / denominator
+        });
+    }
+    parse_age(cell)
+}
+
+fn parse_age(age: &str) -> Option<f64> {
+    let mut seconds = 0.0;
+    let mut digits = String::new();
+    for ch in age.chars() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            continue;
+        }
+        let unit = match ch {
+            's' => 1.0,
+            'm' => 60.0,
+            'h' => 3600.0,
+            'd' => 86400.0,
+            'y' => 365.0 * 86400.0,
+            _ => return None,
+        };
+        seconds += digits.parse::<f64>().ok()? * unit;
+        digits.clear();
+    }
+    (digits.is_empty() && !age.is_empty()).then_some(seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::k8s::table::parse::tests::PODS;
+
+    fn names(table: &Table) -> Vec<&str> {
+        table.rows.iter().map(|row| row.name.as_str()).collect()
+    }
+
+    fn order(column: &str, descending: bool) -> SortOrder {
+        SortOrder {
+            column: column.into(),
+            descending,
+        }
+    }
+
+    #[test]
+    fn sorts_numbers_ages_and_names() {
+        let mut table = Table::parse(PODS, false).unwrap();
+        table.sort(Some(&order("RESTARTS", false)));
+        assert_eq!(names(&table), ["api", "web"]);
+        table.sort(Some(&order("AGE", true)));
+        assert_eq!(names(&table), ["web", "api"]);
+        table.sort(Some(&order("NAME", false)));
+        assert_eq!(names(&table), ["api", "web"]);
+        table.sort(None);
+        assert_eq!(names(&table), ["api", "web"]);
+    }
+
+    #[test]
+    fn parses_ages() {
+        assert_eq!(parse_age("1m30s"), Some(90.0));
+        assert_eq!(parse_age("2d"), Some(172_800.0));
+        assert_eq!(parse_age("web"), None);
+        assert_eq!(parse_age(""), None);
+    }
+}

@@ -1,0 +1,153 @@
+use serde::{Deserialize, Deserializer};
+use serde_json::Value;
+
+use super::{Column, Row, Table};
+
+impl Table {
+    /// Parses a `Table` response, or a plain list from servers that cannot print tables.
+    pub fn parse(json: &str, with_namespace: bool) -> serde_json::Result<Self> {
+        let response: Response = serde_json::from_str(json)?;
+        let mut table = if response.kind == "Table" {
+            Self {
+                columns: response
+                    .column_definitions
+                    .into_iter()
+                    .map(|column| Column {
+                        name: column.name.to_uppercase(),
+                        wide: column.priority > 0,
+                    })
+                    .collect(),
+                rows: response
+                    .rows
+                    .into_iter()
+                    .map(|row| Row {
+                        name: row.object.metadata.name,
+                        namespace: row.object.metadata.namespace,
+                        cells: row.cells.iter().map(cell_text).collect(),
+                    })
+                    .collect(),
+            }
+        } else {
+            Self {
+                columns: vec![Column {
+                    name: "NAME".into(),
+                    wide: false,
+                }],
+                rows: response
+                    .items
+                    .into_iter()
+                    .map(|item| Row {
+                        cells: vec![item.metadata.name.clone()],
+                        name: item.metadata.name,
+                        namespace: item.metadata.namespace,
+                    })
+                    .collect(),
+            }
+        };
+        if with_namespace {
+            table.columns.insert(
+                0,
+                Column {
+                    name: "NAMESPACE".into(),
+                    wide: false,
+                },
+            );
+            for row in &mut table.rows {
+                row.cells
+                    .insert(0, row.namespace.clone().unwrap_or_default());
+            }
+        }
+        Ok(table)
+    }
+}
+
+fn cell_text(value: &Value) -> String {
+    match value {
+        Value::Null => String::new(),
+        Value::String(text) => text.replace('\n', " "),
+        other => other.to_string(),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Response {
+    #[serde(default)]
+    kind: String,
+    #[serde(default, deserialize_with = "null_to_default")]
+    column_definitions: Vec<ColumnDefinition>,
+    #[serde(default, deserialize_with = "null_to_default")]
+    rows: Vec<ResponseRow>,
+    #[serde(default, deserialize_with = "null_to_default")]
+    items: Vec<Object>,
+}
+
+#[derive(Deserialize)]
+struct ColumnDefinition {
+    name: String,
+    #[serde(default)]
+    priority: i32,
+}
+
+#[derive(Deserialize)]
+struct ResponseRow {
+    cells: Vec<Value>,
+    #[serde(default, deserialize_with = "null_to_default")]
+    object: Object,
+}
+
+#[derive(Default, Deserialize)]
+struct Object {
+    #[serde(default)]
+    metadata: Metadata,
+}
+
+#[derive(Default, Deserialize)]
+struct Metadata {
+    #[serde(default)]
+    name: String,
+    namespace: Option<String>,
+}
+
+fn null_to_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::deserialize(deserializer)?.unwrap_or_default())
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    pub const PODS: &str = r#"{"kind":"Table",
+        "columnDefinitions":[{"name":"Name","priority":0},{"name":"Restarts","priority":0},
+            {"name":"Age","priority":0},{"name":"IP","priority":1}],
+        "rows":[
+            {"cells":["web",10,"5d3h","10.0.0.1"],"object":{"metadata":{"name":"web","namespace":"prod"}}},
+            {"cells":["api","9 (5m ago)","45s",null],"object":{"metadata":{"name":"api","namespace":"dev"}}}]}"#;
+
+    #[test]
+    fn parses_table_with_namespace_column() {
+        let table = Table::parse(PODS, true).unwrap();
+        let columns: Vec<_> = table.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(columns, ["NAMESPACE", "NAME", "RESTARTS", "AGE", "IP"]);
+        assert!(table.columns[4].wide);
+        assert_eq!(
+            table.rows[0].cells,
+            ["prod", "web", "10", "5d3h", "10.0.0.1"]
+        );
+        assert_eq!(table.rows[1].cells[4], "");
+    }
+
+    #[test]
+    fn parses_empty_tables_and_plain_lists() {
+        let empty = r#"{"kind":"Table","columnDefinitions":[],"rows":null}"#;
+        assert!(Table::parse(empty, false).unwrap().rows.is_empty());
+
+        let list = r#"{"kind":"NodeMetricsList","items":[{"metadata":{"name":"n1"}}]}"#;
+        let table = Table::parse(list, false).unwrap();
+        assert_eq!(table.rows[0].cells, ["n1"]);
+    }
+}

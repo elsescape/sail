@@ -1,0 +1,253 @@
+use gpui::{Action, Context, Entity, Subscription, Task, Window, prelude::*};
+
+use super::{Workspace, short_name};
+use crate::{
+    k8s::{self, Resource},
+    ui::{
+        commands::*,
+        components::picker::{Picker, PickerEvent, PickerItem},
+        session::Session,
+    },
+};
+
+/// What picking an item in a popup does.
+pub(super) enum Choice {
+    /// Connects to a context, in a new tab or in the current one.
+    Context {
+        name: String,
+        new_tab: bool,
+    },
+    Resource(Resource),
+    /// `None` is all namespaces.
+    Namespace(Option<String>),
+    Command(Box<dyn Action>),
+}
+
+pub(super) struct Popup {
+    pub(super) picker: Entity<Picker>,
+    pub(super) choices: Vec<Choice>,
+    /// Fills in choices that have to be fetched.
+    pub(super) _loading: Option<Task<()>>,
+    pub(super) _subscription: Subscription,
+}
+
+impl Workspace {
+    pub(super) fn pick_context(
+        &mut self,
+        new_tab: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (items, status) = match k8s::load_contexts() {
+            Ok(contexts) => {
+                let items = contexts.into_iter().map(|context| {
+                    let item = PickerItem {
+                        title: context.name.clone().into(),
+                        detail: short_name(&context.cluster).to_string().into(),
+                        keys: if context.current { "current" } else { "" }.into(),
+                        ..Default::default()
+                    };
+                    let name = context.name;
+                    (item, Choice::Context { name, new_tab })
+                });
+                (items.collect(), "No matching contexts".to_string())
+            }
+            Err(error) => (Vec::new(), format!("{error:#}")),
+        };
+        let placeholder = if new_tab {
+            "Open a cluster in a new tab"
+        } else {
+            "Switch this tab to a cluster"
+        };
+        let picker = self.show_popup(placeholder, items, false, window, cx);
+        picker.update(cx, |picker, cx| picker.set_status(status, cx));
+    }
+
+    pub(super) fn pick_resource(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let mut items: Vec<_> = session
+            .read(cx)
+            .resources()
+            .iter()
+            .map(|resource| {
+                let mut aliases = resource.short_names.clone();
+                aliases.push(resource.singular.clone());
+                aliases.push(resource.qualified_name());
+                let item = PickerItem {
+                    title: resource.plural.clone().into(),
+                    detail: resource.group.clone().into(),
+                    keys: resource.short_names.join(" ").into(),
+                    aliases,
+                };
+                (item, Choice::Resource(resource.clone()))
+            })
+            .collect();
+        let command = |title: &'static str, detail: &'static str, alias: &str, action| {
+            let item = PickerItem {
+                title: title.into(),
+                detail: detail.into(),
+                keys: alias.to_string().into(),
+                aliases: vec![alias.into()],
+            };
+            (item, Choice::Command(action))
+        };
+        items.push(command(
+            "contexts",
+            "switch cluster",
+            "ctx",
+            SwitchContext.boxed_clone(),
+        ));
+        items.push(command("quit", "quit Sail", "q", Quit.boxed_clone()));
+        self.show_popup(
+            "Resource, or resource and namespace",
+            items,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn pick_namespace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cluster) = self
+            .session()
+            .and_then(|session| session.read(cx).cluster().cloned())
+        else {
+            return;
+        };
+        fn items(names: Vec<String>) -> Vec<(PickerItem, Choice)> {
+            let all = PickerItem {
+                title: "all".into(),
+                detail: "every namespace".into(),
+                ..Default::default()
+            };
+            let named = names.into_iter().map(|name| {
+                let item = PickerItem {
+                    title: name.clone().into(),
+                    ..Default::default()
+                };
+                (item, Choice::Namespace(Some(name)))
+            });
+            std::iter::once((all, Choice::Namespace(None)))
+                .chain(named)
+                .collect()
+        }
+        let picker = self.show_popup("Namespace", items(Vec::new()), false, window, cx);
+        let loading = cx.spawn(async move |this, cx| {
+            // Not everyone may list namespaces; "all" and `:resource namespace` still work.
+            let Ok(names) = k8s::spawn(async move { cluster.namespaces().await }).await else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                let Some(popup) = this.popup.as_mut().filter(|popup| popup.picker == picker) else {
+                    return;
+                };
+                let (items, choices) = items(names).into_iter().unzip();
+                popup.choices = choices;
+                picker.update(cx, |picker, cx| picker.set_items(items, cx));
+            })
+            .ok();
+        });
+        if let Some(popup) = &mut self.popup {
+            popup._loading = Some(loading);
+        }
+    }
+
+    pub(super) fn pick_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_session = self.session().is_some();
+        let items = commands()
+            .into_iter()
+            .filter(|command| has_session || !command.needs_session())
+            .map(|command| {
+                let item = PickerItem {
+                    title: command.label.clone().into(),
+                    keys: command.shortcut(),
+                    ..Default::default()
+                };
+                (item, Choice::Command(command.action))
+            })
+            .collect();
+        self.show_popup("Run a command", items, false, window, cx);
+    }
+
+    pub(super) fn show_popup(
+        &mut self,
+        placeholder: &'static str,
+        items: Vec<(PickerItem, Choice)>,
+        takes_argument: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<Picker> {
+        let (items, choices) = items.into_iter().unzip();
+        let picker = cx.new(|cx| {
+            let picker = Picker::new(placeholder, items, window, cx);
+            if takes_argument {
+                picker.with_argument()
+            } else {
+                picker
+            }
+        });
+        let subscription = cx.subscribe_in(&picker, window, Self::on_picker_event);
+        self.popup = Some(Popup {
+            picker: picker.clone(),
+            choices,
+            _loading: None,
+            _subscription: subscription,
+        });
+        cx.notify();
+        picker
+    }
+
+    pub(super) fn on_picker_event(
+        &mut self,
+        _: &Entity<Picker>,
+        event: &PickerEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(mut popup) = self.popup.take() else {
+            return;
+        };
+        self.focus_content(window, cx);
+        cx.notify();
+        if let PickerEvent::Confirmed { ix, argument } = event
+            && *ix < popup.choices.len()
+        {
+            let choice = popup.choices.swap_remove(*ix);
+            self.apply(choice, argument.clone(), window, cx);
+        }
+    }
+
+    pub(super) fn apply(
+        &mut self,
+        choice: Choice,
+        argument: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match choice {
+            Choice::Context { name, new_tab } => {
+                if !new_tab && self.session().is_some() {
+                    self.tabs[self.active] = cx.new(|cx| Session::new(name, cx));
+                    self.activate(self.active, window, cx);
+                } else {
+                    self.open_context(name, window, cx);
+                }
+            }
+            Choice::Resource(resource) => {
+                if let Some(session) = self.session() {
+                    session.update(cx, |session, cx| {
+                        session.open_resource(resource, argument, cx);
+                    });
+                }
+            }
+            Choice::Namespace(namespace) => {
+                if let Some(session) = self.session() {
+                    session.update(cx, |session, cx| session.set_namespace(namespace, cx));
+                }
+            }
+            Choice::Command(action) => window.dispatch_action(action, cx),
+        }
+    }
+}

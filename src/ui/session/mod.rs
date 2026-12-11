@@ -1,0 +1,221 @@
+//! One tab: a connection to a cluster and what is being looked at.
+
+mod actions;
+mod data;
+mod explorer;
+mod header;
+mod hints;
+mod navigation;
+mod panes;
+mod rows;
+mod table;
+
+use gpui::{
+    App, Context, Entity, FocusHandle, Focusable, SharedString, Task, UniformListScrollHandle,
+    Window, div, prelude::*,
+};
+
+use self::{
+    navigation::{HistoryEntry, View},
+    panes::{DETAIL_WIDTH, Divider, EXPLORER_WIDTH, Pane},
+    rows::RowKey,
+};
+use super::{
+    commands::*,
+    components::text_input::{self, TextInput},
+    detail::{Detail, Mode},
+};
+use crate::k8s::{CATALOG, Cluster, ListQuery, Resource, SortOrder, Table};
+
+const PAGE: isize = 20;
+
+pub enum Connection {
+    Connecting,
+    Ready(Cluster),
+    Failed(SharedString),
+}
+
+pub struct Session {
+    focus_handle: FocusHandle,
+    context: String,
+    connection: Connection,
+    resources: Vec<Resource>,
+
+    view: View,
+    history: Vec<HistoryEntry>,
+    table: Table,
+    /// Positions in `table.rows` that pass the filter.
+    visible: Vec<usize>,
+    column_widths: Vec<f32>,
+    /// Position in `visible`.
+    selected: usize,
+    selected_key: Option<RowKey>,
+    sort: Option<SortOrder>,
+    wide: bool,
+    loading: bool,
+    error: Option<SharedString>,
+
+    filter: Entity<TextInput>,
+    detail: Entity<Detail>,
+    table_scroll: UniformListScrollHandle,
+    pane: Pane,
+    /// Position of the explorer's cursor in the catalog.
+    explorer_cursor: usize,
+    explorer_width: Option<f32>,
+    detail_width: Option<f32>,
+
+    /// Whether this is the tab on screen; others do not poll.
+    active: bool,
+    connecting: Option<Task<()>>,
+    listing: Option<Task<()>>,
+    opening: Option<Task<()>>,
+}
+
+impl Session {
+    pub fn new(context: String, cx: &mut Context<Self>) -> Self {
+        let filter = cx.new(|cx| TextInput::new("Filter rows", cx));
+        cx.subscribe(&filter, |this, _, _: &text_input::Changed, cx| {
+            this.update_rows(cx);
+        })
+        .detach();
+        let mut session = Self {
+            focus_handle: cx.focus_handle(),
+            context,
+            connection: Connection::Connecting,
+            resources: CATALOG.iter().map(|entry| entry.resource()).collect(),
+            view: View {
+                resource: CATALOG[0].resource(),
+                query: ListQuery::default(),
+                origin: None,
+            },
+            history: Vec::new(),
+            table: Table::default(),
+            visible: Vec::new(),
+            column_widths: Vec::new(),
+            selected: 0,
+            selected_key: None,
+            sort: None,
+            wide: false,
+            loading: true,
+            error: None,
+            filter,
+            detail: cx.new(|_| Detail::new()),
+            table_scroll: UniformListScrollHandle::new(),
+            pane: Pane::Table,
+            explorer_cursor: 0,
+            explorer_width: Some(EXPLORER_WIDTH),
+            detail_width: Some(DETAIL_WIDTH),
+            active: false,
+            connecting: None,
+            listing: None,
+            opening: None,
+        };
+        session.connect(cx);
+        session
+    }
+
+    pub fn context(&self) -> &str {
+        &self.context
+    }
+
+    pub fn connection(&self) -> &Connection {
+        &self.connection
+    }
+
+    pub fn cluster(&self) -> Option<&Cluster> {
+        match &self.connection {
+            Connection::Ready(cluster) => Some(cluster),
+            _ => None,
+        }
+    }
+
+    pub fn resources(&self) -> &[Resource] {
+        &self.resources
+    }
+
+    pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
+        if self.active != active {
+            self.active = active;
+            self.reload(cx);
+        }
+    }
+}
+
+impl Focusable for Session {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Render for Session {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // While typing, plain keys must reach the filter instead of triggering shortcuts.
+        let filtering = self.is_filtering(window, cx);
+        let panes = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .on_drag_move(cx.listener(Self::drag_divider))
+            .children(
+                self.explorer_width
+                    .map(|width| self.render_explorer(width, cx)),
+            )
+            .children(
+                self.explorer_width
+                    .map(|_| self.render_divider(Divider::Explorer, cx)),
+            )
+            .child(self.render_table(filtering, cx))
+            .children(
+                self.detail_width
+                    .map(|_| self.render_divider(Divider::Detail, cx)),
+            )
+            .children(self.detail_width.map(|width| self.render_detail(width, cx)));
+
+        div()
+            .track_focus(&self.focus_handle)
+            .when(!filtering, |session| session.key_context(SESSION_CONTEXT))
+            .size_full()
+            .flex()
+            .flex_col()
+            .on_action(cx.listener(Self::start_filter))
+            .on_action(cx.listener(Self::confirm))
+            .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::refresh))
+            .on_action(cx.listener(Self::open_catalog_entry))
+            .on_action(cx.listener(Self::copy_name))
+            .on_action(cx.listener(Self::copy_detail))
+            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.move_by(1, cx)))
+            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.move_by(-1, cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.move_by(PAGE, cx)))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_by(-PAGE, cx)))
+            .on_action(cx.listener(|this, _: &SelectFirst, _, cx| this.move_to(0, cx)))
+            .on_action(cx.listener(|this, _: &SelectLast, _, cx| this.move_to(usize::MAX, cx)))
+            .on_action(cx.listener(|this, _: &FocusNextPane, _, cx| this.cycle_pane(1, cx)))
+            .on_action(cx.listener(|this, _: &FocusPreviousPane, _, cx| this.cycle_pane(2, cx)))
+            .on_action(cx.listener(|this, _: &AllNamespaces, _, cx| this.set_namespace(None, cx)))
+            .on_action(cx.listener(|this, _: &ShowDescribe, _, cx| {
+                this.show_detail(Mode::Describe, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowYaml, _, cx| this.show_detail(Mode::Yaml, cx)))
+            .on_action(cx.listener(|this, _: &ShowLogs, _, cx| this.show_detail(Mode::Logs, cx)))
+            .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
+            .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
+            .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
+            .on_action(cx.listener(|this, _: &ReverseSort, _, cx| this.reverse_sort(cx)))
+            .on_action(cx.listener(|this, _: &ToggleWide, _, cx| {
+                this.wide = !this.wide;
+                cx.notify();
+            }))
+            .on_action(cx.listener(|this, _: &ToggleExplorer, _, cx| {
+                this.explorer_width = this.explorer_width.xor(Some(EXPLORER_WIDTH));
+                this.focus_pane(Pane::Table, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
+                this.detail_width = this.detail_width.xor(Some(DETAIL_WIDTH));
+                this.focus_pane(Pane::Table, cx);
+            }))
+            .child(self.render_header())
+            .child(panes)
+            .child(Self::render_hints())
+    }
+}

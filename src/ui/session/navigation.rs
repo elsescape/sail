@@ -1,0 +1,149 @@
+//! Moving between views, and back.
+
+use gpui::{Context, SharedString};
+
+use super::{Pane, Session, rows::RowKey};
+use crate::{
+    k8s::{self, CATALOG, ListQuery, Resource, Table},
+    ui::detail::Detail,
+};
+
+/// What the table lists.
+#[derive(Clone)]
+pub(super) struct View {
+    pub(super) resource: Resource,
+    pub(super) query: ListQuery,
+    /// The object this view was opened from, such as `deployments/web`.
+    pub(super) origin: Option<SharedString>,
+}
+
+/// A view to go back to, with the row and filter the user left it at.
+pub(super) struct HistoryEntry {
+    pub(super) view: View,
+    pub(super) filter: String,
+    pub(super) selected: Option<RowKey>,
+}
+
+impl Session {
+    /// Lists `resource`, in `namespace` if given or else where the user already is.
+    pub fn open_resource(
+        &mut self,
+        resource: Resource,
+        namespace: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        let view = View {
+            resource,
+            query: ListQuery {
+                namespace: namespace.or_else(|| self.view.query.namespace.clone()),
+                ..Default::default()
+            },
+            origin: None,
+        };
+        self.navigate(view, cx);
+    }
+
+    /// Switches namespace; `None` shows all of them.
+    pub fn set_namespace(&mut self, namespace: Option<String>, cx: &mut Context<Self>) {
+        let mut view = self.view.clone();
+        view.query = ListQuery {
+            namespace,
+            ..Default::default()
+        };
+        view.origin = None;
+        // Choosing a namespace while looking at cluster-wide resources means "show me what is in
+        // it", so fall back to pods.
+        if !view.resource.namespaced {
+            view.resource = CATALOG[0].resource();
+        }
+        self.navigate(view, cx);
+    }
+
+    pub(super) fn navigate(&mut self, view: View, cx: &mut Context<Self>) {
+        let previous = std::mem::replace(&mut self.view, view);
+        self.history.push(HistoryEntry {
+            view: previous,
+            filter: self.filter.read(cx).text().to_string(),
+            selected: self.selected_key.take(),
+        });
+        self.filter.update(cx, |filter, cx| filter.set_text("", cx));
+        self.reset_table(cx);
+    }
+
+    pub(super) fn go_back(&mut self, cx: &mut Context<Self>) {
+        let Some(entry) = self.history.pop() else {
+            return;
+        };
+        self.view = entry.view;
+        self.selected_key = entry.selected;
+        self.filter
+            .update(cx, |filter, cx| filter.set_text(entry.filter, cx));
+        self.reset_table(cx);
+    }
+
+    pub(super) fn reset_table(&mut self, cx: &mut Context<Self>) {
+        self.table = Table::default();
+        self.visible.clear();
+        self.column_widths.clear();
+        self.selected = 0;
+        self.sort = None;
+        self.error = None;
+        self.loading = true;
+        self.opening = None;
+        self.pane = Pane::Table;
+        if let Some(cursor) = CATALOG.iter().position(|entry| {
+            entry.resource().qualified_name() == self.view.resource.qualified_name()
+        }) {
+            self.explorer_cursor = cursor;
+        }
+        self.detail.update(cx, Detail::clear);
+        self.reload(cx);
+    }
+
+    /// Opens what is inside the selected object, the way k9s does on enter.
+    pub(super) fn open_selected(&mut self, cx: &mut Context<Self>) {
+        let (Some(object), Some(cluster)) = (self.selected_object(), self.cluster().cloned())
+        else {
+            return;
+        };
+        let origin = format!("{}/{}", object.resource.plural, object.name);
+        let pods = move |query| View {
+            resource: CATALOG[0].resource(),
+            query,
+            origin: Some(origin.into()),
+        };
+        match object.resource.qualified_name().as_str() {
+            "namespaces" => self.set_namespace(Some(object.name), cx),
+            "nodes" => {
+                let query = ListQuery {
+                    field_selector: Some(format!("spec.nodeName={}", object.name)),
+                    ..Default::default()
+                };
+                self.navigate(pods(query), cx);
+            }
+            _ if object.resource.selects_pods() => {
+                self.opening = Some(cx.spawn(async move |this, cx| {
+                    let namespace = object.namespace.clone();
+                    let selector =
+                        k8s::spawn(async move { cluster.pod_selector(&object).await }).await;
+                    this.update(cx, |this, cx| match selector {
+                        Ok(selector) => {
+                            let query = ListQuery {
+                                namespace,
+                                label_selector: Some(selector),
+                                field_selector: None,
+                            };
+                            this.navigate(pods(query), cx);
+                        }
+                        Err(error) => {
+                            this.error = Some(format!("{error:#}").into());
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                }));
+            }
+            _ => self.focus_pane(Pane::Detail, cx),
+        }
+    }
+}

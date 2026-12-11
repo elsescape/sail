@@ -1,0 +1,119 @@
+//! The window: tabs, the popups over them, and switching between the two.
+
+mod popups;
+mod tabs;
+#[cfg(test)]
+mod tests;
+
+use gpui::{App, Context, Entity, FocusHandle, Focusable, Window, div, prelude::*, px, rgb};
+
+use self::popups::Popup;
+use super::{commands::*, session::Session, theme};
+
+pub struct Workspace {
+    focus_handle: FocusHandle,
+    tabs: Vec<Entity<Session>>,
+    active: usize,
+    popup: Option<Popup>,
+}
+
+impl Workspace {
+    /// Opens a tab for each of `contexts`, or asks for one if there are none.
+    pub fn new(contexts: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut workspace = Self {
+            focus_handle: cx.focus_handle(),
+            tabs: Vec::new(),
+            active: 0,
+            popup: None,
+        };
+        for context in contexts {
+            workspace.add_tab(context, cx);
+        }
+        workspace.activate(0, window, cx);
+        if workspace.tabs.is_empty() {
+            workspace.pick_context(true, window, cx);
+        }
+        workspace
+    }
+
+    fn session(&self) -> Option<&Entity<Session>> {
+        self.tabs.get(self.active)
+    }
+
+    fn focus_content(&self, window: &mut Window, cx: &mut App) {
+        let handle = match self.session() {
+            Some(session) => session.focus_handle(cx),
+            None => self.focus_handle.clone(),
+        };
+        window.focus(&handle, cx);
+    }
+}
+
+impl Render for Workspace {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match self.session() {
+            Some(session) => session.clone().into_any_element(),
+            None => div()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(theme::MUTED))
+                .child("Press ⌘T to open a cluster")
+                .into_any_element(),
+        };
+        div()
+            .key_context(WORKSPACE_CONTEXT)
+            .track_focus(&self.focus_handle)
+            .relative()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(theme::BACKGROUND))
+            .text_color(rgb(theme::TEXT))
+            .text_size(px(13.))
+            .on_action(cx.listener(|this, _: &ShowCommands, window, cx| {
+                this.pick_command(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NewTab, window, cx| {
+                this.pick_context(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SwitchContext, window, cx| {
+                this.pick_context(false, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SwitchResource, window, cx| {
+                this.pick_resource(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &SwitchNamespace, window, cx| {
+                this.pick_namespace(window, cx);
+            }))
+            .on_action(cx.listener(Self::duplicate_tab))
+            .on_action(cx.listener(|this, _: &CloseTab, window, cx| {
+                this.close_tab(this.active, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &NextTab, window, cx| {
+                this.cycle_tab(1, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousTab, window, cx| {
+                this.cycle_tab(this.tabs.len().saturating_sub(1), window, cx);
+            }))
+            .on_action(cx.listener(|this, tab: &ActivateTab, window, cx| {
+                if tab.0 < this.tabs.len() {
+                    this.popup = None;
+                    this.activate(tab.0, window, cx);
+                }
+            }))
+            .child(self.render_tabs(cx))
+            .child(div().flex_1().min_h_0().child(content))
+            .children(self.popup.as_ref().map(|popup| popup.picker.clone()))
+    }
+}
+
+/// The readable end of a name such as `arn:aws:eks:us-east-1:123:cluster/dev`.
+fn short_name(name: &str) -> &str {
+    if name.starts_with("arn:") {
+        name.rsplit('/').next().unwrap_or(name)
+    } else {
+        name
+    }
+}

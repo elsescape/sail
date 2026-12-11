@@ -3,11 +3,16 @@
 //! Everything here is read-only and independent of the UI.
 
 mod cluster;
+mod context;
+mod query;
 mod resource;
 mod runtime;
+mod selector;
 mod table;
 
-pub use cluster::{Cluster, ContextEntry, ListQuery, ObjectRef, load_contexts};
-pub use resource::{CATALOG, Resource, parse_discovery};
+pub use cluster::Cluster;
+pub use context::{ContextEntry, load_contexts};
+pub use query::{ListQuery, ObjectRef};
+pub use resource::{CATALOG, CatalogEntry, Resource};
 pub use runtime::spawn;
 pub use table::{Row, SortOrder, Table};

@@ -1,0 +1,45 @@
+//! The line below the panes: what the user can press.
+
+use gpui::{div, prelude::*, px, rgb};
+
+use super::Session;
+use crate::ui::theme;
+
+const HINTS: &[(&str, &str)] = &[
+    (":", "resource"),
+    ("n", "namespace"),
+    ("0", "all namespaces"),
+    ("/", "filter"),
+    ("⏎", "open"),
+    ("esc", "back"),
+    ("d", "describe"),
+    ("y", "yaml"),
+    ("l", "logs"),
+    ("⇥", "next pane"),
+    ("⌘P", "commands"),
+];
+
+impl Session {
+    pub(super) fn render_hints() -> impl IntoElement + use<> {
+        div()
+            .flex_none()
+            .h(px(26.))
+            .px_3()
+            .flex()
+            .items_center()
+            .gap_4()
+            .overflow_hidden()
+            .text_size(px(11.))
+            .bg(rgb(theme::BACKGROUND))
+            .border_t_1()
+            .border_color(rgb(theme::BORDER))
+            .children(HINTS.iter().map(|(keys, label)| {
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap_1()
+                    .child(div().text_color(rgb(theme::ACCENT)).child(*keys))
+                    .child(div().text_color(rgb(theme::MUTED)).child(*label))
+            }))
+    }
+}
