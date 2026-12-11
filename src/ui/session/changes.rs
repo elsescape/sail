@@ -45,7 +45,8 @@ impl Session {
         else {
             return;
         };
-        if !object.resource.can_change(change) {
+        // Not the object's resource, as deleting a container must not delete its pod.
+        if !self.view.resource.can_change(change) {
             return;
         }
         // Show what is selected, and later how it went.

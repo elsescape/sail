@@ -35,12 +35,22 @@ impl Session {
         let view = View {
             resource,
             query: ListQuery {
-                namespace: namespace.or_else(|| self.view.query.namespace.clone()),
+                namespace: namespace.or_else(|| self.chosen_namespace()),
                 ..Default::default()
             },
             origin: None,
         };
         self.navigate(view, cx);
+    }
+
+    /// The namespace that the user wants to see, rather than that of an object they opened.
+    fn chosen_namespace(&self) -> Option<String> {
+        let views = self.history.iter().map(|entry| &entry.view);
+        let chosen = views
+            .chain([&self.view])
+            .rev()
+            .find(|view| view.origin.is_none());
+        chosen.unwrap_or(&self.view).query.namespace.clone()
     }
 
     /// Switches namespace; `None` shows all of them.
@@ -51,9 +61,9 @@ impl Session {
             ..Default::default()
         };
         view.origin = None;
-        // Choosing a namespace while looking at cluster-wide resources means "show me what is in
-        // it", so fall back to pods.
-        if !view.resource.namespaced {
+        // Choosing a namespace while looking at cluster-wide resources, or into a pod, means "show
+        // me what is in it", so fall back to pods.
+        if !view.resource.namespaced || view.resource.is_containers() {
             view.resource = CATALOG[0].resource();
         }
         self.navigate(view, cx);
@@ -103,19 +113,31 @@ impl Session {
             return;
         };
         let origin = format!("{}/{}", object.resource.plural, object.name);
-        let pods = move |query| View {
-            resource: CATALOG[0].resource(),
+        let inside = move |resource, query| View {
+            resource,
             query,
             origin: Some(origin.into()),
         };
         match object.resource.qualified_name().as_str() {
+            _ if object.container.is_some() => {
+                self.show_logs(cx);
+                self.focus_pane(Pane::Bottom, cx);
+            }
+            "pods" => {
+                let query = ListQuery {
+                    namespace: object.namespace,
+                    pod: Some(object.name),
+                    ..Default::default()
+                };
+                self.navigate(inside(Resource::containers(), query), cx);
+            }
             "namespaces" => self.set_namespace(Some(object.name), cx),
             "nodes" => {
                 let query = ListQuery {
                     field_selector: Some(format!("spec.nodeName={}", object.name)),
                     ..Default::default()
                 };
-                self.navigate(pods(query), cx);
+                self.navigate(inside(CATALOG[0].resource(), query), cx);
             }
             _ if object.resource.selects_pods() => {
                 self.opening = Some(cx.spawn(async move |this, cx| {
@@ -127,9 +149,9 @@ impl Session {
                             let query = ListQuery {
                                 namespace,
                                 label_selector: Some(selector),
-                                field_selector: None,
+                                ..Default::default()
                             };
-                            this.navigate(pods(query), cx);
+                            this.navigate(inside(CATALOG[0].resource(), query), cx);
                         }
                         Err(error) => {
                             this.error = Some(format!("{error:#}").into());

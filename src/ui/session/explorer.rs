@@ -19,7 +19,7 @@ impl Session {
         width: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let current = self.view.resource.qualified_name();
+        let current = self.explorer_resource();
         let mut list = div()
             .id("explorer")
             .flex_none()
@@ -82,9 +82,18 @@ impl Session {
         list
     }
 
+    /// The resource to mark as the current one.
+    fn explorer_resource(&self) -> String {
+        if self.view.resource.is_containers() {
+            CATALOG[0].resource().qualified_name()
+        } else {
+            self.view.resource.qualified_name()
+        }
+    }
+
     /// What is left of the explorer when collapsed: an icon for each resource.
     pub(super) fn render_explorer_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let current = self.view.resource.qualified_name();
+        let current = self.explorer_resource();
         let mut section = CATALOG[0].section;
         strip("explorer-strip")
             .border_r_1()

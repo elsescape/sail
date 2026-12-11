@@ -68,6 +68,7 @@ impl Resource {
     /// Whether `kubectl logs` can resolve this resource to pods.
     pub fn has_logs(&self) -> bool {
         self.plural == "pods" && self.group.is_empty()
+            || self.is_containers()
             || self.selects_pods() && self.plural != "services"
     }
 }

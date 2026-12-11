@@ -119,11 +119,11 @@ impl Element for TextElement {
         if focus_handle.is_focused(window) {
             window.paint_quad(prepainted.selection.clone());
         }
-        let line_height = window.line_height();
         // A glyph that fails to paint is not worth taking the window down for.
         let _ = prepainted.line.paint(
             bounds.origin,
-            line_height,
+            // Not the window's line height, which is another one while popups are painted.
+            bounds.size.height,
             TextAlign::Left,
             None,
             window,

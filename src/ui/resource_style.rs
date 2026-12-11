@@ -6,6 +6,7 @@ use crate::{assets::Icon, k8s::Resource};
 pub fn resource_icon(resource: &Resource) -> (Icon, u32) {
     match resource.plural.as_str() {
         "pods" => (Icon::Box, theme::ACCENT),
+        "containers" => (Icon::Container, theme::ACCENT),
         "deployments" => (Icon::Layers, theme::ACCENT),
         "statefulsets" => (Icon::Database, theme::ACCENT),
         "daemonsets" => (Icon::Copy, theme::ACCENT),

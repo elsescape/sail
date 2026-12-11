@@ -18,6 +18,7 @@ impl ShellCommand {
         if let Some(namespace) = &pod.namespace {
             args.push(format!("--namespace={namespace}"));
         }
+        args.extend(pod.container_flag());
         args.push(pod.slash_name());
         args.extend(["--", "sh", "-c", SCRIPT].map(String::from));
         Self {
@@ -30,7 +31,7 @@ impl ShellCommand {
 impl Resource {
     /// Whether these can have a shell opened in them.
     pub fn has_shell(&self) -> bool {
-        self.qualified_name() == "pods"
+        self.qualified_name() == "pods" || self.is_containers()
     }
 }
 
@@ -45,12 +46,13 @@ mod tests {
             resource: CATALOG[0].resource(),
             namespace: Some("web".into()),
             name: "api".into(),
+            container: Some("main".into()),
         };
         assert!(pod.resource.has_shell());
         let args = ShellCommand::new("dev", &pod).args;
         assert_eq!(
-            args[..7].join(" "),
-            "exec --stdin --tty --context=dev --namespace=web pods/api --"
+            args[..8].join(" "),
+            "exec --stdin --tty --context=dev --namespace=web --container=main pods/api --"
         );
     }
 }

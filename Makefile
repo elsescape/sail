@@ -88,6 +88,17 @@ dmg: app ## Build a disk image
 dist: ## Build a disk image for both Apple silicon and Intel
 	$(MAKE) dmg UNIVERSAL=1
 
+# Never touches another cluster.
+DEMO_KUBECTL := kubectl --context=orbstack
+
+.PHONY: demo
+demo: ## Run workloads to try Sail with in OrbStack's cluster
+	$(DEMO_KUBECTL) apply -f dev/workloads
+
+.PHONY: demo-clean
+demo-clean: ## Remove them again, with their data
+	$(DEMO_KUBECTL) delete --ignore-not-found -f dev/workloads
+
 .PHONY: clean
 clean: ## Remove the macOS build output
 	rm -rf $(TARGET_DIR)/macos

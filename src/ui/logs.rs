@@ -29,7 +29,7 @@ impl Logs {
         self.target
             .as_ref()
             .map_or_else(SharedString::default, |(_, object)| {
-                object.name.clone().into()
+                object.short_name().to_string().into()
             })
     }
 

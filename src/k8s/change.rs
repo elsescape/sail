@@ -31,7 +31,8 @@ impl Resource {
     pub fn can_change(&self, change: Change) -> bool {
         let name = self.qualified_name();
         match change {
-            Change::Delete => true,
+            // A container only goes with its pod.
+            Change::Delete => !self.is_containers(),
             Change::Kill => name == "pods",
             Change::Restart => matches!(
                 name.as_str(),

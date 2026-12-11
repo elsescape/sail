@@ -1,0 +1,55 @@
+# Everything that can go wrong, to see how it looks.
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: crashes, namespace: demo-broken }
+spec:
+  selector: { matchLabels: { app: crashes } }
+  template:
+    metadata: { labels: { app: crashes } }
+    spec:
+      containers:
+        - name: crashes
+          image: busybox:1.36
+          command: [sh, -c, 'echo "ERROR cannot reach the database"; sleep 5; exit 1']
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: half-ready, namespace: demo-broken }
+spec:
+  selector: { matchLabels: { app: half-ready } }
+  template:
+    metadata: { labels: { app: half-ready } }
+    spec:
+      containers:
+        - name: fine
+          image: busybox:1.36
+          command: [sleep, infinity]
+        - name: never-ready
+          image: busybox:1.36
+          command: [sleep, infinity]
+          readinessProbe: { exec: { command: ['false'] } }
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: missing-image, namespace: demo-broken }
+spec:
+  containers: [{ name: missing, image: 'busybox:no-such-tag' }]
+---
+apiVersion: v1
+kind: Pod
+metadata: { name: too-large, namespace: demo-broken }
+spec:
+  containers:
+    - name: too-large
+      image: busybox:1.36
+      resources: { requests: { memory: 4Ti } }
+---
+apiVersion: batch/v1
+kind: Job
+metadata: { name: fails, namespace: demo-broken }
+spec:
+  backoffLimit: 1
+  template:
+    spec:
+      restartPolicy: Never
+      containers: [{ name: fails, image: 'busybox:1.36', command: [sh, -c, 'echo failed; exit 3'] }]

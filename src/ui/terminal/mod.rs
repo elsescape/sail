@@ -115,6 +115,8 @@ impl Terminal {
                 cx.notify();
             }
             Event::Wakeup => cx.notify(),
+            // Without saying how.
+            Event::Exit if self.is_running() => cx.emit(Closed),
             // What runs in a cluster has no business with the clipboard or the window.
             _ => {}
         }

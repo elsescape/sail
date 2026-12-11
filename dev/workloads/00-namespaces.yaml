@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Namespace
+metadata: { name: demo-web, labels: { app.kubernetes.io/part-of: sail-demo } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: demo-data, labels: { app.kubernetes.io/part-of: sail-demo } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: demo-monitoring, labels: { app.kubernetes.io/part-of: sail-demo } }
+---
+apiVersion: v1
+kind: Namespace
+metadata: { name: demo-broken, labels: { app.kubernetes.io/part-of: sail-demo } }

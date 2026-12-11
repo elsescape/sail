@@ -25,7 +25,8 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
         }
         status
             if [
-                "Error",
+                // Also `ErrImagePull` and the like.
+                "Err",
                 "BackOff",
                 "Failed",
                 "NotReady",
@@ -57,8 +58,8 @@ pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
         "STATUS" | "PHASE" => theme::GREEN,
         "READY" if cell.contains('/') => theme::GREEN,
         "RESTARTS" if !cell.starts_with('0') => theme::ORANGE,
-        "NODE" | "IP" | "CLUSTER-IP" | "EXTERNAL-IP" | "INTERNAL-IP" | "PORT(S)" | "HOSTS"
-        | "ADDRESS" => theme::PURPLE,
+        "NODE" | "IP" | "PORTS" | "CLUSTER-IP" | "EXTERNAL-IP" | "INTERNAL-IP" | "PORT(S)"
+        | "HOSTS" | "ADDRESS" => theme::PURPLE,
         "RESTARTS" | "AGE" | "LAST SEEN" | "DURATION" => theme::MUTED,
         _ if matches!(cell, "<none>" | "<unset>" | "<unknown>" | "") => theme::MUTED,
         _ => theme::TEXT,
@@ -95,6 +96,7 @@ mod tests {
         assert_eq!(color("Ready Status", "1/1 Running"), theme::TEXT);
         assert_eq!(color("Ready Status", "0/1 Running"), theme::YELLOW);
         assert_eq!(color("Ready Status", "0/1 CrashLoopBackOff"), theme::RED);
+        assert_eq!(color("Ready Status", "0/1 ErrImagePull"), theme::RED);
         assert_eq!(color("Ready Status", "0/1 Completed"), theme::MUTED);
         assert_eq!(color("Name Ready", "web 1/3"), theme::YELLOW);
         assert_eq!(color("Name Status", "n1 NotReady"), theme::RED);

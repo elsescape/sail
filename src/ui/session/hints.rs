@@ -52,6 +52,7 @@ impl Session {
             "r" => resource.can_change(Change::Restart),
             "s" if *label == "shell" => resource.has_shell(),
             "s" => resource.can_change(Change::Scale(0)),
+            "⌃D" => resource.can_change(Change::Delete),
             "⌃K" => resource.can_change(Change::Kill),
             _ => true,
         });

@@ -2,12 +2,14 @@ use std::{future::Future, process::Stdio, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use http::{Request, header::ACCEPT};
+use k8s_openapi::jiff::Timestamp;
 use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    Change, ListQuery, ObjectRef, Resource, ShellCommand, Table, kubectl::kubectl,
-    resource::parse_discovery, secret::decode_secret, selector::parse_pod_selector,
+    CATALOG, Change, ListQuery, ObjectRef, Resource, ShellCommand, Table,
+    container::container_table, kubectl::kubectl, resource::parse_discovery, secret::decode_secret,
+    selector::parse_pod_selector,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -58,6 +60,13 @@ impl Cluster {
     }
 
     pub async fn list(&self, resource: &Resource, query: &ListQuery) -> Result<Table> {
+        if let Some(pod) = &query.pod {
+            let pods = CATALOG[0].resource().list_path(query.namespace.as_deref());
+            let json = self
+                .get(&format!("{pods}/{pod}"), "application/json")
+                .await?;
+            return container_table(&json, Timestamp::now());
+        }
         let json = self.get(&query.path(resource), TABLE).await?;
         let with_namespace = resource.namespaced && query.namespace.is_none();
         Table::parse(&json, with_namespace).context("unexpected list response")
@@ -93,9 +102,12 @@ impl Cluster {
 
     pub async fn logs(&self, object: &ObjectRef) -> Result<String> {
         let tail = format!("--tail={LOG_LINES}");
+        let containers = object
+            .container_flag()
+            .unwrap_or_else(|| "--all-containers".into());
         self.kubectl(
             object,
-            &["logs", "--all-containers", &tail],
+            &["logs", &containers, &tail],
             &[&object.slash_name()],
         )
         .await

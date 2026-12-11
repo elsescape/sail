@@ -177,7 +177,8 @@ impl Picker {
             .id(position)
             .h(theme::scaled(ROW_HEIGHT))
             .w_full()
-            .px_3()
+            .px_2()
+            .rounded_md()
             .flex()
             .items_center()
             .gap_3()
@@ -262,7 +263,7 @@ impl Render for Picker {
                     .child(self.status.clone())
                     .into_any_element()
             } else {
-                rows.into_any_element()
+                div().p_1().child(rows).into_any_element()
             });
 
         div()

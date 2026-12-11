@@ -96,7 +96,9 @@ impl Grid {
             {
                 background = Some(theme::SELECTED);
             }
-            if focused && cursor == Some((line, column, CursorShape::Block)) {
+            // The second half of a wide character belongs to the first.
+            let start = column - usize::from(cell.flags.contains(Flags::WIDE_CHAR_SPACER));
+            if focused && cursor == Some((line, start, CursorShape::Block)) {
                 color = theme::BACKGROUND;
                 background = Some(theme::TEXT);
             }

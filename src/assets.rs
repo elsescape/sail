@@ -42,6 +42,7 @@ icons! {
     Close "x"
     Code "file-code"
     Config "file-cog"
+    Container "container"
     Copy "copy"
     Cylinder "cylinder"
     Database "database"

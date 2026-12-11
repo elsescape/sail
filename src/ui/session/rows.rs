@@ -3,7 +3,7 @@
 use gpui::{Context, ScrollStrategy};
 
 use super::Session;
-use crate::k8s::{ObjectRef, Row, SortOrder};
+use crate::k8s::{CATALOG, ObjectRef, Row, SortOrder};
 
 #[derive(Clone, PartialEq)]
 pub(super) struct RowKey {
@@ -57,12 +57,22 @@ impl Session {
         self.table.rows.get(*self.visible.get(self.selected)?)
     }
 
+    /// What to act on. For a container, that is its pod.
     pub(super) fn selected_object(&self) -> Option<ObjectRef> {
         let row = self.selected_row()?;
+        if let Some(pod) = &self.view.query.pod {
+            return Some(ObjectRef {
+                resource: CATALOG[0].resource(),
+                namespace: self.view.query.namespace.clone(),
+                name: pod.clone(),
+                container: Some(row.name.clone()),
+            });
+        }
         Some(ObjectRef {
             resource: self.view.resource.clone(),
             namespace: row.namespace.clone(),
             name: row.name.clone(),
+            container: None,
         })
     }
 
@@ -70,7 +80,18 @@ impl Session {
     pub(super) fn update_detail(&mut self, cx: &mut Context<Self>) {
         let target = self.cluster().cloned().zip(self.selected_object());
         self.detail.update(cx, |detail, cx| match target {
-            Some((cluster, object)) => detail.show_object(cluster, object, cx),
+            // All containers share the details of their pod.
+            Some((cluster, object)) => {
+                let container = None;
+                detail.show_object(
+                    cluster,
+                    ObjectRef {
+                        container,
+                        ..object
+                    },
+                    cx,
+                );
+            }
             None => detail.clear(cx),
         });
         let target = self

@@ -2,6 +2,7 @@
 
 mod actions;
 mod bottom;
+mod bottom_bar;
 mod changes;
 mod data;
 mod dividers;
@@ -11,6 +12,7 @@ mod hints;
 mod navigation;
 mod panes;
 mod rows;
+mod shells;
 mod table;
 
 use gpui::{
@@ -19,11 +21,12 @@ use gpui::{
 };
 
 use self::{
-    bottom::{BottomSize, Shell},
+    bottom::BottomSize,
     changes::{Notice, Question},
     navigation::{HistoryEntry, View},
     panes::Pane,
     rows::RowKey,
+    shells::Shell,
 };
 use super::{
     commands::*,

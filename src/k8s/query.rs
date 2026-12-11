@@ -7,6 +7,8 @@ pub struct ListQuery {
     pub namespace: Option<String>,
     pub label_selector: Option<String>,
     pub field_selector: Option<String>,
+    /// Lists the containers of this pod instead.
+    pub pod: Option<String>,
 }
 
 impl ListQuery {
@@ -36,12 +38,25 @@ pub struct ObjectRef {
     pub resource: Resource,
     pub namespace: Option<String>,
     pub name: String,
+    /// One of the containers, if this is a pod.
+    pub container: Option<String>,
 }
 
 impl ObjectRef {
     /// The `type/name` form `kubectl` accepts.
     pub fn slash_name(&self) -> String {
         format!("{}/{}", self.resource.qualified_name(), self.name)
+    }
+
+    /// Tells `kubectl` which container is meant.
+    pub(super) fn container_flag(&self) -> Option<String> {
+        let container = self.container.as_ref()?;
+        Some(format!("--container={container}"))
+    }
+
+    /// What to call it where there is little room.
+    pub fn short_name(&self) -> &str {
+        self.container.as_deref().unwrap_or(&self.name)
     }
 }
 
@@ -67,6 +82,7 @@ mod tests {
             namespace: Some("web".into()),
             label_selector: Some("app=api,tier in (a,b)".into()),
             field_selector: Some("spec.nodeName=n1".into()),
+            pod: None,
         };
         assert_eq!(
             query.path(&pods),
