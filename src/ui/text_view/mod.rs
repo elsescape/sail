@@ -127,6 +127,11 @@ impl TextView {
         self.set_content(Content::Loading, cx);
     }
 
+    /// Whether there is any text, other than an error.
+    pub fn has_lines(&self) -> bool {
+        matches!(&self.content, Content::Text(text) if !text.is_empty())
+    }
+
     pub fn is_loading(&self) -> bool {
         matches!(self.content, Content::Loading)
     }

@@ -30,7 +30,7 @@ pub use context::{ContextEntry, load_contexts};
 pub use edit::{Draft, Edit};
 pub use event::Event;
 pub use forward::{Forward, ForwardStatus, Port, PortPair};
-pub use logs::{LogOptions, LogRange, LogStream};
+pub use logs::{LogEvent, LogOptions, LogRange, LogStream};
 pub use owner::Owner;
 pub use quantity::{format_cpu, format_memory};
 pub use query::{ListQuery, ObjectRef};

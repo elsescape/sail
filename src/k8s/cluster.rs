@@ -60,6 +60,10 @@ impl Cluster {
         })
     }
 
+    pub(super) fn context(&self) -> &str {
+        &self.context
+    }
+
     pub fn default_namespace(&self) -> &str {
         &self.default_namespace
     }
@@ -242,7 +246,7 @@ impl Cluster {
 
     /// Starts to read the logs of `object`.
     pub fn logs(&self, object: &ObjectRef, options: LogOptions) -> LogStream {
-        LogStream::start(&self.context, object, options)
+        LogStream::start(self.clone(), object.clone(), options)
     }
 
     /// Changes `object`, and returns what `kubectl` says about it.
@@ -341,7 +345,7 @@ impl Cluster {
     }
 
     /// An object as JSON.
-    async fn get_object(&self, object: &ObjectRef) -> Result<String> {
+    pub(super) async fn get_object(&self, object: &ObjectRef) -> Result<String> {
         self.get(&object_path(object)?, "application/json").await
     }
 

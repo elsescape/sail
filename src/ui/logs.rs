@@ -8,19 +8,27 @@ use super::{
     text_view::{DEBOUNCE, Syntax, TextView},
     theme,
 };
-use crate::k8s::{Cluster, LogOptions, LogRange, ObjectRef};
+use crate::k8s::{Cluster, LogEvent, LogOptions, LogRange, ObjectRef};
 
 /// How often new lines are shown.
 const INTERVAL: Duration = Duration::from_millis(100);
 /// How long to wait for the first line before saying that there is none.
 const PATIENCE: Duration = Duration::from_secs(3);
 
+/// Whether more lines may come.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum State {
+    Connected,
+    /// Not now, such as while a container restarts.
+    Waiting,
+    Ended,
+}
+
 pub struct Logs {
     target: Option<(Cluster, ObjectRef)>,
     text: Entity<TextView>,
     options: LogOptions,
-    /// Whether more lines may come.
-    is_live: bool,
+    state: State,
     reading: Option<Task<()>>,
     waiting: Option<Task<()>>,
 }
@@ -31,7 +39,7 @@ impl Logs {
             target: None,
             text: cx.new(|_| TextView::new(Syntax::Logs)),
             options: LogOptions::default(),
-            is_live: false,
+            state: State::Ended,
             reading: None,
             waiting: None,
         }
@@ -63,8 +71,10 @@ impl Logs {
         self.target.as_ref()?;
         Some(if !self.options.follows() {
             return None;
-        } else if !self.is_live {
+        } else if self.state == State::Ended {
             ("ended", theme::MUTED)
+        } else if self.state == State::Waiting {
+            ("reconnecting…", theme::YELLOW)
         } else if self.text.read(cx).is_at_end() {
             ("live", theme::GREEN)
         } else {
@@ -109,7 +119,7 @@ impl Logs {
 
     /// Ends the program that reads the logs.
     pub fn stop(&mut self) {
-        self.is_live = false;
+        self.state = State::Ended;
         self.reading = None;
         self.waiting = None;
     }
@@ -125,29 +135,20 @@ impl Logs {
         };
         let options = self.options;
         self.stop();
-        self.is_live = true;
+        self.state = State::Connected;
         self.text.update(cx, TextView::start);
         self.reading = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let mut stream = cluster.logs(&object, options);
-            while let Some(lines) = stream.next().await {
-                let shown = this.update(cx, |this, cx| {
-                    this.text.update(cx, |text, cx| match lines {
-                        Ok(lines) => text.append(&lines, cx),
-                        // Keeps what there is already.
-                        Err(error) if !text.is_loading() => {
-                            text.append(&format!("{error:#}\n"), cx);
-                        }
-                        Err(error) => text.show(Err(error), cx),
-                    });
-                });
+            while let Some(event) = stream.next().await {
+                let shown = this.update(cx, |this, cx| this.show(event, cx));
                 if shown.is_err() {
                     return;
                 }
                 cx.background_executor().timer(INTERVAL).await;
             }
             this.update(cx, |this, cx| {
-                this.is_live = false;
+                this.state = State::Ended;
                 this.show_nothing(cx);
                 cx.notify();
             })
@@ -157,6 +158,36 @@ impl Logs {
             cx.background_executor().timer(delay + PATIENCE).await;
             this.update(cx, Self::show_nothing).ok();
         }));
+    }
+
+    fn show(&mut self, event: anyhow::Result<LogEvent>, cx: &mut Context<Self>) {
+        let (state, error) = match event {
+            Ok(LogEvent::Lines(lines)) => {
+                self.text.update(cx, |text, cx| text.append(&lines, cx));
+                (State::Connected, None)
+            }
+            Ok(LogEvent::Connected) => (State::Connected, None),
+            Ok(LogEvent::Waiting(error)) => (State::Waiting, error),
+            Err(error) => {
+                // Keeps what there is already.
+                let has_lines = self.text.read(cx).has_lines();
+                self.text.update(cx, |text, cx| match has_lines {
+                    true => text.append(&format!("{error:#}\n"), cx),
+                    false => text.show(Err(error), cx),
+                });
+                (self.state, None)
+            }
+        };
+        if self.state != state {
+            self.state = state;
+            cx.notify();
+        }
+        // It is tried again and again, so this may be said many times.
+        if let Some(error) = error
+            && !self.text.read(cx).has_lines()
+        {
+            self.text.update(cx, |text, cx| text.show_error(error, cx));
+        }
     }
 
     /// Says that there are no lines, if so.
