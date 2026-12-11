@@ -26,7 +26,8 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `/` | Filter rows |
 | `⏎` / `esc` | Open (such as a deployment's pods) / go back |
 | `d` / `y` | Describe / YAML |
-| `l` | Show or hide logs |
+| `l` / `f` | Show or hide logs / zoom them to fill the window |
+| `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `x` | Decode a secret |

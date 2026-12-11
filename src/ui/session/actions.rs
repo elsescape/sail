@@ -19,7 +19,7 @@ impl Session {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.pane = Pane::Table;
+        self.focus_pane(Pane::Table, cx);
         window.focus(&self.filter.focus_handle(cx), cx);
         cx.notify();
     }

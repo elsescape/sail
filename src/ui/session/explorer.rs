@@ -2,12 +2,12 @@
 
 use gpui::{Context, FontWeight, div, prelude::*, rgb, transparent_black};
 
-use super::Session;
+use super::{Session, panes::strip};
 use crate::{
     k8s::CATALOG,
     ui::{
         commands::display_keys,
-        components::icon,
+        components::{icon, icon_button, tooltip},
         resource_style::{resource_icon, section_color},
         theme,
     },
@@ -82,5 +82,29 @@ impl Session {
             );
         }
         list
+    }
+
+    /// What is left of the explorer when collapsed: an icon for each resource.
+    pub(super) fn render_explorer_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let current = self.view.resource.qualified_name();
+        let mut section = CATALOG[0].section;
+        strip("explorer-strip")
+            .border_r_1()
+            .children(CATALOG.iter().enumerate().map(|(ix, entry)| {
+                let resource = entry.resource();
+                let (glyph, color) = resource_icon(&resource);
+                let starts_section = section != entry.section;
+                section = entry.section;
+                icon_button(ix, glyph, color)
+                    .size(theme::scaled(26.))
+                    .when(starts_section, |button| button.mt_2())
+                    .when(resource.qualified_name() == current, |button| {
+                        button.bg(rgb(theme::SELECTED_INACTIVE))
+                    })
+                    .tooltip(tooltip(entry.label, display_keys(entry.keys)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_resource(CATALOG[ix].resource(), None, cx);
+                    }))
+            }))
     }
 }

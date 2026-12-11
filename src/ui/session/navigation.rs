@@ -90,7 +90,7 @@ impl Session {
         self.error = None;
         self.loading = true;
         self.opening = None;
-        self.pane = Pane::Table;
+        self.focus_pane(Pane::Table, cx);
         self.detail.update(cx, Detail::clear);
         self.logs.update(cx, Logs::clear);
         self.reload(cx);

@@ -1,8 +1,8 @@
 //! The panes: which is focused, and how large they are.
 
 use gpui::{
-    App, ClickEvent, Context, DragMoveEvent, Empty, EntityId, Hsla, Pixels, Point, Size, Window,
-    deferred, div, prelude::*, px, rgb, size, transparent_black,
+    App, ClickEvent, Context, Div, DragMoveEvent, Empty, EntityId, Hsla, Pixels, Point, Size,
+    Stateful, Window, deferred, div, prelude::*, px, rgb, size, transparent_black,
 };
 
 use super::Session;
@@ -10,13 +10,15 @@ use crate::{
     assets::Icon,
     settings::{self, Layout},
     ui::{
-        components::{icon, tooltip},
+        components::{icon, icon_button, tooltip},
         detail::Mode,
         theme,
     },
 };
 
 const MIN_PANE_WIDTH: f32 = 150.0;
+/// The width of a collapsed side pane.
+const STRIP_WIDTH: f32 = 40.0;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and hints around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
@@ -65,10 +67,44 @@ fn reset_size(divider: Divider, cx: &mut App) {
     settings::set_layout(layout, cx);
 }
 
+/// Shows the right pane in full if it is collapsed.
+fn expand_detail(cx: &mut App) {
+    let layout = settings::layout(cx);
+    if layout.right_collapsed {
+        settings::set_layout(
+            Layout {
+                right_collapsed: false,
+                ..layout
+            },
+            cx,
+        );
+    }
+}
+
+/// The frame of a collapsed side pane.
+pub(super) fn strip(id: &'static str) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .w(theme::scaled(STRIP_WIDTH))
+        .h_full()
+        .py_2()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_1()
+        .overflow_y_scroll()
+        .bg(rgb(theme::PANEL))
+        .border_color(rgb(theme::BORDER))
+}
+
 impl Session {
     pub(super) fn focus_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
         if pane == Pane::Detail {
-            self.detail_shown = true;
+            expand_detail(cx);
+        }
+        if pane != Pane::Logs {
+            self.zoom_logs(false, cx);
         }
         self.pane = pane;
         cx.notify();
@@ -94,7 +130,8 @@ impl Session {
     }
 
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        self.detail_shown = true;
+        expand_detail(cx);
+        self.zoom_logs(false, cx);
         self.detail
             .update(cx, |detail, cx| detail.set_mode(mode, cx));
         cx.notify();
@@ -115,32 +152,55 @@ impl Session {
             return;
         }
         self.logs_shown = !self.logs_shown;
-        if self.pane == Pane::Logs {
-            self.pane = Pane::Table;
+        if !self.logs_shown {
+            self.focus_pane(Pane::Table, cx);
         }
         self.update_detail(cx);
         cx.notify();
     }
 
+    /// Whether the logs cover the other panes.
+    pub(super) fn has_zoomed_logs(&self) -> bool {
+        self.logs_zoomed && self.has_logs_pane()
+    }
+
+    pub(super) fn toggle_zoomed_logs(&mut self, cx: &mut Context<Self>) {
+        if self.has_zoomed_logs() {
+            self.focus_pane(Pane::Table, cx);
+            return;
+        }
+        if self.has_collapsed_logs() {
+            self.toggle_logs(cx);
+        }
+        if self.has_logs_pane() {
+            self.zoom_logs(true, cx);
+            self.focus_pane(Pane::Logs, cx);
+        }
+    }
+
+    fn zoom_logs(&mut self, zoomed: bool, cx: &mut Context<Self>) {
+        if self.logs_zoomed != zoomed {
+            self.logs_zoomed = zoomed;
+            self.logs.update(cx, |logs, cx| logs.set_zoomed(zoomed, cx));
+        }
+    }
+
     /// Shrinks the panes as needed to leave room for the table.
-    pub(super) fn fit(&self, layout: Layout, available: Size<f32>) -> Layout {
+    pub(super) fn fit(layout: Layout, available: Size<f32>) -> Layout {
         let limit = |size: f32, least: f32, available: f32| {
             size.clamp(least, (available - least).max(least))
         };
-        let room_beside =
-            |shown: bool, width: f32| available.width - if shown { width } else { 0.0 };
+        let width = |collapsed: bool, width: f32| if collapsed { STRIP_WIDTH } else { width };
+        let least_right = width(layout.right_collapsed, MIN_PANE_WIDTH);
         let left_width = limit(
             layout.left_width,
             MIN_PANE_WIDTH,
-            room_beside(self.detail_shown, MIN_PANE_WIDTH),
+            available.width - least_right,
         );
+        let left = width(layout.left_collapsed, left_width);
         Layout {
             left_width,
-            right_width: limit(
-                layout.right_width,
-                MIN_PANE_WIDTH,
-                room_beside(self.explorer_shown, left_width),
-            ),
+            right_width: limit(layout.right_width, MIN_PANE_WIDTH, available.width - left),
             logs_height: limit(layout.logs_height, MIN_PANE_HEIGHT, available.height),
             ..layout
         }
@@ -165,7 +225,7 @@ impl Session {
             Divider::Logs => layout.logs_height = distance(event.bounds.bottom() - y),
             Divider::Detail => layout.right_width = distance(event.bounds.right() - x),
         }
-        let layout = self.fit(layout, unzoomed(event.bounds.size, zoom));
+        let layout = Self::fit(layout, unzoomed(event.bounds.size, zoom));
         settings::set_layout(layout, cx);
         cx.notify();
     }
@@ -246,13 +306,15 @@ impl Session {
 
     pub(super) fn render_logs(
         &self,
-        height: f32,
+        height: Option<f32>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         div()
             .id("logs")
-            .flex_none()
-            .h(theme::scaled(height))
+            .map(|pane| match height {
+                Some(height) => pane.flex_none().h(theme::scaled(height)),
+                None => pane.flex_1().min_h_0(),
+            })
             .w_full()
             .bg(rgb(theme::PANEL))
             .border_1()
@@ -288,6 +350,19 @@ impl Session {
                     glyph.text_color(rgb(theme::TEXT))
                 }),
             )
+    }
+
+    /// What is left of the details when collapsed: an icon for each thing they can show.
+    pub(super) fn render_detail_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let modes = self.detail.read(cx).modes();
+        strip("detail-strip")
+            .border_l_1()
+            .children(modes.iter().map(|&mode| {
+                icon_button(mode.label(), mode.icon(), theme::MUTED)
+                    .size(theme::scaled(26.))
+                    .tooltip(tooltip(mode.label(), ""))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_detail(mode, cx)))
+            }))
     }
 
     pub(super) fn render_detail(

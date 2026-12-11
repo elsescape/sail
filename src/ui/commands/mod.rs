@@ -68,6 +68,7 @@ pub fn commands() -> Vec<Command> {
         session("Show YAML", &["y"], ShowYaml),
         session("Decode secret", &["x"], ShowDecoded),
         session("Toggle logs", &["l"], ToggleLogs),
+        session("Zoom logs", &["f"], ZoomLogs),
         session("Restart…", &["r"], Restart),
         session("Scale…", &["s"], Scale),
         session("Delete…", &["ctrl-d"], Delete),
@@ -81,8 +82,8 @@ pub fn commands() -> Vec<Command> {
         session("Sort by status", &["shift-s"], SortByStatus),
         session("Reverse sort order", &["shift-r"], ReverseSort),
         session("Toggle wide columns", &["w"], ToggleWide),
-        session("Toggle explorer", &["cmd-b"], ToggleExplorer),
-        session("Toggle details", &["cmd-i"], ToggleDetail),
+        session("Collapse or expand explorer", &["cmd-b"], ToggleExplorer),
+        session("Collapse or expand details", &["cmd-i"], ToggleDetail),
     ];
     commands.extend(CATALOG.iter().enumerate().map(|(ix, entry)| {
         session(

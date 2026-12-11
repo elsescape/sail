@@ -66,10 +66,9 @@ pub struct Session {
     logs: Entity<Logs>,
     table_scroll: UniformListScrollHandle,
     pane: Pane,
-    explorer_shown: bool,
-    detail_shown: bool,
     /// Whether to show logs of resources that have them.
     logs_shown: bool,
+    logs_zoomed: bool,
 
     /// Whether this is the tab on screen; others do not poll.
     active: bool,
@@ -112,9 +111,8 @@ impl Session {
             logs: cx.new(Logs::new),
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
-            explorer_shown: true,
-            detail_shown: true,
             logs_shown: false,
+            logs_zoomed: false,
             active: false,
             connecting: None,
             listing: None,
@@ -168,16 +166,23 @@ impl Render for Session {
         // While typing, plain keys must reach the filter instead of triggering shortcuts.
         let filtering = self.is_filtering(window, cx);
         let layout = settings::layout(cx);
-        let layout = self.fit(layout, panes_size(window, layout.zoom));
+        let layout = Self::fit(layout, panes_size(window, layout.zoom));
+        let zoomed = self.has_zoomed_logs();
         let panes = div()
             .flex_1()
             .min_h_0()
             .flex()
             .on_drag_move(cx.listener(Self::drag_divider))
-            .when(self.explorer_shown, |panes| {
-                panes
-                    .child(self.render_explorer(layout.left_width, cx))
-                    .child(self.render_divider(Divider::Explorer, cx))
+            .map(|panes| {
+                if zoomed {
+                    panes
+                } else if layout.left_collapsed {
+                    panes.child(self.render_explorer_strip(cx))
+                } else {
+                    panes
+                        .child(self.render_explorer(layout.left_width, cx))
+                        .child(self.render_divider(Divider::Explorer, cx))
+                }
             })
             .child(
                 div()
@@ -186,20 +191,29 @@ impl Render for Session {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .child(self.render_table(filtering, cx))
+                    .when(!zoomed, |column| {
+                        column.child(self.render_table(filtering, cx))
+                    })
                     .when(self.has_collapsed_logs(), |column| {
                         column.child(self.render_collapsed_logs(cx))
                     })
-                    .when(self.has_logs_pane(), |column| {
+                    .when(self.has_logs_pane() && !zoomed, |column| {
                         column
                             .child(self.render_divider(Divider::Logs, cx))
-                            .child(self.render_logs(layout.logs_height, cx))
-                    }),
+                            .child(self.render_logs(Some(layout.logs_height), cx))
+                    })
+                    .when(zoomed, |column| column.child(self.render_logs(None, cx))),
             )
-            .when(self.detail_shown, |panes| {
-                panes
-                    .child(self.render_divider(Divider::Detail, cx))
-                    .child(self.render_detail(layout.right_width, cx))
+            .map(|panes| {
+                if zoomed {
+                    panes
+                } else if layout.right_collapsed {
+                    panes.child(self.render_detail_strip(cx))
+                } else {
+                    panes
+                        .child(self.render_divider(Divider::Detail, cx))
+                        .child(self.render_detail(layout.right_width, cx))
+                }
             });
 
         div()
@@ -235,6 +249,7 @@ impl Render for Session {
                 this.show_detail(Mode::Decoded, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
+            .on_action(cx.listener(|this, _: &ZoomLogs, _, cx| this.toggle_zoomed_logs(cx)))
             .on_action(cx.listener(|this, _: &Delete, window, cx| {
                 this.ask_to_change(Change::Delete, window, cx);
             }))
@@ -256,11 +271,15 @@ impl Render for Session {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ToggleExplorer, _, cx| {
-                this.explorer_shown = !this.explorer_shown;
+                let mut layout = settings::layout(cx);
+                layout.left_collapsed = !layout.left_collapsed;
+                settings::set_layout(layout, cx);
                 this.focus_pane(Pane::Table, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
-                this.detail_shown = !this.detail_shown;
+                let mut layout = settings::layout(cx);
+                layout.right_collapsed = !layout.right_collapsed;
+                settings::set_layout(layout, cx);
                 this.focus_pane(Pane::Table, cx);
             }))
             .child(self.render_header())

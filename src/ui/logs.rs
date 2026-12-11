@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui::{Action, Context, Entity, SharedString, Window, div, prelude::*, rgb};
 
 use super::{
-    commands::ToggleLogs,
+    commands::{ToggleLogs, ZoomLogs},
     components::{icon, icon_button, tooltip},
     text_view::{DEBOUNCE, Syntax, TextView, copy_button},
     theme,
@@ -18,6 +18,8 @@ use crate::{
 pub struct Logs {
     target: Option<(Cluster, ObjectRef)>,
     text: Entity<TextView>,
+    /// Whether the logs cover the other panes.
+    zoomed: bool,
 }
 
 impl Logs {
@@ -25,11 +27,17 @@ impl Logs {
         Self {
             target: None,
             text: cx.new(|_| TextView::new(Syntax::Logs)),
+            zoomed: false,
         }
     }
 
     pub fn text(&self) -> &Entity<TextView> {
         &self.text
+    }
+
+    pub fn set_zoomed(&mut self, zoomed: bool, cx: &mut Context<Self>) {
+        self.zoomed = zoomed;
+        cx.notify();
     }
 
     /// Shows the logs of `object`, unless they are already shown.
@@ -72,6 +80,11 @@ impl Render for Logs {
             .map_or_else(SharedString::default, |(_, object)| {
                 object.name.clone().into()
             });
+        let (zoom_icon, zoom_label) = if self.zoomed {
+            (Icon::Minimize, "Restore logs")
+        } else {
+            (Icon::Maximize, "Zoom logs")
+        };
         let header = div()
             .flex_none()
             .h(theme::scaled(30.))
@@ -85,13 +98,26 @@ impl Render for Logs {
             .child("Logs")
             .child(
                 div()
+                    .id("logs-title")
                     .flex_1()
                     .min_w_0()
                     .truncate()
+                    .on_click(|event, window, cx| {
+                        if event.click_count() == 2 {
+                            window.dispatch_action(ZoomLogs.boxed_clone(), cx);
+                        }
+                    })
                     .text_color(rgb(theme::MUTED))
                     .child(title),
             )
             .child(copy_button(&self.text, cx))
+            .child(
+                icon_button("zoom", zoom_icon, theme::MUTED)
+                    .tooltip(tooltip(zoom_label, "f"))
+                    .on_click(|_, window, cx| {
+                        window.dispatch_action(ZoomLogs.boxed_clone(), cx);
+                    }),
+            )
             .child(
                 icon_button("collapse", Icon::ChevronDown, theme::MUTED)
                     .tooltip(tooltip("Hide logs", "l"))

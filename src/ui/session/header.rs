@@ -6,8 +6,8 @@ use super::{Connection, Session};
 use crate::{
     assets::Icon,
     ui::{
-        commands::{SwitchContext, SwitchNamespace},
-        components::{icon, tooltip},
+        commands::{SwitchContext, SwitchNamespace, ToggleDetail, ToggleExplorer},
+        components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
         theme,
     },
@@ -39,6 +39,14 @@ impl Session {
                 .child(div().min_w_0().truncate().child(value))
                 .child(icon(Icon::ChevronDown, theme::MUTED).size(theme::scaled(12.)))
         };
+        let toggle = |id: &'static str,
+                      glyph: Icon,
+                      (label, keys): (&'static str, &'static str),
+                      action: Box<dyn Action>| {
+            icon_button(id, glyph, theme::MUTED)
+                .tooltip(tooltip(label, keys))
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+        };
         let namespace = self.view.query.namespace.as_deref().unwrap_or("all");
         let (status, status_icon, color) = match (&self.connection, &self.error) {
             (Connection::Connecting, _) => ("connecting", Icon::Loader, theme::YELLOW),
@@ -56,6 +64,12 @@ impl Session {
             .bg(rgb(theme::BACKGROUND))
             .border_b_1()
             .border_color(rgb(theme::BORDER))
+            .child(toggle(
+                "toggle-explorer",
+                Icon::PanelLeft,
+                ("Collapse or expand explorer", "⌘B"),
+                ToggleExplorer.boxed_clone(),
+            ))
             .child(field(
                 "context",
                 Icon::Wheel,
@@ -84,5 +98,11 @@ impl Session {
                     .child(icon(status_icon, color))
                     .child(status),
             )
+            .child(toggle(
+                "toggle-detail",
+                Icon::PanelRight,
+                ("Collapse or expand details", "⌘I"),
+                ToggleDetail.boxed_clone(),
+            ))
     }
 }

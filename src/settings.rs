@@ -20,6 +20,9 @@ const SAVE_DELAY: Duration = Duration::from_millis(500);
 pub struct Layout {
     pub left_width: f32,
     pub right_width: f32,
+    /// Whether only a narrow strip is left of the pane.
+    pub left_collapsed: bool,
+    pub right_collapsed: bool,
     pub logs_height: f32,
     /// How much larger than normal to draw the interface.
     pub zoom: f32,
@@ -30,6 +33,8 @@ impl Default for Layout {
         Self {
             left_width: 340.0,
             right_width: 340.0,
+            left_collapsed: false,
+            right_collapsed: false,
             logs_height: 260.0,
             zoom: 1.0,
         }
@@ -157,6 +162,8 @@ mod tests {
         let layout = Layout {
             left_width: 300.0,
             right_width: 640.0,
+            left_collapsed: true,
+            right_collapsed: false,
             logs_height: 180.0,
             zoom: 1.2,
         };

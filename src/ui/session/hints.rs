@@ -6,7 +6,7 @@ use super::Session;
 use crate::k8s::Change;
 use crate::ui::{commands::*, detail::Mode, theme};
 
-fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 15] {
+fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 16] {
     [
         (":", "resource", SwitchResource.boxed_clone()),
         ("n", "namespace", SwitchNamespace.boxed_clone()),
@@ -18,6 +18,7 @@ fn hints() -> [(&'static str, &'static str, Box<dyn Action>); 15] {
         ("y", "yaml", ShowYaml.boxed_clone()),
         ("x", "decode", ShowDecoded.boxed_clone()),
         ("l", "logs", ToggleLogs.boxed_clone()),
+        ("f", "zoom logs", ZoomLogs.boxed_clone()),
         ("r", "restart", Restart.boxed_clone()),
         ("s", "scale", Scale.boxed_clone()),
         ("⌃D", "delete", Delete.boxed_clone()),
@@ -32,7 +33,7 @@ impl Session {
         let resource = &self.view.resource;
         let hints = hints().into_iter().filter(|(keys, _, _)| match *keys {
             "x" => detail.supports(Mode::Decoded),
-            "l" => resource.has_logs(),
+            "l" | "f" => resource.has_logs(),
             "r" => resource.can_change(Change::Restart),
             "s" => resource.can_change(Change::Scale(0)),
             "⌃K" => resource.can_change(Change::Kill),

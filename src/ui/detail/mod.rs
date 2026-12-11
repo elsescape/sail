@@ -18,7 +18,7 @@ pub enum Mode {
 }
 
 impl Mode {
-    fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Describe => "Describe",
             Self::Yaml => "YAML",
@@ -81,7 +81,7 @@ impl Detail {
     }
 
     /// The modes that make sense for the object shown.
-    fn modes(&self) -> &'static [Mode] {
+    pub fn modes(&self) -> &'static [Mode] {
         match &self.target {
             Some((_, object)) if object.resource.is_secret() => {
                 &[Mode::Describe, Mode::Yaml, Mode::Decoded]

@@ -7,7 +7,7 @@ use crate::{
 };
 
 impl Mode {
-    fn icon(self) -> Icon {
+    pub fn icon(self) -> Icon {
         match self {
             Self::Describe => Icon::Info,
             Self::Yaml => Icon::Code,

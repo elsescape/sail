@@ -35,6 +35,7 @@ actions!(
         ShowYaml,
         ShowDecoded,
         ToggleLogs,
+        ZoomLogs,
         Delete,
         Kill,
         Restart,
