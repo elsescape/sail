@@ -7,8 +7,8 @@ use std::ops::Range;
 
 use gpui::{Context, Div, SharedString, div, prelude::*, rgb, uniform_list};
 
-pub(super) use self::layout::column_widths;
 use self::style::{cell_color, row_color};
+pub(super) use self::{layout::column_widths, style::is_faulty};
 use super::{Connection, Pane, Session, View};
 use crate::{
     assets::Icon,
@@ -123,6 +123,11 @@ impl Session {
                     .child(div().child(scope))
                     .child(div().text_color(rgb(theme::YELLOW)).child(count)),
             )
+            .when(self.faults_only, |title| {
+                title
+                    .child(icon(Icon::Alert, theme::YELLOW))
+                    .child(div().text_color(rgb(theme::YELLOW)).child("only faults"))
+            })
             .children(origin.clone().map(|origin| {
                 div()
                     .min_w_0()

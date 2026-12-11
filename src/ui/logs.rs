@@ -5,11 +5,12 @@ use std::time::Duration;
 use gpui::{Context, Entity, SharedString, Window, div, prelude::*};
 
 use super::text_view::{DEBOUNCE, Syntax, TextView};
-use crate::k8s::{Cluster, ObjectRef};
+use crate::k8s::{Cluster, LogOptions, LogRange, ObjectRef};
 
 pub struct Logs {
     target: Option<(Cluster, ObjectRef)>,
     text: Entity<TextView>,
+    options: LogOptions,
 }
 
 impl Logs {
@@ -17,6 +18,7 @@ impl Logs {
         Self {
             target: None,
             text: cx.new(|_| TextView::new(Syntax::Logs)),
+            options: LogOptions::default(),
         }
     }
 
@@ -29,8 +31,30 @@ impl Logs {
         self.target
             .as_ref()
             .map_or_else(SharedString::default, |(_, object)| {
-                object.short_name().to_string().into()
+                let mut title = object.short_name().to_string();
+                if self.options.previous {
+                    title += " · previous";
+                }
+                if self.options.range != LogRange::Tail {
+                    title += " · ";
+                    title += &self.options.range.label();
+                }
+                title.into()
             })
+    }
+
+    pub fn options(&self) -> LogOptions {
+        self.options
+    }
+
+    pub fn set_options(&mut self, options: LogOptions, cx: &mut Context<Self>) {
+        if self.options != options {
+            self.options = options;
+            let from_top = options.range == LogRange::Head;
+            self.text
+                .update(cx, |text, _| text.set_reads_from_top(from_top));
+            self.load(Duration::ZERO, cx);
+        }
     }
 
     /// Shows the logs of `object`, unless they are already shown.
@@ -41,6 +65,8 @@ impl Logs {
             .is_none_or(|(_, shown)| *shown != object)
         {
             self.target = Some((cluster, object));
+            // Few have restarted, so this is asked of one at a time.
+            self.options.previous = false;
             self.load(DEBOUNCE, cx);
         }
     }
@@ -60,7 +86,8 @@ impl Logs {
         let Some((cluster, object)) = self.target.clone() else {
             return;
         };
-        let fetch = async move { cluster.logs(&object).await };
+        let options = self.options;
+        let fetch = async move { cluster.logs(&object, options).await };
         self.text.update(cx, |text, cx| text.load(delay, fetch, cx));
     }
 }

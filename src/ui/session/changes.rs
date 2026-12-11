@@ -6,7 +6,7 @@ use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window,
 
 use super::{Pane, Session};
 use crate::{
-    k8s::{self, Change, Cluster, Edit, ObjectRef},
+    k8s::{self, Change, Cluster, Edit, ObjectRef, PortPair},
     ui::components::dialog::{Dialog, DialogEvent, DialogText},
 };
 
@@ -30,6 +30,10 @@ pub(super) enum Subject {
         change: Change,
     },
     Save(Edit),
+    Forward {
+        cluster: Cluster,
+        object: ObjectRef,
+    },
     /// Losing what was edited.
     Discard,
 }
@@ -162,6 +166,19 @@ impl Session {
                 Err(_) => return,
             }
         }
+        let mut ports = Vec::new();
+        if let DialogEvent::Confirmed(typed) = event
+            && let Subject::Forward { .. } = question.subject
+        {
+            match PortPair::parse_all(typed) {
+                Ok(typed) => ports = typed,
+                Err(error) => {
+                    let dialog = question.dialog.clone();
+                    dialog.update(cx, |dialog, cx| dialog.show_error(error.to_string(), cx));
+                    return;
+                }
+            }
+        }
         let subject = self.question.take().map(|question| question.subject);
         window.focus(&self.focus_handle(cx), cx);
         if let (DialogEvent::Confirmed(_), Some(subject)) = (event, subject) {
@@ -172,6 +189,11 @@ impl Session {
                     change,
                 } => self.apply_change(change, cluster, object, cx),
                 Subject::Save(edit) => self.apply_edit(edit, window, cx),
+                Subject::Forward { cluster, object } => {
+                    for ports in ports {
+                        self.forward(&cluster, &object, ports, cx);
+                    }
+                }
                 Subject::Discard => self.close_editor(window, cx),
             }
         }

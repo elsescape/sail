@@ -16,6 +16,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Work below the rows**: logs, shells, YAML and its editor, and decoded secrets. Text folds and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
 - **Logs and shells** of a pod or of one of its containers, in the pane below.
+- **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, scale, restart, delete and kill, after a confirmation.
 
@@ -48,29 +49,37 @@ To try it out without a cluster of your own, start Kubernetes in [OrbStack](http
 
 Each tab is a session with one cluster: resources on the left, rows in the middle, and the selected object on the right.
 
+Most keys are those of [k9s](https://k9scli.io).
+
 | Keys | Action |
 | --- | --- |
-| `:` | Switch resource; `:pods kube-system` also switches namespace, `:ctx` the cluster |
-| `⌘P` | Command palette, which lists every shortcut |
-| `1`–`9`, `g` + letter | Common resources, as shown in the explorer |
-| `n` / `0` | Choose a namespace / show all |
-| `/` | Filter rows, or find text if the details or logs are focused |
-| `⌘F` | Find text in the details or logs; `⏎` / `⇧⏎` or `⌘G` / `⇧⌘G` for the next / previous match |
-| `z` | Fold or unfold all details; click an arrow for one block |
-| `⏎` / `esc` | Open (a deployment's pods, a pod's containers) / go back |
+| `:` | Switch resource, such as `:po` or `:dp`; `:po kube-system` also switches namespace, `:ctx` the cluster, `:q` quits |
+| `?` / `⌘P` | Every command and shortcut |
+| `/` | Filter rows (`!` excludes), or find text if a pane with text is focused |
+| `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers) / go back |
+| `[` / `]` / `-` | Previous / next / last view |
+| `0` / `1`–`9` | All namespaces / one that was used before; `⌘N` lists them all |
+| `w` / `u` | Warp to the namespace of the row / use the selected namespace |
+| `j` `k` `g` `⇧G` `⌃F` `⌃B` | Move |
 | `d` / `v` | Describe / events, on the right |
-| `y` | Toggle the YAML, below |
+| `y` | YAML, below |
 | `e` | Edit the YAML, without what the cluster wrote into it; `⌘S` to save, `esc` to cancel |
-| `l` | Show or hide logs; double-click their title to fill the window |
-| `s` | Open a shell in the pod or container |
-| `` ⌃` `` | Switch between the table and the shell |
-| `⌘B` / `⌘I` | Collapse or expand the left / right pane |
-| `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
-| `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `x` | Decode a secret |
-| `r` / `s` | Restart / scale a workload |
+| `l` / `p` | Logs / logs from before a restart; in them, `0`–`6` choose how far back and `t` adds timestamps |
+| `s` / `a` | Open a shell in / attach to the pod or container; `` ⌃` `` switches between it and the table |
+| `⇧F` / `f` | Forward ports to this computer, until the tab is closed / show those that are |
+| `s` / `r` | Scale / restart a workload |
+| `z` / `o` / `⇧J` | Replica sets of a deployment / node of a pod / owner |
 | `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
-| `⌘R` | Refresh |
+| `⇧N` `⇧A` `⇧S` `⇧P` `⇧R` `⇧T` `⇧I` | Sort by name, age, status, namespace, readiness, restarts, IP; again to reverse |
+| `⌃W` / `⌃Z` | Toggle wide columns / only what is in trouble |
+| `c` / `n` | Copy the name (in text, all of it) / namespace; `⌘C` copies the selected text |
+| `⌃R` | Refresh |
+| `⌘F` | Find text; `n` / `⇧N` for the next / previous match |
+| `⇧Z` | Fold or unfold all text; click an arrow for one block |
+| `⌥1`–`⌥9` | The nine most common resources |
+| `⌘B` / `⌘I` | Collapse or expand the left / right pane |
+| `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |
 

@@ -30,6 +30,20 @@ actions!(
         FindNext,
         FindPrevious,
         ToggleFolds,
+        ToggleFaults,
+        NextView,
+        PreviousView,
+        LastView,
+        JumpToOwner,
+        ShowNode,
+        ShowReplicaSets,
+        WarpToNamespace,
+        UseNamespace,
+        ShowForwards,
+        ToggleTimestamps,
+        TogglePreviousLogs,
+        CopyNamespace,
+        Attach,
         EditObject,
         SaveEdit,
         CloseEditor,
@@ -45,6 +59,7 @@ actions!(
         ToggleLogs,
         ZoomBottom,
         OpenShell,
+        ForwardPort,
         SwitchToShell,
         Delete,
         Kill,
@@ -56,6 +71,10 @@ actions!(
         SortByName,
         SortByAge,
         SortByStatus,
+        SortByNamespace,
+        SortByReady,
+        SortByRestarts,
+        SortByIp,
         ReverseSort,
         CopySelection,
         CopyName,
@@ -73,3 +92,13 @@ pub struct ActivateTab(pub usize);
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = session, no_json)]
 pub struct OpenCatalogEntry(pub usize);
+
+/// Switches to the namespace at this position among those used before.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = session, no_json)]
+pub struct OpenFavoriteNamespace(pub usize);
+
+/// Shows logs of the [range](crate::k8s::LogRange) at this position.
+#[derive(Clone, PartialEq, Action)]
+#[action(namespace = session, no_json)]
+pub struct ShowLogRange(pub usize);

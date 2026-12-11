@@ -36,7 +36,7 @@ pub const DEBOUNCE: Duration = Duration::from_millis(200);
 /// How long the copy button confirms that it worked.
 const COPIED_NOTICE: Duration = Duration::from_millis(1500);
 
-/// How the text is colored, and which end of it matters.
+/// How the text is colored, and which end of it usually matters.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Syntax {
     /// Lines of `key: value`, read from the top.
@@ -54,6 +54,8 @@ enum Content {
 
 pub struct TextView {
     syntax: Syntax,
+    /// Which end to show first.
+    reads_from_top: bool,
     content: Content,
     lines: Vec<SharedString>,
     folds: Folds,
@@ -77,6 +79,7 @@ impl TextView {
     pub fn new(syntax: Syntax) -> Self {
         Self {
             syntax,
+            reads_from_top: syntax == Syntax::Fields,
             content: Content::Empty,
             lines: Vec::new(),
             folds: Folds::default(),
@@ -90,6 +93,10 @@ impl TextView {
             selecting: false,
             copied: None,
         }
+    }
+
+    pub fn set_reads_from_top(&mut self, from_top: bool) {
+        self.reads_from_top = from_top;
     }
 
     /// Shows the text that `fetch` resolves to, in place of what is being loaded now.
@@ -129,10 +136,7 @@ impl TextView {
                 }
                 self.update_rows(cx);
                 self.scroll_to_left();
-                self.scroll_to(match self.syntax {
-                    Syntax::Fields => 0,
-                    Syntax::Logs => usize::MAX,
-                });
+                self.scroll_to(if self.reads_from_top { 0 } else { usize::MAX });
                 self.find_matches(cx);
                 self.go_to_best_match(cx);
             }

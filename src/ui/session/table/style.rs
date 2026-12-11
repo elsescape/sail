@@ -47,6 +47,11 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
     }
 }
 
+/// Whether something about a row is not as it should be.
+pub fn is_faulty(table: &Table, row: &Row) -> bool {
+    matches!(row_color(table, row), theme::YELLOW | theme::RED)
+}
+
 /// Colors one cell of a row whose overall color is `health`.
 pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
     // Trouble should stand out across the whole row.

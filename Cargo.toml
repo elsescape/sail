@@ -15,7 +15,7 @@ serde-saphyr = "2.2.0"
 serde = { version = "1.0.230", features = ["derive"] }
 # Keeps fields in the order that the API server has them in, which makes sense to people.
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "time", "macros", "sync"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "process", "time", "macros", "sync", "io-util"] }
 
 [dev-dependencies]
 gpui = { version = "0.3.0", features = ["test-support"] }

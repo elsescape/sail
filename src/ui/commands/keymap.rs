@@ -8,6 +8,8 @@ use crate::ui::{
     terminal, text_view,
 };
 
+/// Shortcuts with a modifier that nevertheless mean something else while typing.
+const NOT_WHILE_TYPING: [&str; 3] = ["ctrl-a", "ctrl-w", "ctrl-z"];
 /// Where shortcuts work that shells and editors have their own use for.
 const OUTSIDE_SHELLS: &str = "Workspace && !Terminal && !TextEditor";
 
@@ -22,7 +24,8 @@ pub fn bind_keys(cx: &mut App) {
     for command in commands() {
         for keys in command.keys {
             // Shortcuts with a modifier also work while the user is typing a filter.
-            let typed = !keys.starts_with("cmd-") && !keys.starts_with("ctrl-");
+            let typed = !keys.starts_with("cmd-") && !keys.starts_with("ctrl-")
+                || NOT_WHILE_TYPING.contains(&keys);
             let context = if typed {
                 command.context
             } else if is_for_shells(keys) {
@@ -38,6 +41,11 @@ pub fn bind_keys(cx: &mut App) {
         let action = Box::new(ActivateTab(number - 1));
         bindings.push(binding(&keys, action, WORKSPACE_CONTEXT, cx));
     }
+    for number in 1..=9 {
+        let action = Box::new(OpenFavoriteNamespace(number - 1));
+        // Before the rest, so that logs have their own use for numbers.
+        bindings.insert(0, binding(&number.to_string(), action, SESSION_CONTEXT, cx));
+    }
     cx.bind_keys(bindings);
 
     let context = Some(SESSION_CONTEXT);
@@ -48,11 +56,13 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-p", ShowCommands, Some(WORKSPACE_CONTEXT)),
         KeyBinding::new("enter", Confirm, context),
         KeyBinding::new("escape", Cancel, context),
+        KeyBinding::new("q", Cancel, context),
+        KeyBinding::new("?", ShowCommands, context),
         KeyBinding::new("down", SelectNext, context),
         KeyBinding::new("j", SelectNext, context),
         KeyBinding::new("up", SelectPrevious, context),
         KeyBinding::new("k", SelectPrevious, context),
-        KeyBinding::new("g g", SelectFirst, context),
+        KeyBinding::new("g", SelectFirst, context),
         KeyBinding::new("home", SelectFirst, context),
         KeyBinding::new("shift-g", SelectLast, context),
         KeyBinding::new("end", SelectLast, context),
@@ -124,9 +134,12 @@ mod tests {
     #[gpui::test]
     fn all_shortcuts_are_valid_and_unique(cx: &mut gpui::TestAppContext) {
         cx.update(bind_keys);
-        let mut keys: Vec<_> = commands().into_iter().flat_map(|c| c.keys).collect();
+        let mut keys: Vec<_> = commands()
+            .into_iter()
+            .flat_map(|it| it.keys.into_iter().map(move |keys| (it.context, keys)))
+            .collect();
         // Opens a shell in pods, and scales what cannot have one.
-        let shared = keys.iter().position(|keys| *keys == "s").unwrap();
+        let shared = keys.iter().position(|(_, keys)| *keys == "s").unwrap();
         keys.remove(shared);
         keys.sort_unstable();
         let count = keys.len();
@@ -170,6 +183,34 @@ mod tests {
                 let names: Vec<_> = bindings.iter().map(|it| it.action().name()).collect();
                 assert_eq!(names, ["text_editor::EditText"]);
             });
+        }
+    }
+
+    #[gpui::test]
+    fn keys_depend_on_the_focused_pane(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        let action = |keys: &'static str, context: &'static str, cx: &mut gpui::TestAppContext| {
+            let contexts =
+                [WORKSPACE_CONTEXT, context].map(|context| KeyContext::parse(context).unwrap());
+            let keys = [Keystroke::parse(keys).unwrap()];
+            cx.update(|cx| {
+                let keymap = cx.key_bindings();
+                let (bindings, pending) = keymap.borrow().bindings_for_input(&keys, &contexts);
+                assert!(!pending);
+                bindings[0].action().name()
+            })
+        };
+        for (keys, context, name) in [
+            ("n", "Session", "session::CopyNamespace"),
+            ("n", "Session TextPane", "session::FindNext"),
+            ("3", "Session", "session::OpenFavoriteNamespace"),
+            ("3", "Session TextPane", "session::OpenFavoriteNamespace"),
+            ("3", "Session TextPane LogsPane", "session::ShowLogRange"),
+            ("0", "Session TextPane LogsPane", "session::ShowLogRange"),
+            ("0", "Session", "session::AllNamespaces"),
+            ("g", "Session", "session::SelectFirst"),
+        ] {
+            assert_eq!(action(keys, context, cx), name, "{keys} in {context}");
         }
     }
 

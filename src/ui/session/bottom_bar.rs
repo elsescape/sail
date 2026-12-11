@@ -62,13 +62,22 @@ impl Session {
             let name = SharedString::from(shell.object.short_name().to_string());
             let namespace = shell.object.namespace.as_deref().unwrap_or_default();
             let pod = &shell.object.name;
+            let what = if shell.is_attached {
+                "Attached to"
+            } else {
+                "Shell in"
+            };
             let title = match &shell.object.container {
-                Some(container) => format!("Shell in {namespace}/{pod}/{container}"),
-                None => format!("Shell in {namespace}/{pod}"),
+                Some(container) => format!("{what} {namespace}/{pod}/{container}"),
+                None => format!("{what} {namespace}/{pod}"),
             };
             tab(
                 ("shell-tab", id),
-                Icon::Terminal,
+                if shell.is_attached {
+                    Icon::Play
+                } else {
+                    Icon::Terminal
+                },
                 name,
                 visible == Some(BottomTab::Shell(id)),
             )
@@ -87,6 +96,21 @@ impl Session {
                     })),
             )
         });
+        let forwards = (!self.forwards.is_empty()).then(|| {
+            tab(
+                "forwards-tab",
+                Icon::Cable,
+                format!("Forwards {}", self.forwards.len()).into(),
+                visible == Some(BottomTab::Forwards),
+            )
+            .flex_none()
+            .tooltip(tooltip("Forwarded ports", ""))
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.show_tab(BottomTab::Forwards, cx);
+                this.focus_bottom(window, cx);
+            }))
+        });
         let bar = div()
             .id("bottom-bar")
             .flex_none()
@@ -100,7 +124,8 @@ impl Session {
             .border_color(rgb(theme::BORDER))
             .children(logs)
             .children(manifests)
-            .children(shells);
+            .children(shells)
+            .children(forwards);
         let Some(visible) = visible else {
             return bar
                 .border_t_1()
@@ -118,7 +143,7 @@ impl Session {
         let title = match visible {
             BottomTab::Logs => Some(self.logs.read(cx).title()),
             BottomTab::Manifest => editor_title,
-            BottomTab::Shell(_) => None,
+            BottomTab::Shell(_) | BottomTab::Forwards => None,
         };
         let buttons = (visible == BottomTab::Manifest)
             .then(|| self.manifest.read(cx).editor_buttons())

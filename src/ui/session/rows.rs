@@ -2,7 +2,7 @@
 
 use gpui::{Context, ScrollStrategy};
 
-use super::{Session, bottom::BottomTab};
+use super::{Session, bottom::BottomTab, table::is_faulty};
 use crate::k8s::{CATALOG, ObjectRef, Row, SortOrder};
 
 #[derive(Clone, PartialEq)]
@@ -25,7 +25,10 @@ impl Session {
     pub(super) fn update_rows(&mut self, cx: &mut Context<Self>) {
         let filter = self.filter.read(cx).text();
         self.visible = (0..self.table.rows.len())
-            .filter(|&ix| self.table.rows[ix].matches(filter))
+            .filter(|&ix| {
+                let row = &self.table.rows[ix];
+                row.matches(filter) && (!self.faults_only || is_faulty(&self.table, row))
+            })
             .collect();
         let found = self.selected_key.as_ref().and_then(|key| {
             self.visible

@@ -1,14 +1,15 @@
 //! The panes: which is focused, and how large they are.
 
 use gpui::{
-    App, Context, Div, Hsla, Pixels, Size, Stateful, Window, div, prelude::*, rgb, size,
-    transparent_black,
+    App, Context, Div, Hsla, KeyContext, Pixels, Size, Stateful, Window, div, prelude::*, rgb,
+    size, transparent_black,
 };
 
 use super::{Session, bottom::BottomTab, dividers::Divider};
 use crate::{
     settings::{self, Layout},
     ui::{
+        commands::{LOGS_CONTEXT, SESSION_CONTEXT, TEXT_CONTEXT},
         components::{icon_button, tooltip},
         detail::Mode,
         theme,
@@ -97,6 +98,19 @@ impl Session {
         cx.notify();
     }
 
+    /// Which shortcuts work in the focused pane.
+    pub(super) fn key_context(&self) -> KeyContext {
+        let mut context = KeyContext::default();
+        context.add(SESSION_CONTEXT);
+        if self.pane != Pane::Table {
+            context.add(TEXT_CONTEXT);
+        }
+        if self.pane == Pane::Bottom && self.visible_tab() == Some(BottomTab::Logs) {
+            context.add(LOGS_CONTEXT);
+        }
+        context
+    }
+
     /// Moves the cursor of the focused pane.
     pub(super) fn move_by(&mut self, rows: isize, cx: &mut Context<Self>) {
         match self.pane {
@@ -129,8 +143,7 @@ impl Session {
     }
 
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        expand_detail(cx);
-        self.unzoom_bottom(cx);
+        self.focus_pane(Pane::Detail, cx);
         self.detail
             .update(cx, |detail, cx| detail.set_mode(mode, cx));
         cx.notify();

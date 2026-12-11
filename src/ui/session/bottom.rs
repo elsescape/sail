@@ -1,8 +1,9 @@
-//! The pane below the table: the logs, YAML, or a shell.
+//! The pane below the table: the logs, YAML, a shell, or forwarded ports.
 
 use gpui::{App, Context, Entity, EntityId, Focusable, Window, div, prelude::*, rgb};
 
 use super::{Pane, Session};
+use crate::k8s::{LogOptions, LogRange};
 use crate::ui::{manifest::Mode, text_view::TextView, theme};
 
 /// The pane can be a bar of tabs, open, or cover the other panes.
@@ -19,6 +20,7 @@ pub(super) enum BottomTab {
     /// The YAML, whether or not it is being edited.
     Manifest,
     Shell(EntityId),
+    Forwards,
 }
 
 /// What the pane is like.
@@ -29,6 +31,7 @@ impl Session {
     pub(super) fn bottom_tab(&self) -> BottomTab {
         match self.preferred_tab {
             BottomTab::Shell(id) if self.shell_position(id).is_some() => BottomTab::Shell(id),
+            BottomTab::Forwards if !self.forwards.is_empty() => BottomTab::Forwards,
             BottomTab::Manifest => BottomTab::Manifest,
             _ if self.view.resource.has_logs() => BottomTab::Logs,
             _ => BottomTab::Manifest,
@@ -45,7 +48,7 @@ impl Session {
         match self.visible_tab()? {
             BottomTab::Logs => Some(self.logs.read(cx).text().clone()),
             BottomTab::Manifest => Some(self.manifest.read(cx).text().clone()),
-            BottomTab::Shell(_) => None,
+            BottomTab::Shell(_) | BottomTab::Forwards => None,
         }
     }
 
@@ -54,19 +57,61 @@ impl Session {
         self.bottom_size == BottomSize::Zoomed
     }
 
-    pub(super) fn toggle_logs(&mut self, cx: &mut Context<Self>) {
-        if self.visible_tab() == Some(BottomTab::Logs) {
+    /// Shows or hides the logs, or those from before a restart.
+    pub(super) fn toggle_logs(&mut self, previous: bool, cx: &mut Context<Self>) {
+        let mut options = LogOptions {
+            previous,
+            ..self.logs.read(cx).options()
+        };
+        if previous {
+            // It may have been long ago.
+            options.range = LogRange::Tail;
+        }
+        let is_visible = self.visible_tab() == Some(BottomTab::Logs);
+        if is_visible && self.logs.read(cx).options() == options {
             self.collapse_bottom(cx);
         } else if self.view.resource.has_logs() {
             self.show_tab(BottomTab::Logs, cx);
+            self.logs
+                .update(cx, |logs, cx| logs.set_options(options, cx));
+            self.focus_pane(Pane::Bottom, cx);
         }
     }
 
-    pub(super) fn toggle_manifest(&mut self, mode: Mode, cx: &mut Context<Self>) {
+    /// Changes which logs are shown.
+    pub(super) fn change_logs(
+        &mut self,
+        change: impl FnOnce(&mut LogOptions),
+        cx: &mut Context<Self>,
+    ) {
+        self.logs.update(cx, |logs, cx| {
+            let mut options = logs.options();
+            change(&mut options);
+            logs.set_options(options, cx);
+        });
+        cx.notify();
+    }
+
+    pub(super) fn toggle_manifest(
+        &mut self,
+        mode: Mode,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.has_manifest(mode, cx) {
             self.collapse_bottom(cx);
         } else if Mode::of(&self.view.resource).contains(&mode) {
             self.show_manifest(mode, cx);
+            self.focus_bottom(window, cx);
+        }
+    }
+
+    pub(super) fn show_forwards(&mut self, cx: &mut Context<Self>) {
+        if self.forwards.is_empty() {
+            self.notify_user("no ports are forwarded".into(), false, cx);
+        } else {
+            self.show_tab(BottomTab::Forwards, cx);
+            self.focus_pane(Pane::Bottom, cx);
         }
     }
 
@@ -111,7 +156,7 @@ impl Session {
         let takes_keys = match self.bottom_tab() {
             BottomTab::Shell(_) => true,
             BottomTab::Manifest => self.manifest.read(cx).is_editing(),
-            BottomTab::Logs => false,
+            BottomTab::Logs | BottomTab::Forwards => false,
         };
         if !self.has_zoomed_bottom() {
             self.resize_bottom(BottomSize::Zoomed, cx);
@@ -149,6 +194,7 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let content = match self.bottom_tab() {
+            BottomTab::Forwards => self.render_forwards(cx),
             BottomTab::Logs => self.logs.clone().into_any_element(),
             BottomTab::Manifest => self.manifest.clone().into_any_element(),
             BottomTab::Shell(id) => {

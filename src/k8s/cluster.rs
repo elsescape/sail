@@ -7,14 +7,16 @@ use http::{
 };
 use k8s_openapi::jiff::Timestamp;
 use kube::{Client, Config, config::KubeConfigOptions};
-use tokio::process::Command;
+use tokio::{process::Command, sync::mpsc::UnboundedReceiver};
 
 use super::{
-    CATALOG, Change, Draft, Edit, Event, ListQuery, ObjectRef, Resource, ShellCommand, Table,
-    Usage,
+    CATALOG, Change, Draft, Edit, Event, Forward, ForwardStatus, ListQuery, LogOptions, ObjectRef,
+    Owner, Port, PortPair, Resource, ShellCommand, Table, Usage,
     container::container_table,
     event::{names_of, parse_events},
+    forward::parse_ports,
     kubectl::kubectl,
+    owner::parse_owner,
     resource::parse_discovery,
     secret::decode_secret,
     selector::parse_pod_selector,
@@ -23,7 +25,6 @@ use super::{
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const KUBECTL_TIMEOUT: Duration = Duration::from_secs(60);
-const LOG_LINES: usize = 500;
 
 const TABLE: &str = "application/json;as=Table;v=v1;g=meta.k8s.io,application/json";
 const DISCOVERY: &str = "application/json;g=apidiscovery.k8s.io;v=v2;as=APIGroupDiscoveryList,\
@@ -202,22 +203,24 @@ impl Cluster {
         self.get(path, "application/json").await.ok()
     }
 
+    /// What `object` belongs to.
+    pub async fn owner(&self, object: &ObjectRef) -> Result<Option<Owner>> {
+        parse_owner(&self.get_object(object).await?)
+    }
+
     pub async fn yaml(&self, object: &ObjectRef) -> Result<String> {
         self.kubectl(object, &["get", "--output=yaml"], &[&object.slash_name()])
             .await
     }
 
-    pub async fn logs(&self, object: &ObjectRef) -> Result<String> {
-        let tail = format!("--tail={LOG_LINES}");
+    pub async fn logs(&self, object: &ObjectRef, options: LogOptions) -> Result<String> {
         let containers = object
             .container_flag()
             .unwrap_or_else(|| "--all-containers".into());
-        self.kubectl(
-            object,
-            &["logs", &containers, &tail],
-            &[&object.slash_name()],
-        )
-        .await
+        let options = options.kubectl_args();
+        let mut flags = vec!["logs", &containers];
+        flags.extend(options.iter().map(String::as_str));
+        self.kubectl(object, &flags, &[&object.slash_name()]).await
     }
 
     /// Changes `object`, and returns what `kubectl` says about it.
@@ -251,6 +254,25 @@ impl Cluster {
     /// What to run for a shell in a pod: bash if it has that, or else sh.
     pub fn shell(&self, object: &ObjectRef) -> ShellCommand {
         ShellCommand::new(&self.context, object)
+    }
+
+    /// What to run to connect to what a pod is running already.
+    pub fn attach(&self, object: &ObjectRef) -> ShellCommand {
+        ShellCommand::attach(&self.context, object)
+    }
+
+    /// The ports that `object` says it has.
+    pub async fn ports(&self, object: &ObjectRef) -> Result<Vec<Port>> {
+        parse_ports(&self.get_object(object).await?, object.container.as_deref())
+    }
+
+    /// Forwards a local port to `object`, and tells how that goes.
+    pub fn forward(
+        &self,
+        object: &ObjectRef,
+        ports: PortPair,
+    ) -> (Forward, UnboundedReceiver<ForwardStatus>) {
+        Forward::start(&self.context, object, ports)
     }
 
     async fn kubectl(&self, object: &ObjectRef, flags: &[&str], args: &[&str]) -> Result<String> {

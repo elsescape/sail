@@ -49,6 +49,8 @@ pub struct Dialog {
     input: Option<Entity<TextInput>>,
     /// Whether enter agrees instead of cancelling.
     confirm_selected: bool,
+    /// What sets the tone: red unless the question is harmless.
+    look: (Icon, u32),
 }
 
 impl EventEmitter<DialogEvent> for Dialog {}
@@ -61,6 +63,7 @@ impl Dialog {
             text,
             input: None,
             confirm_selected: false,
+            look: (Icon::Alert, theme::RED),
         };
         window.focus(&dialog.focus_handle, cx);
         dialog
@@ -86,6 +89,30 @@ impl Dialog {
     pub fn with_confirm_selected(mut self) -> Self {
         self.confirm_selected = true;
         self
+    }
+
+    /// Starts the input with a value that typing replaces.
+    #[must_use]
+    pub fn with_value(self, value: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        if let Some(input) = &self.input {
+            input.update(cx, |input, cx| {
+                input.set_text(value, cx);
+                input.select_everything(cx);
+            });
+        }
+        self
+    }
+
+    #[must_use]
+    pub fn with_look(mut self, glyph: Icon, color: u32) -> Self {
+        self.look = (glyph, color);
+        self
+    }
+
+    /// Asks again, after an answer that makes no sense.
+    pub fn show_error(&mut self, error: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.text.warning = Some(error.into());
+        cx.notify();
     }
 
     fn agree(&self, cx: &mut Context<Self>) {
@@ -147,7 +174,7 @@ impl Dialog {
                     "confirm",
                     self.text.confirm.clone(),
                     self.confirm_selected,
-                    theme::RED,
+                    self.look.1,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.agree(cx))),
             )
@@ -205,7 +232,7 @@ impl Render for Dialog {
                     .items_center()
                     .gap_2()
                     .text_size(theme::scaled(15.))
-                    .child(icon(Icon::Alert, theme::RED))
+                    .child(icon(self.look.0, self.look.1))
                     .child(self.text.title.clone()),
             )
             .child(div().flex().flex_col().gap_1().children(facts))

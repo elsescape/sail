@@ -13,14 +13,22 @@ pub struct ShellCommand {
 
 impl ShellCommand {
     pub(super) fn new(context: &str, pod: &ObjectRef) -> Self {
-        let mut args = vec!["exec".into(), "--stdin".into(), "--tty".into()];
+        Self::interactive("exec", context, pod, &["--", "sh", "-c", SCRIPT])
+    }
+
+    pub(super) fn attach(context: &str, pod: &ObjectRef) -> Self {
+        Self::interactive("attach", context, pod, &[])
+    }
+
+    fn interactive(verb: &str, context: &str, pod: &ObjectRef, command: &[&str]) -> Self {
+        let mut args = vec![verb.into(), "--stdin".into(), "--tty".into()];
         args.push(format!("--context={context}"));
         if let Some(namespace) = &pod.namespace {
             args.push(format!("--namespace={namespace}"));
         }
         args.extend(pod.container_flag());
         args.push(pod.slash_name());
-        args.extend(["--", "sh", "-c", SCRIPT].map(String::from));
+        args.extend(command.iter().map(ToString::to_string));
         Self {
             program: kubectl().to_string_lossy().into_owned(),
             args,

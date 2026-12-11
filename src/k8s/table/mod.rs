@@ -25,13 +25,19 @@ pub struct Row {
 }
 
 impl Row {
-    /// Whether every whitespace-separated term of `filter` occurs in some cell.
+    /// Whether every whitespace-separated term of `filter` occurs in some cell, and those after a
+    /// `!` in none.
     pub fn matches(&self, filter: &str) -> bool {
         filter.split_whitespace().all(|term| {
+            let (term, wanted) = match term.strip_prefix('!') {
+                Some(term) => (term, false),
+                None => (term, true),
+            };
             let term = term.to_lowercase();
-            self.cells
-                .iter()
-                .any(|cell| cell.to_lowercase().contains(&term))
+            let mut cells = self.cells.iter();
+            // While just the `!` has been typed, everything matches.
+            !wanted && term.is_empty()
+                || cells.any(|cell| cell.to_lowercase().contains(&term)) == wanted
         })
     }
 }
@@ -54,5 +60,8 @@ mod tests {
         assert!(table.rows[0].matches("WEB prod"));
         assert!(!table.rows[0].matches("web dev"));
         assert!(table.rows[0].matches(""));
+        assert!(table.rows[0].matches("!dev web"));
+        assert!(!table.rows[0].matches("!WEB"));
+        assert!(table.rows[0].matches("!"));
     }
 }

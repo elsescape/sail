@@ -6,7 +6,10 @@ use super::{Connection, Session};
 use crate::{
     assets::Icon,
     ui::{
-        commands::{SwitchContext, SwitchNamespace, ToggleDetail, ToggleExplorer},
+        commands::{
+            AllNamespaces, OpenFavoriteNamespace, SwitchContext, SwitchNamespace, ToggleDetail,
+            ToggleExplorer,
+        },
         components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
         theme,
@@ -14,6 +17,50 @@ use crate::{
 };
 
 impl Session {
+    /// The namespaces that have a key of their own.
+    fn render_favorites(&self) -> impl IntoElement + use<> {
+        let current = self.view.query.namespace.as_deref();
+        let all: Box<dyn Action> = AllNamespaces.boxed_clone();
+        let favorites = self.favorites.iter().enumerate().map(|(ix, name)| {
+            let action: Box<dyn Action> = Box::new(OpenFavoriteNamespace(ix));
+            (ix + 1, name.clone(), current == Some(name), action)
+        });
+        let chips = std::iter::once((0, "all".to_string(), current.is_none(), all))
+            .chain(favorites)
+            .map(|(key, name, is_current, action)| {
+                let color = if is_current {
+                    theme::TEXT
+                } else {
+                    theme::MUTED
+                };
+                div()
+                    .id(("favorite", key))
+                    .flex_none()
+                    .h(theme::scaled(22.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .text_size(theme::scaled(11.))
+                    .font_family(theme::MONO)
+                    .hover(|chip| chip.bg(rgb(theme::HOVER)))
+                    .on_click(move |_, window, cx| {
+                        window.dispatch_action(action.boxed_clone(), cx);
+                    })
+                    .child(div().text_color(rgb(theme::ACCENT)).child(key.to_string()))
+                    .child(div().text_color(rgb(color)).child(name))
+            });
+        div()
+            .min_w_0()
+            .flex_1()
+            .flex()
+            .items_center()
+            .overflow_hidden()
+            .when(self.view.resource.namespaced, |list| list.children(chips))
+    }
+
     pub(super) fn render_header(&self) -> impl IntoElement + use<> {
         let field = |id: &'static str,
                      glyph: Icon,
@@ -76,7 +123,7 @@ impl Session {
                 Icon::Wheel,
                 cluster_color(&self.context),
                 self.context.clone(),
-                ("Switch cluster", "⇧C"),
+                ("Switch cluster", ":ctx"),
                 SwitchContext.boxed_clone(),
             ))
             .child(field(
@@ -84,10 +131,10 @@ impl Session {
                 Icon::Folder,
                 theme::PINK,
                 namespace.to_string(),
-                ("Switch namespace", "n"),
+                ("Switch namespace", "⌘N"),
                 SwitchNamespace.boxed_clone(),
             ))
-            .child(div().flex_1())
+            .child(self.render_favorites())
             .child(
                 div()
                     .flex_none()

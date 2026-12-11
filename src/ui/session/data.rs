@@ -31,7 +31,9 @@ impl Session {
                 }
             };
             this.update(cx, |this, cx| {
-                this.view.query.namespace = Some(cluster.default_namespace().to_string());
+                let namespace = cluster.default_namespace().to_string();
+                this.remember_namespace(namespace.clone());
+                this.view.query.namespace = Some(namespace);
                 this.connection = Connection::Ready(cluster.clone());
                 this.reload(cx);
             })

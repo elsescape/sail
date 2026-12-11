@@ -4,8 +4,10 @@ use super::Resource;
 pub struct CatalogEntry {
     pub section: &'static str,
     pub label: &'static str,
-    /// Keystrokes that open the resource, in GPUI key binding syntax.
+    /// The shortcut that opens the resource in GPUI key binding syntax, if it has one.
     pub keys: &'static str,
+    /// What to type after `:` to open it, as in k9s.
+    pub alias: &'static str,
     group: &'static str,
     version: &'static str,
     plural: &'static str,
@@ -32,11 +34,12 @@ impl CatalogEntry {
 }
 
 macro_rules! catalog {
-    ($($section:literal { $($keys:literal $label:literal $gv:literal $plural:literal $kind:literal $short:literal $namespaced:literal;)* })*) => {
+    ($($section:literal { $($keys:literal $alias:literal $label:literal $gv:literal $plural:literal $kind:literal $short:literal $namespaced:literal;)* })*) => {
         &[$($(CatalogEntry {
             section: $section,
             label: $label,
             keys: $keys,
+            alias: $alias,
             group: split_group_version($gv).0,
             version: split_group_version($gv).1,
             plural: $plural,
@@ -62,33 +65,33 @@ const fn split_group_version(group_version: &str) -> (&str, &str) {
 
 pub static CATALOG: &[CatalogEntry] = catalog! {
     "Workloads" {
-        "1" "Pods" "v1" "pods" "Pod" "po" true;
-        "2" "Deployments" "apps/v1" "deployments" "Deployment" "deploy" true;
-        "3" "StatefulSets" "apps/v1" "statefulsets" "StatefulSet" "sts" true;
-        "4" "DaemonSets" "apps/v1" "daemonsets" "DaemonSet" "ds" true;
-        "5" "Jobs" "batch/v1" "jobs" "Job" "" true;
-        "6" "CronJobs" "batch/v1" "cronjobs" "CronJob" "cj" true;
-        "g r" "ReplicaSets" "apps/v1" "replicasets" "ReplicaSet" "rs" true;
-        "g h" "Autoscalers" "autoscaling/v2" "horizontalpodautoscalers" "HorizontalPodAutoscaler" "hpa" true;
+        "alt-1" "po" "Pods" "v1" "pods" "Pod" "po" true;
+        "alt-2" "dp" "Deployments" "apps/v1" "deployments" "Deployment" "deploy" true;
+        "alt-3" "sts" "StatefulSets" "apps/v1" "statefulsets" "StatefulSet" "sts" true;
+        "alt-4" "ds" "DaemonSets" "apps/v1" "daemonsets" "DaemonSet" "ds" true;
+        "alt-5" "job" "Jobs" "batch/v1" "jobs" "Job" "" true;
+        "alt-6" "cj" "CronJobs" "batch/v1" "cronjobs" "CronJob" "cj" true;
+        "" "rs" "ReplicaSets" "apps/v1" "replicasets" "ReplicaSet" "rs" true;
+        "" "hpa" "Autoscalers" "autoscaling/v2" "horizontalpodautoscalers" "HorizontalPodAutoscaler" "hpa" true;
     }
     "Network" {
-        "7" "Services" "v1" "services" "Service" "svc" true;
-        "8" "Ingresses" "networking.k8s.io/v1" "ingresses" "Ingress" "ing" true;
-        "g p" "EndpointSlices" "discovery.k8s.io/v1" "endpointslices" "EndpointSlice" "" true;
+        "alt-7" "svc" "Services" "v1" "services" "Service" "svc" true;
+        "alt-8" "ing" "Ingresses" "networking.k8s.io/v1" "ingresses" "Ingress" "ing" true;
+        "" "eps" "EndpointSlices" "discovery.k8s.io/v1" "endpointslices" "EndpointSlice" "" true;
     }
     "Config" {
-        "9" "ConfigMaps" "v1" "configmaps" "ConfigMap" "cm" true;
-        "g s" "Secrets" "v1" "secrets" "Secret" "" true;
-        "g a" "ServiceAccounts" "v1" "serviceaccounts" "ServiceAccount" "sa" true;
+        "alt-9" "cm" "ConfigMaps" "v1" "configmaps" "ConfigMap" "cm" true;
+        "" "sec" "Secrets" "v1" "secrets" "Secret" "" true;
+        "" "sa" "ServiceAccounts" "v1" "serviceaccounts" "ServiceAccount" "sa" true;
     }
     "Storage" {
-        "g v" "Volume Claims" "v1" "persistentvolumeclaims" "PersistentVolumeClaim" "pvc" true;
-        "g w" "Volumes" "v1" "persistentvolumes" "PersistentVolume" "pv" false;
+        "" "pvc" "Volume Claims" "v1" "persistentvolumeclaims" "PersistentVolumeClaim" "pvc" true;
+        "" "pv" "Volumes" "v1" "persistentvolumes" "PersistentVolume" "pv" false;
     }
     "Cluster" {
-        "g n" "Namespaces" "v1" "namespaces" "Namespace" "ns" false;
-        "g o" "Nodes" "v1" "nodes" "Node" "no" false;
-        "g e" "Events" "v1" "events" "Event" "ev" true;
+        "" "ns" "Namespaces" "v1" "namespaces" "Namespace" "ns" false;
+        "" "no" "Nodes" "v1" "nodes" "Node" "no" false;
+        "" "ev" "Events" "v1" "events" "Event" "ev" true;
     }
 };
 
@@ -97,8 +100,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn catalog_keys_are_unique() {
-        let mut keys: Vec<_> = CATALOG.iter().map(|entry| entry.keys).collect();
+    fn catalog_aliases_are_unique() {
+        let mut keys: Vec<_> = CATALOG.iter().map(|entry| entry.alias).collect();
         keys.sort_unstable();
         let count = keys.len();
         keys.dedup();

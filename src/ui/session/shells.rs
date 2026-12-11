@@ -19,6 +19,8 @@ use crate::{
 /// A shell in a pod. It stays open while the user looks at something else.
 pub(super) struct Shell {
     pub(super) object: ObjectRef,
+    /// Whether this is what the container runs, rather than a shell beside it.
+    pub(super) is_attached: bool,
     pub(super) terminal: Entity<Terminal>,
     /// What the pane was like before, to go back to.
     replaced: BottomState,
@@ -41,18 +43,38 @@ impl Session {
         if self.question.is_some() || self.is_filtering(window, cx) {
             return;
         }
+        self.open_terminal(false, window, cx);
+    }
+
+    /// Connects to what the selected container runs.
+    pub(super) fn attach(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view.resource.has_shell()
+            && self.question.is_none()
+            && !self.is_filtering(window, cx)
+        {
+            self.open_terminal(true, window, cx);
+        }
+    }
+
+    fn open_terminal(&mut self, is_attached: bool, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(cluster), Some(object)) = (self.cluster(), self.selected_object()) else {
             return;
         };
-        let open = self
-            .shells
-            .iter()
-            .find(|shell| shell.object == object && shell.terminal.read(cx).is_running());
+        let open = self.shells.iter().find(|shell| {
+            shell.object == object
+                && shell.is_attached == is_attached
+                && shell.terminal.read(cx).is_running()
+        });
         if let Some(shell) = open {
             self.show_shell(shell.terminal.entity_id(), window, cx);
             return;
         }
-        let process = match Process::start(cluster.shell(&object)) {
+        let command = if is_attached {
+            cluster.attach(&object)
+        } else {
+            cluster.shell(&object)
+        };
+        let process = match Process::start(command) {
             Ok(process) => process,
             Err(error) => {
                 self.notify_user(format!("cannot open a shell: {error}"), true, cx);
@@ -75,6 +97,7 @@ impl Session {
         };
         self.shells.push(Shell {
             object,
+            is_attached,
             terminal,
             replaced,
             _subscription: subscription,

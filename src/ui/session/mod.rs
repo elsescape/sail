@@ -8,8 +8,10 @@ mod data;
 mod dividers;
 mod edit;
 mod explorer;
+mod forwards;
 mod header;
 mod hints;
+mod jump;
 mod navigation;
 mod panes;
 mod rows;
@@ -25,13 +27,13 @@ use gpui::{
 use self::{
     bottom::{BottomSize, BottomState, BottomTab},
     changes::{Notice, Question},
+    forwards::Forwards,
     navigation::{HistoryEntry, View},
     panes::Pane,
     rows::RowKey,
     shells::Shell,
 };
 use super::{
-    commands::*,
     components::text_input::{self, TextInput},
     detail::Detail,
     logs::Logs,
@@ -53,6 +55,10 @@ pub struct Session {
 
     view: View,
     history: Vec<HistoryEntry>,
+    /// Views that the user went back from, the next one last.
+    future: Vec<HistoryEntry>,
+    /// Namespaces that were used before, each with a key of its own.
+    favorites: Vec<String>,
     table: Table,
     /// Positions in `table.rows` that pass the filter.
     visible: Vec<usize>,
@@ -62,6 +68,8 @@ pub struct Session {
     selected_key: Option<RowKey>,
     sort: Option<SortOrder>,
     wide: bool,
+    /// Whether to list only what is in trouble.
+    faults_only: bool,
     loading: bool,
     error: Option<SharedString>,
     question: Option<Question>,
@@ -75,6 +83,7 @@ pub struct Session {
     pane: Pane,
     bottom_size: BottomSize,
     shells: Vec<Shell>,
+    forwards: Forwards,
     /// What the bottom pane shows, if that makes sense for what is selected.
     preferred_tab: BottomTab,
     /// What the bottom pane was like before editing, to go back to.
@@ -94,6 +103,12 @@ impl Session {
             this.update_rows(cx);
         })
         .detach();
+        // Nothing is dropped on quitting, which would leave programs running.
+        cx.on_app_quit(|this, _| {
+            this.forwards.clear();
+            async {}
+        })
+        .detach();
         let mut session = Self {
             focus_handle: cx.focus_handle(),
             context,
@@ -105,6 +120,8 @@ impl Session {
                 origin: None,
             },
             history: Vec::new(),
+            future: Vec::new(),
+            favorites: vec!["default".into()],
             table: Table::default(),
             visible: Vec::new(),
             column_widths: Vec::new(),
@@ -112,6 +129,7 @@ impl Session {
             selected_key: None,
             sort: None,
             wide: false,
+            faults_only: false,
             loading: true,
             error: None,
             question: None,
@@ -124,6 +142,7 @@ impl Session {
             pane: Pane::Table,
             bottom_size: BottomSize::Collapsed,
             shells: Vec::new(),
+            forwards: Forwards::default(),
             preferred_tab: BottomTab::Logs,
             before_edit: None,
             active: false,
@@ -191,7 +210,7 @@ impl Render for Session {
             || self.is_editing(window, cx);
         let root = div()
             .track_focus(&self.focus_handle)
-            .when(!typing, |session| session.key_context(SESSION_CONTEXT))
+            .when(!typing, |session| session.key_context(self.key_context()))
             .relative()
             .size_full()
             .flex()

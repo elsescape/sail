@@ -8,6 +8,9 @@ use crate::{
     ui::{detail::Detail, logs::Logs, manifest::Manifest},
 };
 
+/// How many namespaces have a key of their own.
+const MAX_FAVORITES: usize = 9;
+
 /// What the table lists.
 #[derive(Clone)]
 pub(super) struct View {
@@ -70,25 +73,70 @@ impl Session {
     }
 
     pub(super) fn navigate(&mut self, view: View, cx: &mut Context<Self>) {
-        let previous = std::mem::replace(&mut self.view, view);
-        self.history.push(HistoryEntry {
-            view: previous,
-            filter: self.filter.read(cx).text().to_string(),
-            selected: self.selected_key.take(),
-        });
+        if view.origin.is_none()
+            && let Some(namespace) = &view.query.namespace
+        {
+            self.remember_namespace(namespace.clone());
+        }
+        let current = self.leave_view(cx);
+        self.history.push(current);
+        self.future.clear();
+        self.view = view;
         self.filter.update(cx, |filter, cx| filter.set_text("", cx));
         self.reset_table(cx);
     }
 
-    pub(super) fn go_back(&mut self, cx: &mut Context<Self>) {
-        let Some(entry) = self.history.pop() else {
-            return;
-        };
+    /// Gives a namespace a key of its own.
+    pub(super) fn remember_namespace(&mut self, namespace: String) {
+        if !self.favorites.contains(&namespace) {
+            if self.favorites.len() == MAX_FAVORITES {
+                self.favorites.remove(0);
+            }
+            self.favorites.push(namespace);
+        }
+    }
+
+    /// What to remember of the current view.
+    fn leave_view(&mut self, cx: &mut Context<Self>) -> HistoryEntry {
+        HistoryEntry {
+            view: self.view.clone(),
+            filter: self.filter.read(cx).text().to_string(),
+            selected: self.selected_key.take(),
+        }
+    }
+
+    fn return_to(&mut self, entry: HistoryEntry, cx: &mut Context<Self>) {
         self.view = entry.view;
         self.selected_key = entry.selected;
         self.filter
             .update(cx, |filter, cx| filter.set_text(entry.filter, cx));
         self.reset_table(cx);
+    }
+
+    pub(super) fn go_back(&mut self, cx: &mut Context<Self>) {
+        if let Some(entry) = self.history.pop() {
+            let current = self.leave_view(cx);
+            self.future.push(current);
+            self.return_to(entry, cx);
+        }
+    }
+
+    pub(super) fn go_forward(&mut self, cx: &mut Context<Self>) {
+        if let Some(entry) = self.future.pop() {
+            let current = self.leave_view(cx);
+            self.history.push(current);
+            self.return_to(entry, cx);
+        }
+    }
+
+    /// Switches back and forth between two views.
+    pub(super) fn go_to_last_view(&mut self, cx: &mut Context<Self>) {
+        if let Some(entry) = self.history.pop() {
+            let current = self.leave_view(cx);
+            self.history.push(current);
+            self.future.clear();
+            self.return_to(entry, cx);
+        }
     }
 
     pub(super) fn reset_table(&mut self, cx: &mut Context<Self>) {
@@ -109,8 +157,7 @@ impl Session {
 
     /// Opens what is inside the selected object, the way k9s does on enter.
     pub(super) fn open_selected(&mut self, cx: &mut Context<Self>) {
-        let (Some(object), Some(cluster)) = (self.selected_object(), self.cluster().cloned())
-        else {
+        let Some(object) = self.selected_object() else {
             return;
         };
         let origin = format!("{}/{}", object.resource.plural, object.name);
@@ -141,28 +188,43 @@ impl Session {
                 self.navigate(inside(CATALOG[0].resource(), query), cx);
             }
             _ if object.resource.selects_pods() => {
-                self.opening = Some(cx.spawn(async move |this, cx| {
-                    let namespace = object.namespace.clone();
-                    let selector =
-                        k8s::spawn(async move { cluster.pod_selector(&object).await }).await;
-                    this.update(cx, |this, cx| match selector {
-                        Ok(selector) => {
-                            let query = ListQuery {
-                                namespace,
-                                label_selector: Some(selector),
-                                ..Default::default()
-                            };
-                            this.navigate(inside(CATALOG[0].resource(), query), cx);
-                        }
-                        Err(error) => {
-                            this.error = Some(format!("{error:#}").into());
-                            cx.notify();
-                        }
-                    })
-                    .ok();
-                }));
+                self.open_selected_by_selector(CATALOG[0].resource(), cx);
             }
             _ => self.focus_pane(Pane::Detail, cx),
         }
+    }
+
+    /// Lists what the selected object selects by label.
+    pub(super) fn open_selected_by_selector(&mut self, resource: Resource, cx: &mut Context<Self>) {
+        let (Some(object), Some(cluster)) = (self.selected_object(), self.cluster().cloned())
+        else {
+            return;
+        };
+        let origin = format!("{}/{}", object.resource.plural, object.name);
+        self.opening = Some(cx.spawn(async move |this, cx| {
+            let namespace = object.namespace.clone();
+            let selector = k8s::spawn(async move { cluster.pod_selector(&object).await }).await;
+            this.update(cx, |this, cx| match selector {
+                Ok(selector) => {
+                    let query = ListQuery {
+                        namespace,
+                        label_selector: Some(selector),
+                        ..Default::default()
+                    };
+                    let origin = Some(origin.into());
+                    let view = View {
+                        resource,
+                        query,
+                        origin,
+                    };
+                    this.navigate(view, cx);
+                }
+                Err(error) => {
+                    this.error = Some(format!("{error:#}").into());
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
     }
 }

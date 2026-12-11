@@ -2,8 +2,8 @@
 
 use gpui::{Action, App, Window, div, prelude::*, rgb};
 
-use super::Session;
-use crate::k8s::Change;
+use super::{Pane, Session, bottom::BottomTab};
+use crate::k8s::{Change, LogRange};
 use crate::ui::{commands::*, theme};
 
 type Hint = (&'static str, &'static str, Box<dyn Action>);
@@ -29,10 +29,7 @@ fn editor_hints() -> Vec<Hint> {
 fn hints() -> Vec<Hint> {
     vec![
         (":", "resource", SwitchResource.boxed_clone()),
-        ("n", "namespace", SwitchNamespace.boxed_clone()),
-        ("0", "all namespaces", AllNamespaces.boxed_clone()),
         ("/", "filter", StartFilter.boxed_clone()),
-        ("⌘F", "find", Find.boxed_clone()),
         ("⏎", "open", Confirm.boxed_clone()),
         ("esc", "back", Cancel.boxed_clone()),
         ("d", "describe", ShowDescribe.boxed_clone()),
@@ -41,14 +38,58 @@ fn hints() -> Vec<Hint> {
         ("e", "edit", EditObject.boxed_clone()),
         ("x", "decode", ToggleDecoded.boxed_clone()),
         ("l", "logs", ToggleLogs.boxed_clone()),
-        ("r", "restart", Restart.boxed_clone()),
+        ("p", "previous", TogglePreviousLogs.boxed_clone()),
         ("s", "shell", OpenShell.boxed_clone()),
+        ("a", "attach", Attach.boxed_clone()),
         ("s", "scale", Scale.boxed_clone()),
+        ("r", "restart", Restart.boxed_clone()),
+        ("z", "replicasets", ShowReplicaSets.boxed_clone()),
+        ("o", "node", ShowNode.boxed_clone()),
+        ("u", "use", UseNamespace.boxed_clone()),
+        ("⇧F", "forward", ForwardPort.boxed_clone()),
         ("⌃D", "delete", Delete.boxed_clone()),
         ("⌃K", "kill", Kill.boxed_clone()),
-        ("⌘P", "commands", ShowCommands.boxed_clone()),
+        ("?", "help", ShowCommands.boxed_clone()),
     ]
 }
+
+/// What works while reading text.
+fn text_hints(is_logs: bool) -> Vec<Hint> {
+    let mut hints: Vec<Hint> = vec![
+        ("esc", "back", Cancel.boxed_clone()),
+        ("/", "find", Find.boxed_clone()),
+        ("n", "next match", FindNext.boxed_clone()),
+        ("⇧N", "previous match", FindPrevious.boxed_clone()),
+        ("c", "copy", CopyDetail.boxed_clone()),
+        ("⇧Z", "fold", ToggleFolds.boxed_clone()),
+    ];
+    if is_logs {
+        hints.pop();
+        hints.extend(
+            LogRange::ALL
+                .iter()
+                .zip(LOG_KEYS)
+                .enumerate()
+                .map(|(ix, (_, (key, label)))| -> Hint {
+                    (key, label, Box::new(ShowLogRange(ix)))
+                }),
+        );
+        hints.push(("t", "timestamps", ToggleTimestamps.boxed_clone()));
+    }
+    hints.push(("?", "help", ShowCommands.boxed_clone()));
+    hints
+}
+
+/// The keys of the ranges of logs.
+const LOG_KEYS: [(&str, &str); LogRange::ALL.len()] = [
+    ("0", "tail"),
+    ("1", "head"),
+    ("2", "1m"),
+    ("3", "5m"),
+    ("4", "15m"),
+    ("5", "30m"),
+    ("6", "1h"),
+];
 
 impl Session {
     pub(super) fn render_hints(&self, window: &Window, cx: &App) -> impl IntoElement + use<> {
@@ -57,15 +98,23 @@ impl Session {
             shell_hints()
         } else if self.is_editing(window, cx) {
             editor_hints()
+        } else if self.pane != Pane::Table {
+            let is_logs = self.pane == Pane::Bottom && self.visible_tab() == Some(BottomTab::Logs);
+            text_hints(is_logs)
         } else {
             hints()
         };
         let hints = hints.into_iter().filter(|(keys, label, _)| match *keys {
             "x" => resource.is_secret(),
-            "l" => resource.has_logs(),
+            "l" | "p" => resource.has_logs(),
+            "a" => resource.has_shell(),
+            "z" => resource.qualified_name() == "deployments.apps",
+            "o" => resource.qualified_name() == "pods",
+            "u" => resource.qualified_name() == "namespaces",
             "r" => resource.can_change(Change::Restart),
             "s" if *label == "shell" => resource.has_shell(),
             "s" => resource.can_change(Change::Scale(0)),
+            "⇧F" => resource.can_forward(),
             "⌃D" => resource.can_change(Change::Delete),
             "⌃K" => resource.can_change(Change::Kill),
             _ => true,

@@ -6,7 +6,6 @@ use super::{Session, panes::strip};
 use crate::{
     k8s::CATALOG,
     ui::{
-        commands::display_keys,
         components::{icon, icon_button, tooltip},
         resource_style::{resource_icon, section_color},
         theme,
@@ -75,7 +74,7 @@ impl Session {
                             .font_family(theme::MONO)
                             .text_size(theme::scaled(11.))
                             .text_color(rgb(theme::MUTED))
-                            .child(display_keys(entry.keys)),
+                            .child(format!(":{}", entry.alias)),
                     ),
             );
         }
@@ -108,7 +107,7 @@ impl Session {
                     .when(resource.qualified_name() == current, |button| {
                         button.bg(rgb(theme::SELECTED_INACTIVE))
                     })
-                    .tooltip(tooltip(entry.label, display_keys(entry.keys)))
+                    .tooltip(tooltip(entry.label, format!(":{}", entry.alias)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.open_resource(CATALOG[ix].resource(), None, cx);
                     }))

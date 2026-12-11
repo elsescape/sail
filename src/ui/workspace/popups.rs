@@ -79,6 +79,10 @@ impl Workspace {
                 let mut aliases = resource.short_names.clone();
                 aliases.push(resource.singular.clone());
                 aliases.push(resource.qualified_name());
+                let entry = CATALOG
+                    .iter()
+                    .find(|entry| entry.resource().qualified_name() == resource.qualified_name());
+                aliases.extend(entry.map(|entry| entry.alias.to_string()));
                 let item = PickerItem {
                     icon: Some(resource_icon(resource)),
                     title: resource.plural.clone().into(),
@@ -104,6 +108,12 @@ impl Workspace {
             "switch cluster",
             "ctx",
             SwitchContext.boxed_clone(),
+        ));
+        items.push(command(
+            "portforwards",
+            "forwarded ports",
+            "pf",
+            ShowForwards.boxed_clone(),
         ));
         items.push(command("quit", "quit Sail", "q", Quit.boxed_clone()));
         self.show_popup(

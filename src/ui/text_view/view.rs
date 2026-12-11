@@ -44,7 +44,7 @@ pub fn fold_button<T: 'static>(
     let view = view.clone();
     folds.can_fold_any().then(|| {
         icon_button("fold", glyph, theme::MUTED)
-            .tooltip(tooltip(label, "z"))
+            .tooltip(tooltip(label, "⇧Z"))
             .on_click(move |_, _, cx| view.update(cx, TextView::toggle_folds))
     })
 }

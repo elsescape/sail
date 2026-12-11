@@ -9,10 +9,14 @@ pub use self::{
     actions::*,
     keymap::{bind_keys, display_keys},
 };
-use crate::k8s::CATALOG;
+use crate::k8s::{CATALOG, LogRange};
 
 pub const WORKSPACE_CONTEXT: &str = "Workspace";
 pub const SESSION_CONTEXT: &str = "Session";
+/// Added while the details or the bottom pane are focused, where some keys mean something else.
+pub const TEXT_CONTEXT: &str = "TextPane";
+/// Added while the logs are focused.
+pub const LOGS_CONTEXT: &str = "LogsPane";
 
 /// An action the user can find in the command palette.
 pub struct Command {
@@ -32,7 +36,7 @@ impl Command {
 
     /// Whether the command acts on the current session.
     pub fn needs_session(&self) -> bool {
-        self.context == SESSION_CONTEXT
+        self.context != WORKSPACE_CONTEXT
     }
 }
 
@@ -45,18 +49,18 @@ pub fn commands() -> Vec<Command> {
             context: WORKSPACE_CONTEXT,
         }
     }
+    fn within(context: &'static str, command: Command) -> Command {
+        Command { context, ..command }
+    }
     fn session(label: &str, keys: &[&'static str], action: impl Action) -> Command {
-        Command {
-            context: SESSION_CONTEXT,
-            ..app(label, keys, action)
-        }
+        within(SESSION_CONTEXT, app(label, keys, action))
     }
 
     let mut commands = vec![
-        session("Switch resource…", &[":"], SwitchResource),
-        session("Switch namespace…", &["n"], SwitchNamespace),
+        session("Switch resource…", &[":", "ctrl-a"], SwitchResource),
+        session("Switch namespace…", &["cmd-n"], SwitchNamespace),
         session("Show all namespaces", &["0"], AllNamespaces),
-        session("Switch cluster in this tab…", &["shift-c"], SwitchContext),
+        session("Switch cluster in this tab…", &[], SwitchContext),
         app("New tab…", &["cmd-t"], NewTab),
         session("Duplicate tab", &["cmd-d"], DuplicateTab),
         session("Close tab", &["cmd-w"], CloseTab),
@@ -64,9 +68,18 @@ pub fn commands() -> Vec<Command> {
         session("Previous tab", &["ctrl-shift-tab", "cmd-{"], PreviousTab),
         session("Filter rows", &["/"], StartFilter),
         session("Find in text", &["cmd-f"], Find),
+        session("Show only what is in trouble", &["ctrl-z"], ToggleFaults),
+        session("Previous view", &["["], PreviousView),
+        session("Next view", &["]"], NextView),
+        session("Last view", &["-"], LastView),
+        session("Jump to owner", &["shift-j"], JumpToOwner),
+        session("Show the node of a pod", &["o"], ShowNode),
+        session("Show replica sets", &["z"], ShowReplicaSets),
+        session("Warp to namespace", &["w"], WarpToNamespace),
+        session("Use namespace", &["u"], UseNamespace),
         session("Find next", &["cmd-g"], FindNext),
         session("Find previous", &["cmd-shift-g"], FindPrevious),
-        session("Fold or unfold text", &["z"], ToggleFolds),
+        session("Fold or unfold text", &["shift-z"], ToggleFolds),
         session("Refresh", &["cmd-r", "ctrl-r"], Refresh),
         session("Show describe", &["d"], ShowDescribe),
         session("Show events", &["v"], ShowEvents),
@@ -75,33 +88,74 @@ pub fn commands() -> Vec<Command> {
         session("Edit YAML", &["e"], EditObject),
         session("Save edited YAML…", &["cmd-s"], SaveEdit),
         session("Toggle logs", &["l"], ToggleLogs),
+        session("Toggle previous logs", &["p"], TogglePreviousLogs),
         session("Zoom bottom pane", &[], ZoomBottom),
         // Pods have shells and workloads scale, so these can share a key.
         session("Open shell", &["s"], OpenShell),
+        session("Attach to container", &["a"], Attach),
         session("Switch between table and shell", &["ctrl-`"], SwitchToShell),
+        session("Forward port…", &["shift-f"], ForwardPort),
+        session("Show forwarded ports", &["f"], ShowForwards),
         session("Restart…", &["r"], Restart),
         session("Scale…", &["s"], Scale),
         session("Delete…", &["ctrl-d"], Delete),
         session("Kill pod…", &["ctrl-k"], Kill),
         session("Copy selected text, or name", &["cmd-c"], CopySelection),
         session("Copy name", &["c"], CopyName),
+        session("Copy namespace", &["n"], CopyNamespace),
         session("Select all text", &["cmd-a"], SelectAll),
         session("Copy all text", &["cmd-shift-c"], CopyDetail),
         session("Sort by name", &["shift-n"], SortByName),
         session("Sort by age", &["shift-a"], SortByAge),
         session("Sort by status", &["shift-s"], SortByStatus),
-        session("Reverse sort order", &["shift-r"], ReverseSort),
-        session("Toggle wide columns", &["w"], ToggleWide),
+        session("Sort by namespace", &["shift-p"], SortByNamespace),
+        session("Sort by readiness", &["shift-r"], SortByReady),
+        session("Sort by restarts", &["shift-t"], SortByRestarts),
+        session("Sort by IP", &["shift-i"], SortByIp),
+        session("Reverse sort order", &[], ReverseSort),
+        session("Toggle wide columns", &["ctrl-w"], ToggleWide),
         session("Collapse or expand explorer", &["cmd-b"], ToggleExplorer),
         session("Collapse or expand details", &["cmd-i"], ToggleDetail),
     ];
     commands.extend(CATALOG.iter().enumerate().map(|(ix, entry)| {
-        session(
-            &format!("Go to {}", entry.label),
-            &[entry.keys],
-            OpenCatalogEntry(ix),
-        )
+        let keys = [entry.keys];
+        let keys = if entry.keys.is_empty() {
+            &[][..]
+        } else {
+            &keys
+        };
+        let label = format!("Go to {} (:{})", entry.label, entry.alias);
+        session(&label, keys, OpenCatalogEntry(ix))
     }));
+    // Last, as they come before the others where they apply.
+    let text = |label: &str, key, action: Box<dyn Action>| Command {
+        label: label.into(),
+        action,
+        keys: vec![key],
+        context: TEXT_CONTEXT,
+    };
+    commands.push(text("Next match", "n", FindNext.boxed_clone()));
+    commands.push(text(
+        "Previous match",
+        "shift-n",
+        FindPrevious.boxed_clone(),
+    ));
+    commands.push(text("Copy text", "c", CopyDetail.boxed_clone()));
+    const KEYS: [&str; LogRange::ALL.len()] = ["0", "1", "2", "3", "4", "5", "6"];
+    commands.extend(
+        LogRange::ALL
+            .iter()
+            .zip(KEYS)
+            .enumerate()
+            .map(|(ix, (range, key))| {
+                let label = format!("Show logs: {}", range.label());
+                within(LOGS_CONTEXT, app(&label, &[key], ShowLogRange(ix)))
+            }),
+    );
+    commands.push(within(
+        LOGS_CONTEXT,
+        app("Toggle timestamps of logs", &["t"], ToggleTimestamps),
+    ));
     commands.push(app("Zoom in", &["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn));
     commands.push(app("Zoom out", &["cmd--"], ZoomOut));
     commands.push(app("Reset zoom", &["cmd-0"], ResetZoom));

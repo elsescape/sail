@@ -4,7 +4,7 @@ use gpui::{App, ClipboardItem, Context, Div, Entity, Focusable, InteractiveEleme
 
 use super::{Connection, Pane, Session};
 use crate::{
-    k8s::{CATALOG, Change},
+    k8s::{CATALOG, Change, LogRange},
     settings,
     ui::{
         commands::*,
@@ -43,19 +43,55 @@ impl Session {
             .on_action(cx.listener(|this, _: &ShowEvents, _, cx| {
                 this.show_detail(Mode::Events, cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleYaml, _, cx| {
-                this.toggle_manifest(manifest::Mode::Yaml, cx);
+            .on_action(cx.listener(|this, _: &ToggleYaml, window, cx| {
+                this.toggle_manifest(manifest::Mode::Yaml, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleDecoded, _, cx| {
-                this.toggle_manifest(manifest::Mode::Decoded, cx);
+            .on_action(cx.listener(|this, _: &ToggleDecoded, window, cx| {
+                this.toggle_manifest(manifest::Mode::Decoded, window, cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(cx)))
+            .on_action(cx.listener(|this, _: &ToggleLogs, _, cx| this.toggle_logs(false, cx)))
+            .on_action(cx.listener(|this, _: &TogglePreviousLogs, _, cx| {
+                this.toggle_logs(true, cx);
+            }))
+            .on_action(cx.listener(|this, range: &ShowLogRange, _, cx| {
+                this.change_logs(|options| options.range = LogRange::ALL[range.0], cx);
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTimestamps, _, cx| {
+                this.change_logs(|options| options.timestamps = !options.timestamps, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowForwards, _, cx| this.show_forwards(cx)))
+            .on_action(cx.listener(|this, _: &ToggleFaults, _, cx| {
+                this.faults_only = !this.faults_only;
+                this.update_rows(cx);
+            }))
+            .on_action(cx.listener(|this, _: &PreviousView, _, cx| this.go_back(cx)))
+            .on_action(cx.listener(|this, _: &NextView, _, cx| this.go_forward(cx)))
+            .on_action(cx.listener(|this, _: &LastView, _, cx| this.go_to_last_view(cx)))
+            .on_action(cx.listener(|this, _: &JumpToOwner, _, cx| this.jump_to_owner(cx)))
+            .on_action(cx.listener(|this, _: &ShowNode, _, cx| this.show_node(cx)))
+            .on_action(cx.listener(|this, _: &ShowReplicaSets, _, cx| {
+                this.show_replica_sets(cx);
+            }))
+            .on_action(cx.listener(|this, _: &WarpToNamespace, _, cx| {
+                this.warp_to_namespace(cx);
+            }))
+            .on_action(cx.listener(|this, _: &UseNamespace, _, cx| this.use_namespace(cx)))
+            .on_action(
+                cx.listener(|this, favorite: &OpenFavoriteNamespace, _, cx| {
+                    this.open_favorite_namespace(favorite.0, cx);
+                }),
+            )
+            .on_action(cx.listener(|this, _: &CopyNamespace, _, cx| this.copy_namespace(cx)))
+            .on_action(cx.listener(|this, _: &Attach, window, cx| this.attach(window, cx)))
             .on_action(cx.listener(|this, _: &ZoomBottom, window, cx| {
                 this.toggle_zoomed_bottom(window, cx);
             }))
             .on_action(cx.listener(Self::open_shell))
             .on_action(cx.listener(|this, _: &SwitchToShell, window, cx| {
                 this.switch_to_shell(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ForwardPort, window, cx| {
+                this.forward_selected(window, cx);
             }))
             .on_action(cx.listener(|this, _: &Delete, window, cx| {
                 this.ask_to_change(Change::Delete, window, cx);
@@ -76,6 +112,14 @@ impl Session {
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
             .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))
             .on_action(cx.listener(|this, _: &SortByStatus, _, cx| this.sort_by("STATUS", cx)))
+            .on_action(cx.listener(|this, _: &SortByNamespace, _, cx| {
+                this.sort_by("NAMESPACE", cx);
+            }))
+            .on_action(cx.listener(|this, _: &SortByReady, _, cx| this.sort_by("READY", cx)))
+            .on_action(cx.listener(|this, _: &SortByRestarts, _, cx| {
+                this.sort_by("RESTARTS", cx);
+            }))
+            .on_action(cx.listener(|this, _: &SortByIp, _, cx| this.sort_by("IP", cx)))
             .on_action(cx.listener(|this, _: &ReverseSort, _, cx| this.reverse_sort(cx)))
             .on_action(cx.listener(|this, _: &ToggleWide, _, cx| {
                 this.wide = !this.wide;
@@ -138,12 +182,12 @@ impl Session {
         for text in self.texts(cx) {
             text.update(cx, TextView::clear_selection);
         }
-        if filtering || !self.filter.read(cx).text().is_empty() {
-            self.filter.update(cx, |filter, cx| filter.set_text("", cx));
-        } else if self.pane == Pane::Table {
-            self.go_back(cx);
-        } else {
+        if !filtering && self.pane != Pane::Table {
             self.focus_pane(Pane::Table, cx);
+        } else if filtering || !self.filter.read(cx).text().is_empty() {
+            self.filter.update(cx, |filter, cx| filter.set_text("", cx));
+        } else {
+            self.go_back(cx);
         }
     }
 
@@ -215,6 +259,13 @@ impl Session {
     pub(super) fn copy_name(&mut self, _: &CopyName, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(row) = self.selected_row() {
             cx.write_to_clipboard(ClipboardItem::new_string(row.name.clone()));
+        }
+    }
+
+    fn copy_namespace(&mut self, cx: &mut Context<Self>) {
+        let namespace = self.selected_object().and_then(|object| object.namespace);
+        if let Some(namespace) = namespace {
+            cx.write_to_clipboard(ClipboardItem::new_string(namespace));
         }
     }
 
