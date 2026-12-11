@@ -37,6 +37,8 @@ pub const DEBOUNCE: Duration = Duration::from_millis(200);
 const MAX_LINES: usize = 20_000;
 /// How many more there may be before the oldest are dropped, as that is slow.
 const SPARE_LINES: usize = 2_000;
+/// How much of a growing text to keep when it gets to twice that, as lines may be long.
+const MAX_BYTES: usize = 16 << 20;
 /// How long the copy button confirms that it worked.
 const COPIED_NOTICE: Duration = Duration::from_millis(1500);
 
@@ -171,14 +173,23 @@ impl TextView {
 
     /// Returns how many lines were dropped.
     fn drop_old_lines(&mut self) -> usize {
-        if self.lines.len() <= MAX_LINES + SPARE_LINES {
+        let Content::Text(text) = &mut self.content else {
+            return 0;
+        };
+        let mut dropped = 0;
+        if self.lines.len() > MAX_LINES + SPARE_LINES {
+            dropped = self.lines.len() - MAX_LINES;
+        }
+        if text.len() > 2 * MAX_BYTES {
+            let excess = &text.as_bytes()[..text.len() - MAX_BYTES];
+            dropped = dropped.max(excess.iter().filter(|&&byte| byte == b'\n').count());
+        }
+        let dropped = dropped.min(self.lines.len());
+        if dropped == 0 {
             return 0;
         }
-        let dropped = self.lines.len() - MAX_LINES;
         self.lines.drain(..dropped);
-        if let Content::Text(text) = &mut self.content
-            && let Some((end, _)) = text.match_indices('\n').nth(dropped - 1)
-        {
+        if let Some((end, _)) = text.match_indices('\n').nth(dropped - 1) {
             text.drain(..=end);
         }
         if let Some(search) = &mut self.search {
@@ -413,6 +424,13 @@ mod tests {
             view.append("web\n", cx);
             view.next_match(cx);
             assert_eq!(found(view, MAX_LINES), 1);
+
+            // Few lines can be a lot too.
+            let long = format!("{}\n", "y".repeat(MAX_BYTES / 4));
+            (0..8).for_each(|_| view.append(&long, cx));
+            assert!(view.text().unwrap().len() <= 2 * MAX_BYTES);
+            assert_eq!(view.text().unwrap().lines().count(), view.lines.len());
+            assert!(view.lines.len() < 8);
         });
     }
 

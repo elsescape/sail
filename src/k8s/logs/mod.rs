@@ -1,5 +1,6 @@
 //! Reading logs as they are written, through `kubectl`.
 
+mod plain;
 mod progress;
 mod seen;
 mod stream;

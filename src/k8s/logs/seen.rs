@@ -10,6 +10,8 @@ use k8s_openapi::jiff::Timestamp;
 /// How far to go back, in seconds, as a container may have written something before it was
 /// known to have restarted.
 const OVERLAP: i64 = 30;
+/// How many lines to know again, however many there are in that time.
+const MAX_RECENT: usize = 100_000;
 
 #[derive(Default)]
 pub(super) struct Seen {
@@ -40,7 +42,7 @@ impl Seen {
         let last = self.last.map_or(time, |last| last.max(time));
         self.last = Some(last);
         while let Some(&(time, hash)) = self.recent.front()
-            && time.as_second() < last.as_second() - 2 * OVERLAP
+            && (time.as_second() < last.as_second() - 2 * OVERLAP || self.recent.len() > MAX_RECENT)
         {
             self.recent.pop_front();
             self.hashes.remove(&hash);

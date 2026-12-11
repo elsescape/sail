@@ -7,7 +7,7 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader},
     process::{Child, ChildStderr, ChildStdout, Command},
 };
 
@@ -55,6 +55,10 @@ impl SharedChild {
     }
 }
 
+/// Longer lines are cut into several, so that a program that never ends its line cannot use up all
+/// memory.
+const MAX_LINE: u64 = 1 << 15;
+
 /// Lines of output, including their ends.
 pub(super) struct Lines<T>(BufReader<T>);
 
@@ -66,9 +70,27 @@ impl<T: AsyncRead + Unpin> Lines<T> {
     pub(super) async fn next(&mut self) -> Option<String> {
         let mut line = Vec::new();
         // Not everything that a program writes is text.
-        match self.0.read_until(b'\n', &mut line).await {
+        let mut limited = (&mut self.0).take(MAX_LINE);
+        match limited.read_until(b'\n', &mut line).await {
             Ok(1..) => Some(String::from_utf8_lossy(&line).into_owned()),
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn cuts_lines_that_are_too_long() {
+        let max = usize::try_from(MAX_LINE).unwrap();
+        let text = format!("a\n\n{}b\nc", "x".repeat(max));
+        let mut lines = Lines::of(text.as_bytes());
+        let mut found = Vec::new();
+        while let Some(line) = lines.next().await {
+            found.push(line);
+        }
+        assert_eq!(found, ["a\n", "\n", &"x".repeat(max), "b\n", "c"]);
     }
 }

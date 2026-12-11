@@ -12,6 +12,7 @@ use tokio::{
 
 use super::{
     LogOptions, kubectl_args,
+    plain::plain,
     progress::{has_ended, has_new_run, runs},
     seen::{Seen, split_time},
 };
@@ -218,14 +219,14 @@ impl Reader {
             line.push('\n');
         }
         if !self.options.follows() {
-            return Some(line);
+            return Some(plain(&line).into_owned());
         }
         if !self.seen.accept(&line) {
             return None;
         }
         match split_time(&line) {
-            Some((_, text)) if !self.options.timestamps => Some(text.into()),
-            _ => Some(line),
+            Some((_, text)) if !self.options.timestamps => Some(plain(text).into_owned()),
+            _ => Some(plain(&line).into_owned()),
         }
     }
 }
