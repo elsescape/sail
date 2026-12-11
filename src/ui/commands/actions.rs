@@ -32,6 +32,7 @@ actions!(
         FocusPreviousPane,
         ShowDescribe,
         ShowYaml,
+        ShowDecoded,
         ShowLogs,
         ToggleWide,
         ToggleExplorer,

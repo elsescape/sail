@@ -16,6 +16,7 @@ impl Mode {
         match self {
             Self::Describe => Icon::Info,
             Self::Yaml => Icon::Code,
+            Self::Decoded => Icon::Key,
             Self::Logs => Icon::Logs,
         }
     }

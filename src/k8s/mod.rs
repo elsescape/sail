@@ -7,6 +7,7 @@ mod context;
 mod query;
 mod resource;
 mod runtime;
+mod secret;
 mod selector;
 mod table;
 

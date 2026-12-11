@@ -26,6 +26,8 @@ const COPIED_NOTICE: Duration = Duration::from_millis(1500);
 pub enum Mode {
     Describe,
     Yaml,
+    /// The decoded data of a secret.
+    Decoded,
     Logs,
 }
 
@@ -34,6 +36,7 @@ impl Mode {
         match self {
             Self::Describe => "Describe",
             Self::Yaml => "YAML",
+            Self::Decoded => "Decoded",
             Self::Logs => "Logs",
         }
     }
@@ -85,7 +88,8 @@ impl Detail {
             return;
         }
         self.target = Some(Target { cluster, object });
-        if !self.modes().contains(&self.mode) {
+        // Secret values only appear when asked for, not by moving through a list.
+        if !self.supports(self.mode) || self.mode == Mode::Decoded {
             self.mode = Mode::Describe;
         }
         self.load(DEBOUNCE, cx);
@@ -100,7 +104,7 @@ impl Detail {
     }
 
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
-        if self.modes().contains(&mode) {
+        if self.supports(mode) {
             self.mode = mode;
             self.load(Duration::ZERO, cx);
         }
@@ -116,12 +120,16 @@ impl Detail {
             Some(target) if target.object.resource.has_logs() => {
                 &[Mode::Describe, Mode::Yaml, Mode::Logs]
             }
+            Some(target) if target.object.resource.is_secret() => {
+                &[Mode::Describe, Mode::Yaml, Mode::Decoded]
+            }
             _ => &[Mode::Describe, Mode::Yaml],
         }
     }
 
-    pub fn has_logs(&self) -> bool {
-        self.modes().contains(&Mode::Logs)
+    /// Whether `mode` makes sense for the object shown.
+    pub fn supports(&self, mode: Mode) -> bool {
+        self.modes().contains(&mode)
     }
 
     fn text(&self) -> Option<&str> {
@@ -161,6 +169,7 @@ impl Detail {
                 match mode {
                     Mode::Describe => cluster.describe(&object).await,
                     Mode::Yaml => cluster.yaml(&object).await,
+                    Mode::Decoded => cluster.decode_secret(&object).await,
                     Mode::Logs => cluster.logs(&object).await,
                 }
             })
@@ -185,7 +194,7 @@ impl Detail {
         };
         self.scroll_to(match self.mode {
             Mode::Logs => usize::MAX,
-            Mode::Describe | Mode::Yaml => 0,
+            Mode::Describe | Mode::Yaml | Mode::Decoded => 0,
         });
         cx.notify();
     }

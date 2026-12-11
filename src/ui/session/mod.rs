@@ -201,6 +201,9 @@ impl Render for Session {
                 this.show_detail(Mode::Describe, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowYaml, _, cx| this.show_detail(Mode::Yaml, cx)))
+            .on_action(cx.listener(|this, _: &ShowDecoded, _, cx| {
+                this.show_detail(Mode::Decoded, cx);
+            }))
             .on_action(cx.listener(|this, _: &ShowLogs, _, cx| this.show_detail(Mode::Logs, cx)))
             .on_action(cx.listener(|this, _: &SortByName, _, cx| this.sort_by("NAME", cx)))
             .on_action(cx.listener(|this, _: &SortByAge, _, cx| this.sort_by("AGE", cx)))

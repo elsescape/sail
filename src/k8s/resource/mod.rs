@@ -52,6 +52,10 @@ impl Resource {
         )
     }
 
+    pub fn is_secret(&self) -> bool {
+        self.plural == "secrets" && self.group.is_empty()
+    }
+
     /// Whether `kubectl logs` can resolve this resource to pods.
     pub fn has_logs(&self) -> bool {
         self.plural == "pods" && self.group.is_empty()

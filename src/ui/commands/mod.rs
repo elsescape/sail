@@ -66,6 +66,7 @@ pub fn commands() -> Vec<Command> {
         session("Refresh", &["r", "cmd-r"], Refresh),
         session("Show describe", &["d"], ShowDescribe),
         session("Show YAML", &["y"], ShowYaml),
+        session("Decode secret", &["x"], ShowDecoded),
         session("Show logs", &["l"], ShowLogs),
         session("Copy selected text, or name", &["cmd-c"], CopySelection),
         session("Copy name", &["c"], CopyName),

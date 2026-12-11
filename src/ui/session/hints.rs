@@ -3,7 +3,7 @@
 use gpui::{App, div, prelude::*, px, rgb};
 
 use super::Session;
-use crate::ui::theme;
+use crate::ui::{detail::Mode, theme};
 
 const HINTS: &[(&str, &str)] = &[
     (":", "resource"),
@@ -14,6 +14,7 @@ const HINTS: &[(&str, &str)] = &[
     ("esc", "back"),
     ("d", "describe"),
     ("y", "yaml"),
+    ("x", "decode"),
     ("l", "logs"),
     ("⇥", "next pane"),
     ("⌘P", "commands"),
@@ -21,10 +22,12 @@ const HINTS: &[(&str, &str)] = &[
 
 impl Session {
     pub(super) fn render_hints(&self, cx: &App) -> impl IntoElement + use<> {
-        let has_logs = self.detail.read(cx).has_logs();
-        let hints = HINTS
-            .iter()
-            .filter(move |(keys, _)| *keys != "l" || has_logs);
+        let detail = self.detail.read(cx);
+        let hints = HINTS.iter().filter(|(keys, _)| match *keys {
+            "x" => detail.supports(Mode::Decoded),
+            "l" => detail.supports(Mode::Logs),
+            _ => true,
+        });
         div()
             .flex_none()
             .h(px(26.))

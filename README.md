@@ -27,6 +27,7 @@ Each tab is a session with one cluster: resources on the left, rows in the middl
 | `⏎` / `esc` | Open (such as a deployment's pods) / go back |
 | `d` / `y` / `l` | Describe / YAML / logs |
 | `⌘C` / `⌘A` | Copy the selected text, or the name / select all details |
+| `x` | Decode a secret |
 | `⇥` | Next pane |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
 | `⌘1`–`⌘9`, `⌃⇥` | Switch tab |

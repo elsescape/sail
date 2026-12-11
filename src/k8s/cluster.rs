@@ -6,7 +6,8 @@ use kube::{Client, Config, config::KubeConfigOptions};
 use tokio::process::Command;
 
 use super::{
-    ListQuery, ObjectRef, Resource, Table, resource::parse_discovery, selector::parse_pod_selector,
+    ListQuery, ObjectRef, Resource, Table, resource::parse_discovery, secret::decode_secret,
+    selector::parse_pod_selector,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -70,14 +71,14 @@ impl Cluster {
 
     /// The label selector that finds the pods belonging to `object`.
     pub async fn pod_selector(&self, object: &ObjectRef) -> Result<String> {
-        let path = format!(
-            "{}/{}",
-            object.resource.list_path(object.namespace.as_deref()),
-            object.name
-        );
-        let json = self.get(&path, "application/json").await?;
+        let json = self.get_object(object).await?;
         parse_pod_selector(&json)?
             .with_context(|| format!("{} does not select any pods", object.name))
+    }
+
+    /// The contents of a secret, decoded.
+    pub async fn decode_secret(&self, object: &ObjectRef) -> Result<String> {
+        decode_secret(&self.get_object(object).await?)
     }
 
     pub async fn describe(&self, object: &ObjectRef) -> Result<String> {
@@ -123,6 +124,13 @@ impl Cluster {
             bail!("{}", String::from_utf8_lossy(&output.stderr).trim());
         }
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
+    /// An object as JSON.
+    async fn get_object(&self, object: &ObjectRef) -> Result<String> {
+        let list = object.resource.list_path(object.namespace.as_deref());
+        self.get(&format!("{list}/{}", object.name), "application/json")
+            .await
     }
 
     async fn get(&self, path: &str, accept: &str) -> Result<String> {
