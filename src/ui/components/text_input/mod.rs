@@ -12,6 +12,7 @@ use gpui::{
 };
 
 use self::element::TextElement;
+use crate::ui::theme;
 
 actions!(
     text_input,
@@ -199,6 +200,8 @@ impl Render for TextInput {
             .track_focus(&self.focus_handle)
             .cursor(CursorStyle::IBeam)
             .w_full()
+            // What is typed is mostly names, selectors and text from logs.
+            .font_family(theme::MONO)
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))
             .on_action(cx.listener(Self::delete_word))

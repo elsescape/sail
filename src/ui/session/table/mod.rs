@@ -68,7 +68,14 @@ impl Session {
                         .gap_2()
                         .bg(rgb(theme::ELEVATED))
                         .child(icon(Icon::Search, theme::ACCENT))
-                        .child(self.filter.clone()),
+                        // As large as the rows that it matches.
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(theme::scaled(theme::MONO_SIZE))
+                                .child(self.filter.clone()),
+                        ),
                 )
             })
             .children(
