@@ -77,7 +77,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `y` | YAML, below |
 | `e` | Edit the YAML, without what the cluster wrote into it; `⌘S` to save, `esc` to cancel |
 | `x` | Decode a secret; `e` edits it as plain text |
-| `l` / `p` | Logs / logs from before a restart; in them, `0`–`6` choose how far back and `t` adds timestamps |
+| `l` / `p` | Logs / logs from before a restart; in them, `0`–`6` choose how far back, `t` adds timestamps and `w` wraps long lines |
 | `s` / `a` | Open a shell in / attach to the pod or container; `` ⌃` `` switches between it and the table |
 | `⇧F` / `f` | Forward ports to this computer, until the tab is closed / show those that are |
 | `s` / `r` | Scale / restart a workload |
@@ -93,6 +93,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `⌘F` | Find text; `n` / `⇧N` for the next / previous match |
 | `⇧Z` | Fold or unfold all text; click an arrow for one block |
 | `⌥1`–`⌥9` | The nine most common resources |
+| `m` | Let the focused pane fill the window, or restore it; `⌘⏎` in a shell |
 | `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |
