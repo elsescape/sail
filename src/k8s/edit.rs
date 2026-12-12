@@ -3,6 +3,8 @@
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::{Map, Value, json};
 
+use crate::diff::{self as text_diff, DiffLine};
+
 use super::{
     ObjectRef,
     secret::{conceal, reveal},
@@ -86,6 +88,8 @@ impl Draft {
             object: self.object.clone(),
             original: self.original.clone(),
             patch,
+            before: self.yaml.clone(),
+            after: yaml.into(),
         }))
     }
 }
@@ -97,6 +101,9 @@ pub struct Edit {
     original: Value,
     /// A JSON merge patch, so that nothing is sent that was not changed.
     patch: Value,
+    /// The YAML as it was loaded, and as the user left it.
+    before: String,
+    after: String,
 }
 
 impl Edit {
@@ -117,6 +124,11 @@ impl Edit {
             &mut changes,
         );
         changes
+    }
+
+    /// The lines of the YAML that changed, with `context` unchanged lines around each.
+    pub fn diff(&self, context: usize) -> Vec<DiffLine> {
+        text_diff::lines(&self.before, &self.after, context)
     }
 
     /// What to send, given the object as it is in the cluster now.
@@ -404,6 +416,31 @@ spec:
                 "spec.replicas: 1 → 2",
                 "spec.strategy: fast added",
                 "spec.template.containers",
+            ]
+        );
+    }
+
+    #[test]
+    fn shows_the_lines_that_changed() {
+        let draft = draft(DEPLOYMENT);
+        let yaml = draft
+            .yaml()
+            .replace("replicas: 1", "replicas: 2")
+            .replace("      image: nginx\n", "");
+        let edit = draft.edit(&yaml).unwrap().unwrap();
+        use DiffLine::*;
+        let line = |text: &str| text.to_string();
+        assert_eq!(
+            edit.diff(1),
+            [
+                Skipped(9),
+                Same(line("spec:")),
+                Removed(line("  replicas: 1")),
+                Added(line("  replicas: 2")),
+                Same(line("  paused: false")),
+                Skipped(2),
+                Same(line("    - name: web")),
+                Removed(line("      image: nginx")),
             ]
         );
     }

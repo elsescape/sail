@@ -12,8 +12,10 @@ use crate::{
     },
 };
 
-/// How many changes to list before saving.
+/// How many changes to list before saving, where the values are not shown.
 const MAX_CHANGES: usize = 8;
+/// How many unchanged lines to show around those that changed.
+const DIFF_CONTEXT: usize = 3;
 
 impl Session {
     /// Opens the selected object in an editor, or goes back to one with changes.
@@ -76,16 +78,23 @@ impl Session {
     }
 
     fn ask_to_save(&mut self, edit: Edit, window: &mut Window, cx: &mut Context<Self>) {
-        let mut changes = edit.changes();
-        if changes.len() > MAX_CHANGES {
-            let more = changes.split_off(MAX_CHANGES - 1).len();
-            changes.push(format!("and {more} more"));
-        }
         let mut facts = Self::facts(&self.context, edit.object());
-        facts.extend(changes.into_iter().enumerate().map(|(ix, change)| {
-            let name = if ix == 0 { "Changes" } else { "" };
-            (name, change)
-        }));
+        // Secret values are not for showing, so a secret only lists what changed.
+        let is_secret = edit.object().resource.is_secret();
+        let diff = if is_secret {
+            let mut changes = edit.changes();
+            if changes.len() > MAX_CHANGES {
+                let more = changes.split_off(MAX_CHANGES - 1).len();
+                changes.push(format!("and {more} more"));
+            }
+            facts.extend(changes.into_iter().enumerate().map(|(ix, change)| {
+                let name = if ix == 0 { "Changes" } else { "" };
+                (name, change)
+            }));
+            Vec::new()
+        } else {
+            edit.diff(DIFF_CONTEXT)
+        };
         let text = DialogText {
             title: format!("Save this {}?", edit.object().resource.singular_name()).into(),
             facts: facts
@@ -98,7 +107,11 @@ impl Session {
         // The user has asked for it already, so enter agrees.
         self.ask(
             Subject::Save(edit),
-            |window, cx| Dialog::new(text, window, cx).with_confirm_selected(),
+            |window, cx| {
+                Dialog::new(text, window, cx)
+                    .with_confirm_selected()
+                    .with_diff(diff)
+            },
             window,
             cx,
         );

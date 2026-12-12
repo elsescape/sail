@@ -10,7 +10,7 @@ use super::{
     picker::{Cancel, Confirm},
     text_input::TextInput,
 };
-use crate::{assets::Icon, ui::theme};
+use crate::{assets::Icon, diff::DiffLine, ui::theme};
 
 actions!(dialog, [NextButton]);
 
@@ -51,6 +51,8 @@ pub struct Dialog {
     confirm_selected: bool,
     /// What sets the tone: red unless the question is harmless.
     look: (Icon, u32),
+    /// How some text would change.
+    diff: Vec<DiffLine>,
 }
 
 impl EventEmitter<DialogEvent> for Dialog {}
@@ -64,6 +66,7 @@ impl Dialog {
             input: None,
             confirm_selected: false,
             look: (Icon::Alert, theme::RED),
+            diff: Vec::new(),
         };
         window.focus(&dialog.focus_handle, cx);
         dialog
@@ -109,6 +112,13 @@ impl Dialog {
         self
     }
 
+    /// Shows how some text would change, for the user to look over before agreeing.
+    #[must_use]
+    pub fn with_diff(mut self, diff: Vec<DiffLine>) -> Self {
+        self.diff = diff;
+        self
+    }
+
     /// Asks again, after an answer that makes no sense.
     pub fn show_error(&mut self, error: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.text.warning = Some(error.into());
@@ -137,6 +147,50 @@ impl Dialog {
     fn next_button(&mut self, _: &NextButton, _: &mut Window, cx: &mut Context<Self>) {
         self.confirm_selected = !self.confirm_selected;
         cx.notify();
+    }
+
+    fn render_diff(&self) -> Option<impl IntoElement + use<>> {
+        if self.diff.is_empty() {
+            return None;
+        }
+        let tinted = |color: u32| rgba((color << 8) | 0x24);
+        let lines = self.diff.iter().map(|line| {
+            let (sign, text, color, background) = match line {
+                DiffLine::Same(text) => (" ", text.clone(), theme::TEXT, None),
+                DiffLine::Removed(text) => ("-", text.clone(), theme::RED, Some(theme::RED)),
+                DiffLine::Added(text) => ("+", text.clone(), theme::GREEN, Some(theme::GREEN)),
+                DiffLine::Skipped(count) => {
+                    let unit = if *count == 1 { "line" } else { "lines" };
+                    (
+                        "",
+                        format!("⋯ {count} unchanged {unit}"),
+                        theme::MUTED,
+                        None,
+                    )
+                }
+            };
+            div()
+                .flex()
+                .px_2()
+                .text_color(rgb(color))
+                .when_some(background, |line, color| line.bg(tinted(color)))
+                .child(div().flex_none().w(theme::scaled(16.)).child(sign))
+                .child(div().flex_1().min_w_0().child(text))
+        });
+        Some(
+            div()
+                .id("diff")
+                .max_h(theme::scaled(320.))
+                .overflow_y_scroll()
+                .py_1()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(theme::BORDER))
+                .bg(rgb(theme::BACKGROUND))
+                .font_family(theme::MONO)
+                .text_size(theme::scaled(theme::MONO_SIZE))
+                .children(lines),
+        )
     }
 
     fn render_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -212,8 +266,10 @@ impl Render for Dialog {
                         .child(value.clone()),
                 )
         });
+        // Room for lines of YAML.
+        let width = if self.diff.is_empty() { 460. } else { 680. };
         let panel = div()
-            .w(theme::scaled(460.))
+            .w(theme::scaled(width))
             .max_w_full()
             .p_4()
             .flex()
@@ -236,6 +292,7 @@ impl Render for Dialog {
                     .child(self.text.title.clone()),
             )
             .child(div().flex().flex_col().gap_1().children(facts))
+            .children(self.render_diff())
             .children(
                 self.text
                     .warning
