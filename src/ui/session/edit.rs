@@ -27,6 +27,10 @@ impl Session {
         else {
             return;
         };
+        // Helm keeps them, and upgrades them from charts.
+        if object.resource.is_releases() {
+            return;
+        }
         // Containers are a part of the YAML of their pod.
         let object = ObjectRef {
             container: None,

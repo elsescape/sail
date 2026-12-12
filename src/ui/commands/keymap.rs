@@ -142,8 +142,8 @@ mod tests {
             .flat_map(|it| it.keys.into_iter().map(move |keys| (it.context, keys)))
             .collect();
         // Opens a shell in pods, scales workloads and suspends cron jobs; the others do something
-        // else for nodes.
-        for shared in ["s", "s", "c", "u", "r"] {
+        // else for nodes, and `r` also for Helm releases.
+        for shared in ["s", "s", "c", "u", "r", "r"] {
             let first = keys
                 .iter()
                 .position(|key| *key == (SESSION_CONTEXT, shared));

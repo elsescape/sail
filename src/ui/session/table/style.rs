@@ -19,7 +19,12 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
                 _ => theme::TEXT,
             }
         }
-        "Completed" | "Complete" | "Succeeded" | "Released" => theme::MUTED,
+        "Completed" | "Complete" | "Succeeded" | "Released" | "superseded" | "uninstalled" => {
+            theme::MUTED
+        }
+        // Those of Helm releases.
+        "failed" => theme::RED,
+        status if status.starts_with("pending-") || status == "uninstalling" => theme::YELLOW,
         status if status.contains("SchedulingDisabled") && !status.contains("NotReady") => {
             theme::YELLOW
         }

@@ -107,6 +107,9 @@ impl Session {
             .on_action(cx.listener(|this, _: &Restart, window, cx| {
                 this.ask_to_change(Change::Restart, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &Rollback, window, cx| {
+                this.ask_to_change(Change::Rollback(0), window, cx);
+            }))
             .on_action(cx.listener(|this, _: &Scale, window, cx| {
                 this.ask_to_change(Change::Scale(0), window, cx);
             }))

@@ -25,6 +25,7 @@ pub fn resource_icon(resource: &Resource) -> (Icon, u32) {
         "namespaces" => (Icon::Folder, theme::PINK),
         "nodes" => (Icon::Server, theme::PINK),
         "events" => (Icon::Bell, theme::PINK),
+        "releases" if resource.is_releases() => (Icon::Package, theme::ORANGE),
         _ => (Icon::Puzzle, theme::MUTED),
     }
 }
@@ -36,6 +37,7 @@ pub fn section_color(section: &str) -> u32 {
         "Network" => theme::TEAL,
         "Config" => theme::YELLOW,
         "Storage" => theme::PURPLE,
+        "Helm" => theme::ORANGE,
         _ => theme::PINK,
     }
 }

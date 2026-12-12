@@ -20,6 +20,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
+- **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`).
 
 ![The pods of a cluster, with the details of one](docs/images/pods.png)
 
@@ -84,6 +85,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `z` / `o` / `⇧J` | Replica sets of a deployment / node of a pod / owner |
 | `c` / `u` / `r` | On a node: cordon / uncordon / drain |
 | `t` / `s` | On a cron job: run it now / suspend or resume it |
+| `r` / `⌃D` | On a Helm release: roll back / uninstall it; `y` shows its values |
 | `space` / `⌃space` / `⌃\` | Mark a row / all up to this one / none; or `⌘`- and `⇧`-click. Changes apply to all that are marked |
 | `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
 | `⇧N` `⇧A` `⇧S` `⇧P` `⇧R` `⇧T` `⇧I` `⇧C` `⇧M` | Sort by name, age, status, namespace, readiness, restarts, IP, CPU, memory; again to reverse |

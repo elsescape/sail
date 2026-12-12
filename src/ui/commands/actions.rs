@@ -79,6 +79,7 @@ actions!(
         Delete,
         Kill,
         Restart,
+        Rollback,
         Scale,
         ToggleWide,
         ToggleExplorer,

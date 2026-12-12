@@ -6,7 +6,7 @@ use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window,
 
 use super::{CloseConfirmed, Pane, Session};
 use crate::{
-    k8s::{self, Change, Cluster, Edit, ObjectRef, PortPair},
+    k8s::{self, Change, Cluster, Edit, ObjectRef, PortPair, Resource},
     ui::{
         components::dialog::{Dialog, DialogEvent, DialogText},
         detail::Detail,
@@ -86,6 +86,9 @@ impl Session {
             let dialog = Dialog::new(text, window, cx);
             match change {
                 Change::Scale(_) => dialog.with_input("Number of replicas", window, cx),
+                Change::Rollback(_) => {
+                    dialog.with_input("Revision, or none for the one before", window, cx)
+                }
                 _ => dialog,
             }
         };
@@ -158,7 +161,7 @@ impl Session {
 
     fn question_text(&self, change: Change, objects: &[ObjectRef]) -> DialogText {
         let resource = &objects[0].resource;
-        let (verb, _) = verbs(change);
+        let (verb, _) = verbs(change, resource);
         let warning = match change {
             Change::Delete if resource.qualified_name() == "namespaces" => {
                 Some("Everything in the namespace is deleted with it.")
@@ -188,6 +191,13 @@ impl Session {
             && let Some(count) = row.cells.get(column)
         {
             facts.push(("Replicas", count.clone()));
+        }
+        if let (Change::Rollback(_), [_]) = (change, objects)
+            && let Some(row) = self.selected_row()
+            && let Some(column) = self.table.column("REVISION")
+            && let Some(revision) = row.cells.get(column)
+        {
+            facts.push(("Revision", format!("{revision} now")));
         }
         DialogText {
             title: title.into(),
@@ -224,6 +234,25 @@ impl Session {
                     dialog.update(cx, |dialog, cx| dialog.show_error(error, cx));
                     return;
                 }
+            }
+        }
+        if let DialogEvent::Confirmed(typed) = event
+            && let Subject::Change {
+                change: Change::Rollback(revision),
+                ..
+            } = &mut question.subject
+        {
+            match typed.trim() {
+                "" => *revision = 0,
+                typed => match typed.parse() {
+                    Ok(typed) => *revision = typed,
+                    Err(_) => {
+                        let dialog = question.dialog.clone();
+                        let error = "Type the number of a revision, such as 3";
+                        dialog.update(cx, |dialog, cx| dialog.show_error(error, cx));
+                        return;
+                    }
+                },
             }
         }
         let mut ports = Vec::new();
@@ -274,7 +303,7 @@ impl Session {
             [first, ..] => format!("{} {}", objects.len(), first.resource.plural),
             [] => return,
         };
-        let (_, done) = verbs(change);
+        let (_, done) = verbs(change, &objects[0].resource);
         if change == Change::Drain {
             self.notify_user(
                 format!("draining {what}, which may take minutes"),
@@ -336,8 +365,9 @@ impl Session {
 }
 
 /// What to call a change, before and after it is made.
-fn verbs(change: Change) -> (&'static str, &'static str) {
+fn verbs(change: Change, resource: &Resource) -> (&'static str, &'static str) {
     match change {
+        Change::Delete if resource.is_releases() => ("Uninstall", "uninstalled"),
         Change::Delete => ("Delete", "deleted"),
         Change::Kill => ("Kill", "killed"),
         Change::Restart => ("Restart", "restarted"),
@@ -348,5 +378,6 @@ fn verbs(change: Change) -> (&'static str, &'static str) {
         Change::Trigger => ("Run", "started"),
         Change::Suspend(true) => ("Suspend", "suspended"),
         Change::Suspend(false) => ("Resume", "resumed"),
+        Change::Rollback(_) => ("Roll back", "rolled back"),
     }
 }

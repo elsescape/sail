@@ -253,7 +253,7 @@ pub fn commands() -> Vec<Command> {
         Group::Changes,
         vec![
             // Pods have shells, workloads scale and cron jobs are suspended, so these can share a key.
-            // Likewise, some share keys with what does not apply to nodes and cron jobs.
+            // Likewise, some share keys with what does not apply to nodes, cron jobs and releases.
             session("Edit YAML", &["e"], EditObject),
             session("Save edited YAML…", &["cmd-s"], SaveEdit),
             session("Open shell", &["s"], OpenShell),
@@ -267,6 +267,7 @@ pub fn commands() -> Vec<Command> {
             session("Cordon node…", &["c"], Cordon),
             session("Uncordon node…", &["u"], Uncordon),
             session("Drain node…", &["r"], Drain),
+            session("Roll back Helm release…", &["r"], Rollback),
             session("Run cron job now…", &["t"], Trigger),
             session("Suspend or resume cron job…", &["s"], Suspend),
         ],

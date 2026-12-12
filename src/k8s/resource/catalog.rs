@@ -93,6 +93,9 @@ pub static CATALOG: &[CatalogEntry] = catalog! {
         "" "no" "Nodes" "v1" "nodes" "Node" "no" false;
         "" "ev" "Events" "v1" "events" "Event" "ev" true;
     }
+    "Helm" {
+        "" "helm" "Releases" "helm.sh/v3" "releases" "Release" "helm" true;
+    }
 };
 
 #[cfg(test)]

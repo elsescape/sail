@@ -74,6 +74,8 @@ impl Cluster {
             tokio::try_join!(self.get("/api", DISCOVERY), self.get("/apis", DISCOVERY))?;
         let mut resources = parse_discovery(&core)?;
         resources.extend(parse_discovery(&groups)?);
+        // Not of the cluster, but listed as if they were.
+        resources.push(Resource::releases());
         Ok(resources)
     }
 
@@ -84,6 +86,9 @@ impl Cluster {
                 .get(&format!("{pods}/{pod}"), "application/json")
                 .await?;
             return container_table(&json, Timestamp::now());
+        }
+        if resource.is_releases() {
+            return self.releases(query, Timestamp::now()).await;
         }
         let path = query.path(resource);
         let (json, usage) =
@@ -144,6 +149,9 @@ impl Cluster {
     }
 
     pub async fn describe(&self, object: &ObjectRef) -> Result<String> {
+        if object.resource.is_releases() {
+            return self.describe_release(object).await;
+        }
         // They have a place of their own.
         let flags = ["describe", "--show-events=false"];
         self.kubectl(object, &flags, &[&object.slash_name()]).await
@@ -151,6 +159,10 @@ impl Cluster {
 
     /// What happened to `object`, and to the pods it is made of.
     pub async fn events(&self, object: &ObjectRef) -> Result<Vec<Event>> {
+        // A release is no object of the cluster, so nothing happens to it there.
+        if object.resource.is_releases() {
+            return Ok(Vec::new());
+        }
         let mut query = ListQuery {
             namespace: object.namespace.clone(),
             ..Default::default()
@@ -252,6 +264,9 @@ impl Cluster {
     }
 
     pub async fn yaml(&self, object: &ObjectRef) -> Result<String> {
+        if object.resource.is_releases() {
+            return self.release_values(object).await;
+        }
         self.kubectl(object, &["get", "--output=yaml"], &[&object.slash_name()])
             .await
     }
@@ -265,6 +280,9 @@ impl Cluster {
     pub async fn change(&self, object: &ObjectRef, change: Change) -> Result<String> {
         // Without a namespace, kubectl would silently pick one.
         object_path(object)?;
+        if object.resource.is_releases() {
+            return self.change_release(object, change).await;
+        }
         let flags = change.kubectl_args(object);
         let flags: Vec<_> = flags.iter().map(String::as_str).collect();
         let name = object.slash_name();

@@ -17,6 +17,7 @@ pub fn kubectl() -> &'static Path {
     static KUBECTL: LazyLock<PathBuf> = LazyLock::new(|| {
         let app = env::current_exe().ok();
         find(
+            NAME,
             &env::var_os("PATH").unwrap_or_default(),
             app.as_deref().and_then(Path::parent),
         )
@@ -26,12 +27,21 @@ pub fn kubectl() -> &'static Path {
     &KUBECTL
 }
 
-fn find(search_path: &OsStr, app_folder: Option<&Path>) -> Option<PathBuf> {
+/// The user's own `helm`, which does not come with the app.
+pub fn helm() -> &'static Path {
+    static HELM: LazyLock<PathBuf> = LazyLock::new(|| {
+        let name = if cfg!(windows) { "helm.exe" } else { "helm" };
+        find(name, &env::var_os("PATH").unwrap_or_default(), None).unwrap_or_else(|| name.into())
+    });
+    &HELM
+}
+
+fn find(name: &str, search_path: &OsStr, app_folder: Option<&Path>) -> Option<PathBuf> {
     env::split_paths(search_path)
         // A relative folder would depend on where Sail was started.
         .filter(|folder| folder.is_absolute())
         .chain(app_folder.map(Path::to_path_buf))
-        .map(|folder| folder.join(NAME))
+        .map(|folder| folder.join(name))
         .find(|path| is_executable(path))
 }
 
@@ -77,10 +87,10 @@ mod tests {
         let bundled = install(&app, 0o755);
         let search_path = env::join_paths([&dangling, &unusable, &own]).unwrap();
 
-        assert_eq!(find(&search_path, Some(&app)), Some(bundled));
-        assert_eq!(find(&search_path, None), None);
+        assert_eq!(find(NAME, &search_path, Some(&app)), Some(bundled));
+        assert_eq!(find(NAME, &search_path, None), None);
         let own = install(&own, 0o755);
-        assert_eq!(find(&search_path, Some(&app)), Some(own));
+        assert_eq!(find(NAME, &search_path, Some(&app)), Some(own));
         fs::remove_dir_all(root).unwrap();
     }
 }

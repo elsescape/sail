@@ -10,6 +10,7 @@ mod context;
 mod edit;
 mod event;
 mod forward;
+mod helm;
 mod kubectl;
 mod logs;
 mod owner;

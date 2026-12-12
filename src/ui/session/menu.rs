@@ -43,6 +43,10 @@ pub(super) fn applies(action: &dyn Action, resource: &Resource) -> bool {
         can(Change::Scale(0))
     } else if action.is::<Restart>() {
         can(Change::Restart)
+    } else if action.is::<Rollback>() {
+        can(Change::Rollback(0))
+    } else if action.is::<EditObject>() {
+        !resource.is_releases()
     } else if action.is::<Cordon>() || action.is::<Uncordon>() || action.is::<Drain>() {
         can(Change::Drain)
     } else if action.is::<Trigger>() || action.is::<Suspend>() {
@@ -202,6 +206,11 @@ impl Session {
         if marked > 0 {
             marks.push(entry(Icon::Close, "Clear marks", ClearMarks));
         }
+        let delete = if self.view.resource.is_releases() {
+            "Uninstall"
+        } else {
+            "Delete"
+        };
         let suspend = if self.is_suspended() {
             entry(Icon::Play, label("Resume"), Suspend)
         } else {
@@ -214,12 +223,13 @@ impl Session {
                 suspend,
                 entry(Icon::Layers, label("Scale"), Scale),
                 entry(Icon::Restart, label("Restart"), Restart),
+                entry(Icon::History, label("Roll back"), Rollback),
                 entry(Icon::Close, label("Cordon"), Cordon),
                 entry(Icon::Check, label("Uncordon"), Uncordon),
             ],
             vec![
                 dangerous(Icon::ExternalLink, label("Drain"), Drain),
-                dangerous(Icon::Trash, label("Delete"), Delete),
+                dangerous(Icon::Trash, label(delete), Delete),
                 dangerous(Icon::Close, label("Kill"), Kill),
             ],
         ]
@@ -243,7 +253,9 @@ mod tests {
         assert_eq!(able(&Drain), ["nodes"]);
         assert_eq!(able(&Trigger), ["cronjobs"]);
         assert_eq!(able(&ToggleDecoded), ["secrets"]);
-        assert_eq!(able(&EditObject).len(), CATALOG.len());
+        assert_eq!(able(&Rollback), ["releases"]);
+        assert_eq!(able(&Delete).len(), CATALOG.len());
+        assert_eq!(able(&EditObject).len(), CATALOG.len() - 1);
         assert!(!applies(&Delete, &Resource::containers()));
     }
 }

@@ -61,6 +61,7 @@ impl Session {
         let mut hints: Vec<(Box<dyn Action>, &'static str)> = vec![
             (Box::new(OpenShell), "Shell"),
             (Box::new(EditObject), "Edit"),
+            (Box::new(Rollback), "Roll back"),
             (Box::new(StartFilter), "Filter"),
         ];
         // Beside the other filter.

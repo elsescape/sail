@@ -25,6 +25,8 @@ pub enum Change {
     Trigger,
     /// Stops a cron job from running, or lets it run again.
     Suspend(bool),
+    /// Goes back to this revision of a Helm release, or to the one before if 0.
+    Rollback(u32),
 }
 
 impl Change {
@@ -56,6 +58,14 @@ impl Change {
                     format!("--from=cronjob/{}", object.name),
                 ];
             }
+            // Not run with `kubectl`, but this is what it would be.
+            Self::Rollback(revision) => {
+                let mut args = vec!["rollout".into(), "undo".into()];
+                if revision > 0 {
+                    args.push(format!("--to-revision={revision}"));
+                }
+                return args;
+            }
             Self::Suspend(suspend) => {
                 let patch = format!(r#"{{"spec":{{"suspend":{suspend}}}}}"#);
                 return vec![
@@ -83,6 +93,9 @@ impl Change {
 impl Resource {
     pub fn can_change(&self, change: Change) -> bool {
         let name = self.qualified_name();
+        if self.is_releases() {
+            return matches!(change, Change::Delete | Change::Rollback(_));
+        }
         match change {
             // A container only goes with its pod.
             Change::Delete => !self.is_containers(),
@@ -97,6 +110,7 @@ impl Resource {
             ),
             Change::Cordon | Change::Uncordon | Change::Drain => name == "nodes",
             Change::Trigger | Change::Suspend(_) => name == "cronjobs.batch",
+            Change::Rollback(_) => false,
         }
     }
 }
