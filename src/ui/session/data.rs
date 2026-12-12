@@ -1,13 +1,14 @@
 //! Connecting to the cluster and keeping the rows up to date.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui::Context;
 
 use super::{Connection, Session, View, table::column_widths};
 use crate::k8s::{self, Cluster, Table};
 
-const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
+/// As often as k9s, so that a restart or a deletion shows soon.
+const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 /// Failing requests are retried more slowly, as each may run a credential plugin.
 const RETRY_INTERVAL: Duration = Duration::from_secs(20);
 
@@ -62,9 +63,11 @@ impl Session {
         self.listing = Some(cx.spawn(async move |this, cx| {
             loop {
                 let (cluster, resource, query) = (cluster.clone(), resource.clone(), query.clone());
+                let started = Instant::now();
                 let result = k8s::spawn(async move { cluster.list(&resource, &query).await }).await;
+                // A list that takes long is large, and asked for less often.
                 let interval = if result.is_ok() {
-                    REFRESH_INTERVAL
+                    REFRESH_INTERVAL.max(started.elapsed() * 2)
                 } else {
                     RETRY_INTERVAL
                 };
