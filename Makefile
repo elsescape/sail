@@ -94,13 +94,37 @@ dist: ## Build a disk image for both Apple silicon and Intel
 
 # Never touches another cluster.
 DEMO_KUBECTL := kubectl --context=orbstack
+DEMO_HELM := helm --kube-context=orbstack
+ARGOCD_VERSION := v3.6.6
+HAS_ARGOCD := $(DEMO_KUBECTL) get crd applications.argoproj.io >/dev/null 2>&1
 
 .PHONY: demo
 demo: ## Run workloads to try Sail with in OrbStack's cluster
 	$(DEMO_KUBECTL) apply -f dev/workloads
+	# A Helm release with revisions to roll back to, where helm is.
+	if command -v helm >/dev/null; then \
+		for greeting in hello hi hey; do \
+			$(DEMO_HELM) upgrade --install hello dev/helm/hello --namespace demo-helm \
+				--create-namespace --history-max 5 --set greeting=$$greeting >/dev/null || exit 1; \
+		done; \
+		$(DEMO_KUBECTL) label namespace demo-helm app.kubernetes.io/part-of=sail-demo --overwrite; \
+	fi
+	# Argo CD applications, once `make demo-argocd` has installed it.
+	if $(HAS_ARGOCD); then $(DEMO_KUBECTL) apply -f dev/argocd; fi
+
+.PHONY: demo-argocd
+demo-argocd: ## Install Argo CD in OrbStack's cluster too, with applications to try
+	$(DEMO_KUBECTL) create namespace argocd --dry-run=client --output=yaml | $(DEMO_KUBECTL) apply -f -
+	$(DEMO_KUBECTL) apply --server-side --namespace=argocd \
+		-f https://raw.githubusercontent.com/argoproj/argo-cd/$(ARGOCD_VERSION)/manifests/install.yaml
+	$(DEMO_KUBECTL) --namespace=argocd rollout status deployment argocd-repo-server --timeout=5m
+	$(DEMO_KUBECTL) apply -f dev/argocd
 
 .PHONY: demo-clean
-demo-clean: ## Remove them again, with their data
+demo-clean: ## Remove them again, with their data; Argo CD itself stays
+	if $(HAS_ARGOCD); then $(DEMO_KUBECTL) delete --ignore-not-found -f dev/argocd; fi
+	if command -v helm >/dev/null; then $(DEMO_HELM) uninstall hello --namespace demo-helm --ignore-not-found; fi
+	$(DEMO_KUBECTL) delete namespace demo-helm --ignore-not-found
 	$(DEMO_KUBECTL) delete --ignore-not-found -f dev/workloads
 
 RECORD_DIR := $(TARGET_DIR)/record

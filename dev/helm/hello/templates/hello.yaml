@@ -1,0 +1,28 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}
+data:
+  greeting: {{ .Values.greeting | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: { app: {{ .Release.Name }} }
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels: { app: {{ .Release.Name }} }
+  template:
+    metadata:
+      labels: { app: {{ .Release.Name }} }
+      annotations:
+        # Rolls the pods when the greeting changes.
+        greeting: {{ .Values.greeting | quote }}
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:{{ .Chart.AppVersion }}-alpine
+          resources:
+            requests: { cpu: 5m, memory: 16Mi }

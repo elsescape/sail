@@ -56,7 +56,7 @@ cargo run -- dev staging   # open a tab for each context
 
 To build the macOS app, run `make app` (or `make install`, or `make dist` for a disk image that runs on any Mac). `make help` lists all targets.
 
-To try it out without a cluster of your own, start Kubernetes in [OrbStack](https://orbstack.dev) and run `make demo`. It deploys nginx, PostgreSQL, Redis, Prometheus, Grafana, and a few workloads that are broken on purpose. `make demo-clean` removes them. With those running, `make record` records the screenshots and the demo of this page again, as `dev/record/demo.txt` plays them.
+To try it out without a cluster of your own, start Kubernetes in [OrbStack](https://orbstack.dev) and run `make demo`. It deploys nginx, PostgreSQL, Redis, Prometheus, Grafana, a few workloads that are broken on purpose, and a Helm release with revisions to roll back to, if `helm` is installed. `make demo-argocd` installs Argo CD as well, with applications that are in sync, out of sync and broken. `make demo-clean` removes them, but not Argo CD itself. With those running, `make record` records the screenshots and the demo of this page again, as `dev/record/demo.txt` plays them.
 
 ## Using
 

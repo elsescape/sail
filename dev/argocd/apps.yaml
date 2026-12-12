@@ -1,0 +1,86 @@
+# Argo CD applications for `make demo-argocd`, from Argo CD's own examples: one to sync by hand,
+# one that syncs itself, one whose path is wrong, and a set that makes two more.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-argo
+  labels:
+    app.kubernetes.io/part-of: sail-demo
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: guestbook
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps
+    path: guestbook
+    targetRevision: HEAD
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-argo
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: helm-guestbook
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps
+    path: helm-guestbook
+    targetRevision: HEAD
+    helm:
+      parameters:
+        - name: fullnameOverride
+          value: helm-guestbook
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-argo
+  syncPolicy:
+    automated: {}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: missing-path
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/argoproj/argocd-example-apps
+    path: no-such-path
+    targetRevision: HEAD
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo-argo
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: kustomize
+  namespace: argocd
+spec:
+  goTemplate: true
+  generators:
+    - list:
+        elements:
+          - name: a
+          - name: b
+  template:
+    metadata:
+      name: 'kustomize-{{.name}}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/argoproj/argocd-example-apps
+        path: kustomize-guestbook
+        targetRevision: HEAD
+        kustomize:
+          namePrefix: '{{.name}}-'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: demo-argo
