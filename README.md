@@ -16,7 +16,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **State beside the rows**: describe, events, and CPU and memory used against requests and limits (needs metrics-server).
 - **Work below the rows**: logs, shells, YAML and its editor, and decoded secrets. Text folds and can be searched.
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
-- **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up, also after a container restarts.
+- **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up, also after a container restarts. Those of a workload or service are of all its pods together, each line marked with its pod, and new pods join in.
 - **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.

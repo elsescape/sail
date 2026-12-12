@@ -71,7 +71,7 @@ impl Resource {
     pub fn has_logs(&self) -> bool {
         self.plural == "pods" && self.group.is_empty()
             || self.is_containers()
-            || self.selects_pods() && self.plural != "services"
+            || self.selects_pods()
     }
 }
 

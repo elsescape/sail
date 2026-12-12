@@ -357,6 +357,21 @@ impl Cluster {
     }
 
     /// An object as JSON.
+    /// The pods in `namespace` that have `labels`, as JSON.
+    pub(super) async fn pods_with_labels(
+        &self,
+        namespace: Option<&str>,
+        labels: &str,
+    ) -> Result<String> {
+        let query = ListQuery {
+            namespace: namespace.map(str::to_string),
+            label_selector: Some(labels.to_string()),
+            ..Default::default()
+        };
+        self.get(&query.path(&CATALOG[0].resource()), "application/json")
+            .await
+    }
+
     pub(super) async fn get_object(&self, object: &ObjectRef) -> Result<String> {
         self.get(&object_path(object)?, "application/json").await
     }

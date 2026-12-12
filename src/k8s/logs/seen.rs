@@ -26,7 +26,7 @@ pub(super) struct Seen {
 impl Seen {
     /// Notes a line that starts with its time, and returns whether it is new.
     pub(super) fn accept(&mut self, line: &str) -> bool {
-        let Some((time, _)) = split_time(line) else {
+        let Some((time, _)) = split_time(split_prefix(line).1) else {
             return true;
         };
         let mut hasher = DefaultHasher::new();
@@ -57,6 +57,15 @@ impl Seen {
     }
 }
 
+/// Takes off the `[pod/name/container] ` that `kubectl` puts before the lines of many pods.
+pub(super) fn split_prefix(line: &str) -> (&str, &str) {
+    let end = line.starts_with("[pod/").then(|| line.find("] ")).flatten();
+    match end {
+        Some(end) => line.split_at(end + 2),
+        None => ("", line),
+    }
+}
+
 /// Takes off the time that a line starts with.
 pub(super) fn split_time(line: &str) -> Option<(Timestamp, &str)> {
     let (time, text) = line.split_once(' ')?;
@@ -83,6 +92,17 @@ mod tests {
         assert!(seen.accept(&line(41, "d")));
         assert!(seen.accept(&line(41, "d")));
         assert!(seen.accept("not from a program"));
+        // Those of several pods say which one wrote them.
+        assert!(seen.accept(&format!("[pod/web-1/app] {}", line(41, "e"))));
+        seen.resume();
+        assert!(!seen.accept(&format!("[pod/web-1/app] {}", line(41, "e"))));
+        assert!(seen.accept(&format!("[pod/web-2/app] {}", line(41, "e"))));
+    }
+
+    #[test]
+    fn takes_off_the_pod() {
+        assert_eq!(split_prefix("[pod/a/b] x\n"), ("[pod/a/b] ", "x\n"));
+        assert_eq!(split_prefix("[INFO] x"), ("", "[INFO] x"));
     }
 
     #[test]

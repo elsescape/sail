@@ -56,6 +56,19 @@ pub(super) fn runs(json: &str) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
+/// What tells apart the runs of each container of a list of pods.
+pub(super) fn runs_of_pods(json: &str) -> Result<Vec<(String, String)>> {
+    let pods: k8s_openapi::List<Pod> = serde_json::from_str(json)?;
+    let runs = pods.items.iter().flat_map(|pod| {
+        let name = pod.metadata.name.as_deref().unwrap_or_default();
+        statuses(pod).filter_map(move |status| {
+            let id = status.container_id.clone()?;
+            Some((format!("{name}/{}", status.name), id))
+        })
+    });
+    Ok(runs.collect())
+}
+
 /// Whether a container runs now that did not before.
 pub(super) fn has_new_run(before: &[(String, String)], now: &[(String, String)]) -> bool {
     now.iter().any(|run| !before.contains(run))

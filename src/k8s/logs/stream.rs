@@ -11,10 +11,10 @@ use tokio::{
 };
 
 use super::{
-    LogOptions, kubectl_args,
+    LogOptions, is_of_pods, kubectl_args,
     plain::plain,
-    progress::{has_ended, has_new_run, runs},
-    seen::{Seen, split_time},
+    progress::{has_ended, has_new_run, runs, runs_of_pods},
+    seen::{Seen, split_prefix, split_time},
 };
 use crate::k8s::{
     Cluster, ObjectRef,
@@ -63,6 +63,7 @@ impl LogStream {
         let reader = Reader {
             cluster,
             object,
+            labels: None,
             options,
             child: child.clone(),
             sender,
@@ -110,6 +111,8 @@ impl Drop for LogStream {
 struct Reader {
     cluster: Cluster,
     object: ObjectRef,
+    /// Those of the pods of `object`, which are read together.
+    labels: Option<String>,
     options: LogOptions,
     child: SharedChild,
     sender: Sender<Result<LogEvent>>,
@@ -118,6 +121,15 @@ struct Reader {
 
 impl Reader {
     async fn run(mut self) {
+        if is_of_pods(&self.object) {
+            match self.find_pods().await {
+                Ok(labels) => self.labels = Some(labels),
+                Err(error) => {
+                    self.sender.send(Err(error)).await.ok();
+                    return;
+                }
+            }
+        }
         if !self.options.follows() {
             if let Err(error) = self.read(None).await {
                 self.sender.send(Err(error)).await.ok();
@@ -145,6 +157,25 @@ impl Reader {
         }
     }
 
+    /// The labels of the pods of the object, trying again while it cannot be read.
+    async fn find_pods(&self) -> Result<String> {
+        let mut pause = MIN_PAUSE;
+        loop {
+            match self.cluster.get_object(&self.object).await {
+                Ok(json) => {
+                    return crate::k8s::selector::parse_pod_selector(&json)?
+                        .ok_or_else(|| anyhow!("{} does not select any pods", self.object.name));
+                }
+                Err(error) => {
+                    self.send(LogEvent::Waiting(Some(format!("{error:#}"))))
+                        .await
+                }
+            }
+            sleep(pause).await;
+            pause = (pause * 2).min(MAX_PAUSE);
+        }
+    }
+
     async fn send(&self, event: LogEvent) {
         self.sender.send(Ok(event)).await.ok();
     }
@@ -160,7 +191,11 @@ impl Reader {
 
     /// Reads until `kubectl` ends, or misses a container that has restarted.
     async fn read_until_restart(&mut self, since: Option<Timestamp>) -> Result<()> {
-        let restart = restart(self.cluster.clone(), self.object.clone());
+        let restart = restart(
+            self.cluster.clone(),
+            self.object.clone(),
+            self.labels.clone(),
+        );
         let child = self.child.clone();
         let result = tokio::select! {
             result = self.read(since) => result,
@@ -172,7 +207,13 @@ impl Reader {
 
     /// Reads until `kubectl` ends, which is an error if it says so.
     async fn read(&mut self, since: Option<Timestamp>) -> Result<()> {
-        let args = kubectl_args(self.cluster.context(), &self.object, self.options, since);
+        let args = kubectl_args(
+            self.cluster.context(),
+            &self.object,
+            self.labels.as_deref(),
+            self.options,
+            since,
+        );
         let (output, errors) = self.child.start(&args)?;
         let mut error = String::new();
         let mut is_new = since.is_none();
@@ -224,15 +265,19 @@ impl Reader {
         if !self.seen.accept(&line) {
             return None;
         }
-        match split_time(&line) {
-            Some((_, text)) if !self.options.timestamps => Some(plain(text).into_owned()),
+        let (prefix, rest) = split_prefix(&line);
+        match split_time(rest) {
+            Some((_, text)) if !self.options.timestamps => Some(format!("{prefix}{}", plain(text))),
             _ => Some(plain(&line).into_owned()),
         }
     }
 }
 
 /// Waits until one of several containers has restarted, as `kubectl` goes on without it.
-async fn restart(cluster: Cluster, object: ObjectRef) {
+async fn restart(cluster: Cluster, object: ObjectRef, labels: Option<String>) {
+    if let Some(labels) = labels {
+        return new_pod(cluster, object, labels).await;
+    }
     let is_pod = object.resource.qualified_name() == "pods" && object.container.is_none();
     if !is_pod {
         return std::future::pending().await;
@@ -247,6 +292,24 @@ async fn restart(cluster: Cluster, object: ObjectRef) {
                 Some(before) if has_new_run(before, &now) => return,
                 // Then it ends with the only one.
                 None if now.len() == 1 => return std::future::pending().await,
+                _ => before = Some(now),
+            }
+        }
+        sleep(WATCH_INTERVAL).await;
+    }
+}
+
+/// Waits until a pod with `labels` has a container that did not run before, such as a new pod,
+/// which `kubectl` would not read.
+async fn new_pod(cluster: Cluster, object: ObjectRef, labels: String) {
+    let mut before: Option<Vec<_>> = None;
+    loop {
+        let json = cluster
+            .pods_with_labels(object.namespace.as_deref(), &labels)
+            .await;
+        if let Ok(now) = json.and_then(|json| runs_of_pods(&json)) {
+            match &before {
+                Some(before) if has_new_run(before, &now) => return,
                 _ => before = Some(now),
             }
         }

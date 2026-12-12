@@ -87,9 +87,11 @@ impl LogOptions {
     }
 }
 
+/// The arguments of `kubectl logs` for `object`, or for all its pods if they have `labels`.
 fn kubectl_args(
     context: &str,
     object: &ObjectRef,
+    labels: Option<&str>,
     options: LogOptions,
     since: Option<Timestamp>,
 ) -> Vec<String> {
@@ -102,10 +104,21 @@ fn kubectl_args(
         // By default it refuses to follow many.
         None => args.extend(["--all-containers".into(), "--max-log-requests=50".into()]),
     }
+    if let Some(labels) = labels {
+        // Each line says which pod and container wrote it.
+        args.extend([format!("--selector={labels}"), "--prefix".into()]);
+    }
     args.extend(options.kubectl_args(since));
-    args.push("--".into());
-    args.push(object.slash_name());
+    if labels.is_none() {
+        args.push("--".into());
+        args.push(object.slash_name());
+    }
     args
+}
+
+/// Whether the logs of `object` are those of all of its pods.
+fn is_of_pods(object: &ObjectRef) -> bool {
+    object.resource.selects_pods() && object.container.is_none()
 }
 
 #[cfg(test)]
@@ -141,9 +154,14 @@ mod tests {
             container: None,
         };
         assert_eq!(
-            kubectl_args("dev", &object, LogOptions::default(), None).join(" "),
+            kubectl_args("dev", &object, None, LogOptions::default(), None).join(" "),
             "logs --context=dev --namespace=web --all-containers --max-log-requests=50 \
              --tail=500 --follow --timestamps -- pods/api"
+        );
+        assert_eq!(
+            kubectl_args("dev", &object, Some("app=web"), LogOptions::default(), None).join(" "),
+            "logs --context=dev --namespace=web --all-containers --max-log-requests=50 \
+             --selector=app=web --prefix --tail=500 --follow --timestamps"
         );
         let labels = LogRange::ALL.map(LogRange::label);
         assert_eq!(labels, ["tail", "head", "1m", "5m", "15m", "30m", "1h"]);

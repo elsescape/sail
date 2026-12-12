@@ -286,18 +286,52 @@ impl TextView {
     }
 }
 
+/// How long the `[pod/name/container] ` before the lines of several pods is, and a color that
+/// tells this pod apart from the others.
+fn pod_prefix(line: &str) -> (usize, u32) {
+    const COLORS: [u32; 5] = [
+        theme::ACCENT,
+        theme::TEAL,
+        theme::PURPLE,
+        theme::PINK,
+        theme::ORANGE,
+    ];
+    let Some(name) = line.strip_prefix("[pod/") else {
+        return (0, theme::MUTED);
+    };
+    let Some(end) = name.find("] ") else {
+        return (0, theme::MUTED);
+    };
+    let pod = name[..end]
+        .rsplit_once('/')
+        .map_or(&name[..end], |(pod, _)| pod);
+    let hash = pod.bytes().fold(0u32, |hash, byte| {
+        hash.wrapping_mul(31).wrapping_add(u32::from(byte))
+    });
+    (
+        "[pod/".len() + end + 2,
+        COLORS[hash as usize % COLORS.len()],
+    )
+}
+
 /// Splits a line into spans of one color.
 fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
     if syntax == Syntax::Logs {
+        let (pod, color) = pod_prefix(line);
+        let mut spans = Vec::new();
+        if pod > 0 {
+            spans.push((0..pod, color));
+        }
         // That of `kubectl`, and then often one of the program's own.
-        let mut start = timestamp_len(line);
+        let mut start = pod + timestamp_len(&line[pod..]);
         let color = log_color(&line[start..]);
         let rest = &line[start..];
         start += match klog_header_len(rest) {
             0 => timestamp_len(rest),
             header => header,
         };
-        return vec![(0..start, theme::MUTED), (start..line.len(), color)];
+        spans.extend([(pod..start, theme::MUTED), (start..line.len(), color)]);
+        return spans;
     }
     let (marker, text) = line.split_at(list_marker(line));
     let start = marker.len();
@@ -409,6 +443,24 @@ mod tests {
             color_spans("E1211 10:06:14.000001  1 x.go:1] oops", Syntax::Logs),
             [(0..25, theme::MUTED), (25..37, theme::RED)]
         );
+    }
+
+    #[test]
+    fn colors_each_pod_of_its_own() {
+        let line = "[pod/web-1/app] 2026-12-11T10:06:14Z ERROR oops";
+        let (end, color) = pod_prefix(line);
+        assert_eq!(&line[..end], "[pod/web-1/app] ");
+        assert_eq!(
+            color_spans(line, Syntax::Logs),
+            [
+                (0..16, color),
+                (16..37, theme::MUTED),
+                (37..line.len(), theme::RED)
+            ]
+        );
+        // Every container of a pod has the color of the pod.
+        assert_eq!(pod_prefix("[pod/web-1/sidecar] x").1, color);
+        assert_eq!(pod_prefix("[INFO] x"), (0, theme::MUTED));
     }
 
     #[test]
