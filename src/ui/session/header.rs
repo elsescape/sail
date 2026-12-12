@@ -95,13 +95,14 @@ impl Session {
                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
         };
         let namespace = self.view.query.namespace.as_deref().unwrap_or("all");
-        let (status, status_icon, color) = match (&self.connection, &self.error) {
+        // Nothing while all is well, which is most of the time.
+        let status = match (&self.connection, &self.error) {
             (Connection::Idle | Connection::Connecting, _) => {
-                ("connecting", Icon::Loader, theme::YELLOW)
+                Some(("connecting", Icon::Loader, theme::YELLOW))
             }
-            (Connection::Failed(_), _) | (_, Some(_)) => ("error", Icon::Alert, theme::RED),
-            _ if self.loading => ("loading", Icon::Loader, theme::YELLOW),
-            _ => ("live", Icon::Check, theme::GREEN),
+            (Connection::Failed(_), _) | (_, Some(_)) => Some(("error", Icon::Alert, theme::RED)),
+            _ if self.loading => Some(("loading", Icon::Loader, theme::YELLOW)),
+            _ => None,
         };
         div()
             .flex_none()
@@ -137,7 +138,7 @@ impl Session {
                 SwitchNamespace.boxed_clone(),
             ))
             .child(self.render_favorites())
-            .child(
+            .children(status.map(|(status, status_icon, color)| {
                 div()
                     .flex_none()
                     .pr_2()
@@ -146,8 +147,8 @@ impl Session {
                     .gap_2()
                     .text_color(rgb(color))
                     .child(icon(status_icon, color))
-                    .child(status),
-            )
+                    .child(status)
+            }))
             .child(toggle(
                 "toggle-detail",
                 Icon::PanelRight,
