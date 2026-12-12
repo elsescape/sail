@@ -71,6 +71,9 @@ impl Session {
                             .min_w_0()
                             .overflow_y_scroll()
                             .line_height(theme::scaled(22.))
+                            // What kubectl said.
+                            .font_family(theme::MONO)
+                            .text_size(theme::scaled(theme::MONO_SIZE))
                             .text_color(rgb(color))
                             .child(notice.text.clone()),
                     )

@@ -48,6 +48,7 @@ impl Workspace {
                         title: context.name.clone().into(),
                         detail: short_name(&context.cluster).to_string().into(),
                         keys: if context.current { "current" } else { "" }.into(),
+                        is_name: true,
                         ..Default::default()
                     };
                     let name = context.name;
@@ -88,6 +89,7 @@ impl Workspace {
                     detail: resource.group.clone().into(),
                     keys: resource.short_names.join(" ").into(),
                     aliases,
+                    is_name: true,
                 };
                 (item, Choice::Resource(resource.clone()))
             })
@@ -99,6 +101,7 @@ impl Workspace {
                 detail: detail.into(),
                 keys: alias.to_string().into(),
                 aliases: vec![alias.into()],
+                is_name: false,
             };
             (item, Choice::Command(action))
         };
@@ -136,12 +139,14 @@ impl Workspace {
                 icon: Some((Icon::Folder, theme::MUTED)),
                 title: "all".into(),
                 detail: "every namespace".into(),
+                is_name: true,
                 ..Default::default()
             };
             let named = names.into_iter().map(|name| {
                 let item = PickerItem {
                     icon: Some((Icon::Folder, theme::PINK)),
                     title: name.clone().into(),
+                    is_name: true,
                     ..Default::default()
                 };
                 (item, Choice::Namespace(Some(name)))

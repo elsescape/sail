@@ -170,7 +170,13 @@ impl Session {
                             this.toggle_zoomed_bottom(window, cx);
                         }
                     }))
-                    .children(title.map(|title| div().truncate().child(title)))
+                    .children(title.map(|title| {
+                        div()
+                            .truncate()
+                            .font_family(theme::MONO)
+                            .text_size(theme::scaled(theme::MONO_SIZE))
+                            .child(title)
+                    }))
                     .children(status.map(|(status, color)| {
                         div().flex_none().text_color(rgb(color)).child(status)
                     })),

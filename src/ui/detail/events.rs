@@ -54,6 +54,12 @@ impl Detail {
             div()
                 .size_full()
                 .p(theme::scaled(theme::GUTTER))
+                // What went wrong, in the words of the cluster.
+                .when(color == theme::RED, |message| {
+                    message
+                        .font_family(theme::MONO)
+                        .text_size(theme::scaled(theme::MONO_SIZE))
+                })
                 .text_color(rgb(color))
                 .child(text)
                 .into_any_element()

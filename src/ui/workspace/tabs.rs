@@ -361,7 +361,14 @@ impl Workspace {
             }))
             .tooltip(tooltip(context, keys))
             .child(wheel)
-            .child(div().min_w_0().truncate().child(title))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(theme::MONO)
+                    .text_size(theme::scaled(theme::MONO_SIZE))
+                    .child(title),
+            )
             .children(status.map(|color| {
                 div()
                     .flex_none()

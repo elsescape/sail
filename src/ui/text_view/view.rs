@@ -85,8 +85,15 @@ impl Render for TextView {
                 .overflow_y_scroll()
                 .px(theme::scaled(theme::GUTTER))
                 .py_2()
-                .when(color == theme::MUTED, |message| {
-                    message.flex().items_center().justify_center()
+                .map(|message| {
+                    if color == theme::MUTED {
+                        message.flex().items_center().justify_center()
+                    } else {
+                        // What went wrong, in the words of the cluster.
+                        message
+                            .font_family(theme::MONO)
+                            .text_size(theme::scaled(theme::MONO_SIZE))
+                    }
                 })
                 .text_color(rgb(color))
                 .child(text)

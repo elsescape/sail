@@ -43,6 +43,8 @@ pub struct PickerItem {
     pub keys: SharedString,
     /// Other names this item can be found by.
     pub aliases: Vec<String>,
+    /// Whether the title and detail are names, rather than words of the app.
+    pub is_name: bool,
 }
 
 pub enum PickerEvent {
@@ -192,14 +194,27 @@ impl Picker {
             })
             .on_click(cx.listener(move |this, _, _, cx| this.choose(position, cx)))
             .children(item.icon.map(|(glyph, color)| icon(glyph, color)))
-            .child(div().min_w_0().truncate().child(item.title.clone()))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .truncate()
-                    .text_color(rgb(theme::MUTED))
-                    .child(item.detail.clone()),
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .when(item.is_name, |names| {
+                        names
+                            .font_family(theme::MONO)
+                            .text_size(theme::scaled(theme::MONO_SIZE))
+                    })
+                    .child(div().min_w_0().truncate().child(item.title.clone()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(rgb(theme::MUTED))
+                            .child(item.detail.clone()),
+                    ),
             )
             .child(
                 div()

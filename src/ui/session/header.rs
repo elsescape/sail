@@ -83,7 +83,14 @@ impl Session {
                 .tooltip(tooltip(label, keys))
                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
                 .child(icon(glyph, color))
-                .child(div().min_w_0().truncate().child(value))
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_family(theme::MONO)
+                        .text_size(theme::scaled(theme::MONO_SIZE))
+                        .child(value),
+                )
                 .child(icon(Icon::ChevronDown, theme::MUTED).size(theme::scaled(12.)))
         };
         let toggle = |id: &'static str,

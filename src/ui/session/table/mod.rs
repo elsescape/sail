@@ -35,7 +35,14 @@ fn banner(glyph: Icon, color: u32, text: SharedString) -> Div {
         .gap_2()
         .text_color(rgb(color))
         .child(icon(glyph, color))
-        .child(div().min_w_0().child(text))
+        // What the cluster said.
+        .child(
+            div()
+                .min_w_0()
+                .font_family(theme::MONO)
+                .text_size(theme::scaled(theme::MONO_SIZE))
+                .child(text),
+        )
 }
 
 impl Session {
@@ -175,8 +182,15 @@ impl Session {
             div()
                 .size_full()
                 .p(theme::scaled(theme::GUTTER))
-                .when(color == theme::MUTED, |message| {
-                    message.flex().items_center().justify_center()
+                .map(|message| {
+                    if color == theme::MUTED {
+                        message.flex().items_center().justify_center()
+                    } else {
+                        // What went wrong, in the words of the cluster.
+                        message
+                            .font_family(theme::MONO)
+                            .text_size(theme::scaled(theme::MONO_SIZE))
+                    }
                 })
                 .text_color(rgb(color))
                 .child(text)
