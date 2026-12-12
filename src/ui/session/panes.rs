@@ -19,8 +19,6 @@ use crate::{
 const MIN_PANE_WIDTH: f32 = 150.0;
 /// The width of a collapsed side pane.
 const STRIP_WIDTH: f32 = 39.0;
-/// How much of the height the bottom pane has at least while editing.
-const EDITOR_SHARE: f32 = 0.6;
 const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and status bar around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
@@ -201,12 +199,8 @@ impl Session {
         if self.has_zoomed_bottom() {
             return panes.child(self.render_bottom(None, cx));
         }
-        let mut layout = settings::layout(cx);
+        let layout = settings::layout(cx);
         let available = panes_size(window, layout.zoom);
-        let is_editing = self.manifest.read(cx).is_editing();
-        if is_editing && self.visible_tab() == Some(BottomTab::Manifest) {
-            layout.logs_height = layout.logs_height.max(available.height * EDITOR_SHARE);
-        }
         let layout = fit(layout, available);
         let middle = div()
             .flex_1()
