@@ -39,9 +39,10 @@ fn cell(row: &Row, ix: usize) -> &str {
     row.cells.get(ix).map_or("", String::as_str)
 }
 
-/// Compares amounts such as `<1m` or `64Mi`. Unknown ones are the least.
+/// Compares amounts such as `<1m`, `64Mi` or `1Gi/4Gi` by what is used. Unknown ones are the
+/// least.
 fn compare_amounts(a: &str, b: &str) -> Ordering {
-    let amount = |cell: &str| match cell {
+    let amount = |cell: &str| match cell.split('/').next().unwrap_or_default() {
         "<1m" => 0.0005,
         cell => parse_quantity(cell).unwrap_or(-1.),
     };

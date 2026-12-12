@@ -21,8 +21,8 @@ use super::{
     secret::decode_secret,
     selector::parse_pod_selector,
     usage::{
-        Metrics, Pod, UsageByName, has_metrics_server, node_usage, parse_pod, parse_pods,
-        parse_usage, pod_usage,
+        Metrics, Pod, UsageByName, add_allocatable, has_metrics_server, node_usage, parse_pod,
+        parse_pods, parse_usage, pod_usage,
     },
 };
 
@@ -108,9 +108,21 @@ impl Cluster {
             ..query.clone()
         };
         let path = query.path(&Resource::metrics(&name));
+        let nodes = async {
+            if name != "nodes" {
+                return None;
+            }
+            self.get_metrics(&query.path(resource)).await
+        };
         // The list itself must not have to wait for long.
-        let json = tokio::time::timeout(METRICS_TIMEOUT, self.get_metrics(&path));
-        parse_usage(&json.await.ok()??).ok()
+        let both = async { tokio::join!(self.get_metrics(&path), nodes) };
+        let (json, nodes) = tokio::time::timeout(METRICS_TIMEOUT, both).await.ok()?;
+        let mut usage = parse_usage(&json?).ok()?;
+        if let Some(nodes) = nodes {
+            // What is used is still worth showing without all that there is.
+            add_allocatable(&mut usage, &nodes).ok();
+        }
+        Some(usage)
     }
 
     pub async fn namespaces(&self) -> Result<Vec<String>> {

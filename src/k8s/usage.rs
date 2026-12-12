@@ -156,8 +156,15 @@ struct NodeMetrics {
     usage: HashMap<String, String>,
 }
 
-/// What pods or nodes use, as cores and bytes, by namespace and name.
-pub(super) type UsageByName = HashMap<(Option<String>, String), (f64, f64)>;
+/// An amount of CPU in cores, or of memory in bytes, that is used, out of all that a node has.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Amount {
+    pub(super) used: f64,
+    pub(super) of: Option<f64>,
+}
+
+/// What pods or nodes use of CPU and memory, by namespace and name.
+pub(super) type UsageByName = HashMap<(Option<String>, String), [Amount; 2]>;
 
 /// Reads a list of the metrics of pods or nodes.
 pub(super) fn parse_usage(json: &str) -> Result<UsageByName> {
@@ -179,10 +186,31 @@ pub(super) fn parse_usage(json: &str) -> Result<UsageByName> {
                 .filter_map(|used| amount(used, resource))
                 .sum()
         };
-        let used = (sum("cpu"), sum("memory"));
+        let used = ["cpu", "memory"].map(|resource| Amount {
+            used: sum(resource),
+            of: None,
+        });
         ((item.metadata.namespace, item.metadata.name), used)
     });
     Ok(usage.collect())
+}
+
+/// Puts what `usage` uses out of all that each node in a list of `nodes` has.
+pub(super) fn add_allocatable(usage: &mut UsageByName, nodes: &str) -> Result<()> {
+    #[derive(Deserialize)]
+    struct Item {
+        metadata: Metadata,
+        status: Status,
+    }
+    let List { items } = serde_json::from_str::<List<Item>>(nodes)?;
+    for item in items {
+        if let Some(amounts) = usage.get_mut(&(None, item.metadata.name)) {
+            for (amount, resource) in amounts.iter_mut().zip(["cpu", "memory"]) {
+                amount.of = self::amount(&item.status.allocatable, resource);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Whether a metrics server is among the API groups, given a list of those.
@@ -395,6 +423,20 @@ mod tests {
         let groups = r#"{"groups":[{"name":"apps"},{"name":"custom.metrics.k8s.io"}]}"#;
         assert!(!has_metrics_server(groups).unwrap());
         assert!(has_metrics_server(r#"{"groups":[{"name":"metrics.k8s.io"}]}"#).unwrap());
+    }
+
+    #[test]
+    fn adds_what_nodes_have() {
+        let metrics =
+            r#"{"items":[{"metadata":{"name":"a"},"usage":{"cpu":"500m","memory":"1Gi"}}]}"#;
+        let nodes = r#"{"items":[{"metadata":{"name":"a"},"status":{"allocatable":{"cpu":"4"}}},
+            {"metadata":{"name":"b"},"status":{"allocatable":{"cpu":"2"}}}]}"#;
+        let mut usage = parse_usage(metrics).unwrap();
+        add_allocatable(&mut usage, nodes).unwrap();
+        let [cpu, memory] = usage[&(None, "a".to_string())];
+        assert_eq!((cpu.used, cpu.of), (0.5, Some(4.)));
+        assert_eq!((memory.used, memory.of), (1_073_741_824., None));
+        assert_eq!(usage.len(), 1);
     }
 
     #[test]

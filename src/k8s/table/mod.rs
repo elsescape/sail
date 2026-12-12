@@ -5,7 +5,7 @@ pub use sort::SortOrder;
 
 use super::{
     quantity::{format_cpu, format_memory},
-    usage::UsageByName,
+    usage::{Amount, UsageByName},
 };
 
 /// Rows printed by the API server, the same way `kubectl get` shows them.
@@ -62,7 +62,7 @@ impl Table {
         for row in &mut self.rows {
             let used = usage.get(&(row.namespace.clone(), row.name.clone()));
             let cells = match used {
-                Some(&(cpu, memory)) => [format_cpu(cpu), format_memory(memory)],
+                Some(&[cpu, memory]) => [cell(cpu, format_cpu), cell(memory, format_memory)],
                 None => Default::default(),
             };
             let at = at.min(row.cells.len());
@@ -72,6 +72,15 @@ impl Table {
 
     pub fn column(&self, name: &str) -> Option<usize> {
         self.columns.iter().position(|column| column.name == name)
+    }
+}
+
+/// What is used, as `1.5/4` when it is known how much there is.
+fn cell(amount: Amount, format: fn(f64) -> String) -> String {
+    let used = format(amount.used);
+    match amount.of {
+        Some(of) => format!("{used}/{}", format(of)),
+        None => used,
     }
 }
 
@@ -103,6 +112,17 @@ mod tests {
         assert_eq!(table.rows[0].name, "api");
         table.sort(Some(&order("MEM")));
         assert_eq!(table.rows[0].name, "web");
+    }
+
+    #[test]
+    fn shows_all_that_there_is() {
+        let amount = |used, of| Amount { used, of };
+        assert_eq!(cell(amount(1.5, Some(4.)), format_cpu), "1.5/4");
+        assert_eq!(cell(amount(0.25, None), format_cpu), "250m");
+        assert_eq!(
+            cell(amount(1_073_741_824., Some(4_294_967_296.)), format_memory),
+            "1Gi/4Gi"
+        );
     }
 
     #[test]
