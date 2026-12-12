@@ -33,6 +33,14 @@ impl Session {
                 Pane::Bottom if self.visible_tab() == Some(BottomTab::Logs) => vec![
                     typed("0–6", "Range"),
                     key(&ToggleTimestamps, "Timestamps"),
+                    key(
+                        &ToggleWrap,
+                        if self.logs.read(cx).text().read(cx).wraps() {
+                            "Unwrap"
+                        } else {
+                            "Wrap"
+                        },
+                    ),
                     key(&Find, "Find"),
                     typed("esc", "Back"),
                 ],

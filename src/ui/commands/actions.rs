@@ -55,6 +55,7 @@ actions!(
         UseNamespace,
         ShowForwards,
         ToggleTimestamps,
+        ToggleWrap,
         TogglePreviousLogs,
         CopyNamespace,
         Attach,

@@ -294,6 +294,10 @@ pub fn commands() -> Vec<Command> {
         LOGS_CONTEXT,
         app("Toggle timestamps of logs", &["t"], ToggleTimestamps),
     ));
+    logs.push(within(
+        LOGS_CONTEXT,
+        app("Wrap long lines of logs", &["w"], ToggleWrap),
+    ));
     commands.extend(group(Group::Logs, logs));
     commands
 }

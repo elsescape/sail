@@ -59,6 +59,11 @@ impl Session {
             .on_action(cx.listener(|this, _: &ToggleTimestamps, _, cx| {
                 this.change_logs(|options| options.timestamps = !options.timestamps, cx);
             }))
+            .on_action(cx.listener(|this, _: &ToggleWrap, _, cx| {
+                let text = this.logs.read(cx).text().clone();
+                text.update(cx, TextView::toggle_wrap);
+                cx.notify();
+            }))
             .on_action(cx.listener(|this, _: &ShowForwards, _, cx| this.show_forwards(cx)))
             .on_action(cx.listener(|this, _: &ToggleFaults, _, cx| {
                 this.faults_only = !this.faults_only;

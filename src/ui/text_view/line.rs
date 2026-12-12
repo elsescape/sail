@@ -5,8 +5,10 @@ use gpui::{
     prelude::*, px, rgb, size,
 };
 
+use unicode_width::UnicodeWidthChar;
+
 use super::{
-    Syntax, TextView,
+    Row, Syntax, TextView,
     highlight::{klog_header_len, list_marker, log_color, split_key, timestamp_len, value_color},
     selection::Position,
 };
@@ -29,13 +31,36 @@ pub fn display_line(line: &str) -> SharedString {
     line.replace('\t', "    ").into()
 }
 
+/// Splits a line into parts that are each at most `columns` wide, or one character.
+pub fn wrap(line: &str, columns: usize) -> Vec<Range<usize>> {
+    // No character is wider than its bytes.
+    if line.len() <= columns {
+        return std::iter::once(0..line.len()).collect::<Vec<_>>();
+    }
+    let mut parts = Vec::new();
+    let (mut start, mut width) = (0, 0);
+    for (ix, ch) in line.char_indices() {
+        let advance = ch.width().unwrap_or(0);
+        if width + advance > columns && ix > start {
+            parts.push(start..ix);
+            (start, width) = (ix, 0);
+        }
+        width += advance;
+    }
+    parts.push(start..line.len());
+    parts
+}
+
 impl TextView {
-    pub(super) fn render_line(
+    /// Renders a line, or the part of it on row `row_ix`.
+    pub(super) fn render_row(
         &self,
-        ix: usize,
+        row_ix: usize,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
+        let Row { line: ix, range } = self.rows[row_ix].clone();
         let line = &self.lines[ix];
+        let (is_first, is_last) = (range.start == 0, range.end == line.len());
         let selected = self
             .selection
             .map_or(0..0, |selection| selection.range_in_line(ix, line.len()));
@@ -55,9 +80,20 @@ impl TextView {
                 color: is_current.then_some(theme::BACKGROUND),
             }));
         }
-        let text = StyledText::new(line.clone()).with_highlights(
+        let shown = if is_first && is_last {
+            line.clone()
+        } else {
+            line[range.clone()].to_string().into()
+        };
+        let start = range.start;
+        let text = StyledText::new(shown).with_highlights(
             segments(color_spans(line, self.syntax), &marks)
                 .into_iter()
+                .filter_map(|(segment, color, background)| {
+                    let from = segment.start.max(range.start);
+                    let to = segment.end.min(range.end);
+                    (from < to).then(|| (from - start..to - start, color, background))
+                })
                 .map(|(range, color, background)| {
                     let style = HighlightStyle {
                         color: Some(rgb(color).into()),
@@ -71,9 +107,12 @@ impl TextView {
             .editing
             .as_ref()
             .filter(|_| self.cursor().line == ix)
-            .map(|editing| {
+            .and_then(|editing| {
+                let offset = self.cursor().offset.checked_sub(start)?;
+                (offset < range.len() || is_last).then_some((editing, offset))
+            })
+            .map(|(editing, offset)| {
                 let layout = text.layout().clone();
-                let offset = self.cursor().offset;
                 let focus_handle = editing.focus_handle.clone();
                 let cursor_bounds = editing.cursor_bounds.clone();
                 // Drawn after the text, as only then it is known where that is.
@@ -97,12 +136,15 @@ impl TextView {
             let layout = text.layout().clone();
             move |point| {
                 let (Ok(offset) | Err(offset)) = layout.index_for_position(point);
-                Position { line: ix, offset }
+                Position {
+                    line: ix,
+                    offset: start + offset,
+                }
             }
         };
         let drag_position = position.clone();
         div()
-            .id(ix)
+            .id(row_ix)
             .relative()
             .h(theme::scaled(LINE_HEIGHT))
             .min_w_full()
@@ -131,7 +173,7 @@ impl TextView {
             )
             .child(div().flex_none().child(text))
             .children(cursor)
-            .children(self.fold_note(ix).map(|note| {
+            .children(self.fold_note(ix).filter(|_| is_last).map(|note| {
                 div()
                     .id("fold-note")
                     .flex_none()
@@ -152,7 +194,7 @@ impl TextView {
                     .child(note)
             }))
             // Over the text, which scrolls below the numbers.
-            .child(self.render_gutter(ix, cx))
+            .child(self.render_gutter(ix, is_first, cx))
     }
 
     /// How far the text is from the side.
@@ -165,7 +207,13 @@ impl TextView {
     }
 
     /// What is before a line: its number, and the arrow that folds it.
-    fn render_gutter(&self, line: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    /// Only the first row of a line has them.
+    fn render_gutter(
+        &self,
+        line: usize,
+        is_first: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let is_current = self.editing.is_some() && self.cursor().line == line;
         let scrolled = self.scroll.0.borrow().base_handle.offset().x;
         div()
@@ -188,7 +236,7 @@ impl TextView {
                     .bg(rgb(theme::PANEL))
                     .cursor_default()
                     .text_color(rgb(color))
-                    .child((line + 1).to_string())
+                    .when(is_first, |gutter| gutter.child((line + 1).to_string()))
             })
             .child(
                 div()
@@ -196,9 +244,7 @@ impl TextView {
                     .w(theme::scaled(theme::GUTTER))
                     .h_full()
                     .children(
-                        self.folds
-                            .can_fold(line)
-                            .then(|| self.render_fold(line, cx)),
+                        (is_first && self.folds.can_fold(line)).then(|| self.render_fold(line, cx)),
                     ),
             )
     }
@@ -340,6 +386,16 @@ mod tests {
             [(0..4, 1, None)]
         );
         assert!(segments(vec![(0..0, 1)], &[mark(0..0, 7, None)]).is_empty());
+    }
+
+    #[test]
+    fn wraps_by_width() {
+        assert_eq!(wrap("abcdefg", 3), [0..3, 3..6, 6..7]);
+        assert_eq!(wrap("abc", 3), std::iter::once(0..3).collect::<Vec<_>>());
+        assert_eq!(wrap("", 3), std::iter::once(0..0).collect::<Vec<_>>());
+        // Each of these is two columns wide.
+        assert_eq!(wrap("日本語", 4), [0..6, 6..9]);
+        assert_eq!(wrap("日本", 1), [0..3, 3..6]);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use gpui::{
 use super::{Content, EDITOR_CONTEXT, TextView, line::LINE_HEIGHT};
 use crate::{
     assets::Icon,
+    settings,
     ui::{
         components::{icon_button, tooltip},
         theme,
@@ -51,17 +52,20 @@ pub fn fold_button<T: 'static>(
 
 impl TextView {
     fn render_lines(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let sizing = if self.columns().is_some() {
+            ListHorizontalSizingBehavior::FitList
+        } else {
+            ListHorizontalSizingBehavior::Unconstrained
+        };
         uniform_list(
             "lines",
             self.rows.len(),
             cx.processor(|this, range: Range<usize>, _, cx| {
-                range
-                    .map(|row| this.render_line(this.rows[row], cx))
-                    .collect()
+                range.map(|row| this.render_row(row, cx)).collect()
             }),
         )
         .track_scroll(&self.scroll)
-        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_horizontal_sizing_behavior(sizing)
         .with_width_from_item(Some(self.longest))
         .size_full()
         .py_1()
@@ -95,7 +99,30 @@ impl Render for TextView {
             Content::Text(_) if self.lines.is_empty() => message("No output".into(), theme::MUTED),
             Content::Text(_) => self.render_lines(cx).into_any_element(),
         };
-        let body = div().relative().flex_1().min_h_0().child(body);
+        let body = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(body)
+            .when(self.wraps, |body| {
+                let view = cx.entity();
+                // Measured as drawn, and wrapped again after, as the width is only known then.
+                body.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, (), _, cx| {
+                            let width = bounds.size.width / settings::layout(cx).zoom;
+                            if view.read(cx).width != width {
+                                cx.defer(move |cx| {
+                                    view.update(cx, |view, cx| view.fit_to(width, cx));
+                                });
+                            }
+                        },
+                    )
+                    .absolute()
+                    .size_full(),
+                )
+            });
         let body = match &self.editing {
             Some(editing) => {
                 let focus_handle = editing.focus_handle.clone();

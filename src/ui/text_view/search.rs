@@ -89,7 +89,7 @@ impl TextView {
             let subscription = cx.subscribe(&input, |this, _, _: &text_input::Changed, cx| {
                 let near = this
                     .current_line()
-                    .unwrap_or_else(|| this.first_on_screen(cx));
+                    .unwrap_or_else(|| this.first_line_on_screen(cx));
                 this.find_matches(cx);
                 this.go_to_match_after(near, cx);
             });
@@ -191,7 +191,7 @@ impl TextView {
         let Match { line, range } = search.matches[ix].clone();
         self.folds.reveal(line);
         self.update_rows(cx);
-        if let Ok(row) = self.rows.binary_search(&line) {
+        if let Some(row) = self.row_of(line, range.start) {
             self.scroll.scroll_to_item(row, ScrollStrategy::Center);
         }
         self.scroll_sideways_to(line, range, cx);
@@ -199,6 +199,10 @@ impl TextView {
 
     /// Brings part of a line on screen that may be too far to the right.
     pub(super) fn scroll_sideways_to(&self, line: usize, range: Range<usize>, cx: &gpui::App) {
+        if self.columns().is_some() {
+            // Nothing is past the right side.
+            return;
+        }
         let list = &self.scroll.0.borrow().base_handle;
         let zoom = settings::layout(cx).zoom;
         let x = |offset: usize| {
@@ -231,10 +235,16 @@ impl TextView {
         Some(search.matches.get(search.current)?.line)
     }
 
-    fn first_on_screen(&self, cx: &gpui::App) -> usize {
+    /// The line at the top of the screen.
+    fn first_line_on_screen(&self, cx: &gpui::App) -> usize {
+        let row = self.rows.get(self.first_on_screen(cx));
+        row.map_or(0, |row| row.line)
+    }
+
+    /// The row at the top of the screen.
+    pub(super) fn first_on_screen(&self, cx: &gpui::App) -> usize {
         let scrolled = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
-        let row = scrolled / (LINE_HEIGHT * settings::layout(cx).zoom);
-        self.rows.get(row as usize).copied().unwrap_or_default()
+        (scrolled / (LINE_HEIGHT * settings::layout(cx).zoom)) as usize
     }
 
     pub(super) fn render_search(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {

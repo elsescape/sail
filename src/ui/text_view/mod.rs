@@ -8,18 +8,18 @@ mod search;
 mod selection;
 mod view;
 
-use std::time::Duration;
+use std::{ops::Range, time::Duration};
 
 use anyhow::Result;
 use gpui::{
-    App, ClipboardItem, Context, ScrollStrategy, SharedString, Task, UniformListScrollHandle,
-    point, px,
+    App, ClipboardItem, Context, Pixels, ScrollStrategy, SharedString, Task,
+    UniformListScrollHandle, point, px,
 };
 
 use self::{
     editing::Editing,
     folds::Folds,
-    line::{LINE_HEIGHT, display_line},
+    line::{LINE_HEIGHT, display_line, wrap},
     search::Search,
     selection::{Position, Selection},
 };
@@ -28,7 +28,7 @@ pub use self::{
     search::KEY_CONTEXT as SEARCH_CONTEXT,
     view::{copy_button, fold_button},
 };
-use crate::{k8s, settings};
+use crate::{k8s, settings, ui::theme};
 
 /// How long a selected object has to rest before it is loaded, so that moving through a list stays
 /// cheap.
@@ -51,6 +51,14 @@ pub enum Syntax {
     Logs,
 }
 
+/// A line, or the part of it that fits on one row when lines wrap.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Row {
+    line: usize,
+    /// Bytes of the line.
+    range: Range<usize>,
+}
+
 enum Content {
     Empty,
     Loading,
@@ -67,10 +75,14 @@ pub struct TextView {
     content: Content,
     lines: Vec<SharedString>,
     folds: Folds,
-    /// The lines that are not folded away.
-    rows: Vec<usize>,
+    /// What is on screen of the lines that are not folded away.
+    rows: Vec<Row>,
     /// Position in `rows` of the widest one.
     longest: usize,
+    /// Whether long lines go on in rows below, rather than past the right side.
+    wraps: bool,
+    /// How wide the text was when drawn last.
+    width: Pixels,
     search: Option<Search>,
     /// Set if the text can be changed.
     editing: Option<Editing>,
@@ -96,6 +108,8 @@ impl TextView {
             folds: Folds::default(),
             rows: Vec::new(),
             longest: 0,
+            wraps: false,
+            width: Pixels::ZERO,
             search: None,
             editing: None,
             scroll: UniformListScrollHandle::new(),
@@ -162,7 +176,13 @@ impl TextView {
             search.find_more(&self.lines, first, cx);
         }
         let dropped = self.drop_old_lines();
-        self.update_rows(cx);
+        if dropped == 0 && self.syntax == Syntax::Logs {
+            // Only the new lines, as wrapping them all again would be slow.
+            self.add_rows(first..self.lines.len());
+            cx.notify();
+        } else {
+            self.update_rows(cx);
+        }
         if follows {
             self.scroll_to(usize::MAX);
             self.going_to_end = true;
@@ -263,18 +283,97 @@ impl TextView {
 
     /// Finds out which lines are on screen after folding.
     fn update_rows(&mut self, cx: &mut Context<Self>) {
-        self.rows = match self.syntax {
+        let lines = match self.syntax {
             Syntax::Fields if self.editing.is_none() => self.folds.visible(),
             _ => (0..self.lines.len()).collect(),
         };
-        self.longest = (0..self.rows.len())
-            .max_by_key(|&row| {
-                let line = self.rows[row];
-                let note = self.fold_note(line).map_or(0, |note| note.len());
-                self.lines[line].len() + note
-            })
-            .unwrap_or_default();
+        self.rows.clear();
+        self.longest = 0;
+        self.add_rows(lines);
         cx.notify();
+    }
+
+    /// Adds the rows of these lines after the others.
+    fn add_rows(&mut self, lines: impl IntoIterator<Item = usize>) {
+        let columns = self.columns();
+        let mut longest = self.rows.get(self.longest).map(|row| self.row_width(row));
+        for line in lines {
+            let text = &self.lines[line];
+            let ranges = match columns {
+                Some(columns) => wrap(text, columns),
+                None => std::iter::once(0..text.len()).collect::<Vec<_>>(),
+            };
+            for range in ranges {
+                let row = Row { line, range };
+                let width = self.row_width(&row);
+                if longest.is_none_or(|longest| width >= longest) {
+                    longest = Some(width);
+                    self.longest = self.rows.len();
+                }
+                self.rows.push(row);
+            }
+        }
+    }
+
+    /// About how many characters wide a row is, for the widest one.
+    fn row_width(&self, row: &Row) -> usize {
+        let is_last = row.range.end == self.lines[row.line].len();
+        let note = self.fold_note(row.line).filter(|_| is_last);
+        row.range.len() + note.map_or(0, |note| note.len())
+    }
+
+    /// How many columns of characters fit in a row, if lines wrap.
+    fn columns(&self) -> Option<usize> {
+        let wraps = self.wraps && self.editing.is_none() && self.width > Pixels::ZERO;
+        wraps.then_some(self.columns_in(self.width))
+    }
+
+    fn columns_in(&self, width: Pixels) -> usize {
+        let room = f32::from(width) - self.gutter() - theme::GUTTER;
+        (room / theme::MONO_ADVANCE).floor().max(1.) as usize
+    }
+
+    /// The row that a place in the text is in.
+    fn row_of(&self, line: usize, offset: usize) -> Option<usize> {
+        let after = self
+            .rows
+            .partition_point(|row| (row.line, row.range.start) <= (line, offset));
+        let row = after.checked_sub(1)?;
+        (self.rows[row].line == line).then_some(row)
+    }
+
+    pub fn wraps(&self) -> bool {
+        self.wraps
+    }
+
+    /// Wraps long lines, or stops wrapping them.
+    pub fn toggle_wrap(&mut self, cx: &mut Context<Self>) {
+        self.wraps = !self.wraps;
+        self.rewrap(cx);
+    }
+
+    /// Wraps lines to fit `width`, unzoomed, if that is new.
+    pub(super) fn fit_to(&mut self, width: Pixels, cx: &mut Context<Self>) {
+        let changes = self.columns_in(width) != self.columns_in(self.width);
+        self.width = width;
+        if self.wraps && changes {
+            self.rewrap(cx);
+        }
+    }
+
+    /// Splits lines into rows again, and keeps what was on screen there.
+    fn rewrap(&mut self, cx: &mut Context<Self>) {
+        let follows = self.is_at_end() && !self.rows.is_empty();
+        let top = self.rows.get(self.first_on_screen(cx)).cloned();
+        self.update_rows(cx);
+        self.scroll_to_left();
+        if follows && !self.reads_from_top {
+            self.scroll_to(usize::MAX);
+            self.going_to_end = true;
+        } else if let Some(top) = top {
+            let row = self.row_of(top.line, top.range.start).unwrap_or_default();
+            self.scroll.scroll_to_item_strict(row, ScrollStrategy::Top);
+        }
     }
 
     fn toggle_fold(&mut self, line: usize, cx: &mut Context<Self>) {
@@ -441,6 +540,39 @@ mod tests {
         });
     }
 
+    fn shown_lines(view: &TextView) -> Vec<usize> {
+        view.rows.iter().map(|row| row.line).collect()
+    }
+
+    #[gpui::test]
+    fn wraps_long_lines(cx: &mut TestAppContext) {
+        cx.update(settings::init);
+        let (view, cx) = cx.add_window_view(|_, _| TextView::new(Syntax::Logs));
+        view.update_in(cx, |view, _, cx| {
+            view.start(cx);
+            view.append("abcdef\nxy\n", cx);
+            // Room for four characters.
+            let width = theme::GUTTER * 2. + theme::MONO_ADVANCE * 4.5;
+            view.fit_to(px(width), cx);
+            assert_eq!(view.rows.len(), 2);
+
+            view.toggle_wrap(cx);
+            let ranges: Vec<_> = view
+                .rows
+                .iter()
+                .map(|row| (row.line, row.range.clone()))
+                .collect();
+            assert_eq!(ranges, [(0, 0..4), (0, 4..6), (1, 0..2)]);
+            assert_eq!(view.row_of(0, 5), Some(1));
+            assert_eq!(view.row_of(1, 0), Some(2));
+
+            view.append("ghijk\n", cx);
+            assert_eq!(shown_lines(view), [0, 0, 1, 2, 2]);
+            view.toggle_wrap(cx);
+            assert_eq!(shown_lines(view), [0, 1, 2]);
+        });
+    }
+
     #[gpui::test]
     fn finds_what_is_folded(cx: &mut TestAppContext) {
         cx.update(settings::init);
@@ -448,14 +580,14 @@ mod tests {
         view.update_in(cx, |view, window, cx| {
             view.show(Ok("spec:\n  node: n1\nstatus:\n  phase: web\n".into()), cx);
             view.toggle_folds(cx);
-            assert_eq!(view.rows, [0, 2]);
+            assert_eq!(shown_lines(view), [0, 2]);
             view.open_search(window, cx);
             assert!(view.is_searching(window, cx));
         });
         cx.simulate_input("web");
         view.update_in(cx, |view, window, cx| {
             // Only what hides the match is unfolded.
-            assert_eq!(view.rows, [0, 2, 3]);
+            assert_eq!(shown_lines(view), [0, 2, 3]);
             let found: Vec<_> = view.search.as_ref().unwrap().in_line(3).collect();
             assert_eq!(found, [(9..12, true)]);
 

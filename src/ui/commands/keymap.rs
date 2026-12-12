@@ -215,6 +215,8 @@ mod tests {
             ("3", "Session TextPane", "session::OpenFavoriteNamespace"),
             ("3", "Session TextPane LogsPane", "session::ShowLogRange"),
             ("0", "Session TextPane LogsPane", "session::ShowLogRange"),
+            ("w", "Session", "session::WarpToNamespace"),
+            ("w", "Session TextPane LogsPane", "session::ToggleWrap"),
             ("0", "Session", "session::AllNamespaces"),
             ("g", "Session", "session::SelectFirst"),
         ] {
