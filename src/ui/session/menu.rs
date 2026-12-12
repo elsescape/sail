@@ -34,7 +34,10 @@ pub(super) fn applies(action: &dyn Action, resource: &Resource) -> bool {
     } else if action.is::<ShowNode>() {
         name == "pods"
     } else if action.is::<JumpToOwner>() {
-        matches!(name.as_str(), "pods" | "replicasets.apps" | "jobs.batch")
+        matches!(
+            name.as_str(),
+            "pods" | "replicasets.apps" | "jobs.batch" | "applications.argoproj.io"
+        )
     } else if action.is::<UseNamespace>() {
         name == "namespaces"
     } else if action.is::<ToggleMark>() {

@@ -71,6 +71,35 @@ struct Health {
     status: String,
 }
 
+impl Table {
+    /// Adds which application set made each application, if any did.
+    pub(super) fn add_application_sets(&mut self) {
+        let set = |row: &Row| {
+            row.owners
+                .iter()
+                .find_map(|owner| owner.strip_prefix("ApplicationSet/"))
+                .unwrap_or_default()
+                .to_string()
+        };
+        if self.rows.iter().all(|row| set(row).is_empty()) {
+            return;
+        }
+        let at = self.column("NAME").map_or(self.columns.len(), |ix| ix + 1);
+        self.columns.insert(
+            at,
+            Column {
+                name: "APPLICATIONSET".into(),
+                wide: false,
+            },
+        );
+        for row in &mut self.rows {
+            let set = set(row);
+            let at = at.min(row.cells.len());
+            row.cells.insert(at, set);
+        }
+    }
+}
+
 fn managed_table(json: &str) -> Result<Table> {
     let application: Application = serde_json::from_str(json)?;
     let columns: Vec<_> = COLUMNS
@@ -138,5 +167,22 @@ mod tests {
         assert!(managed_table(r#"{"status":{}}"#).unwrap().rows.is_empty());
         let unknown = r#"{"status":{"resources":[{"kind":"Service","name":"ui"}]}}"#;
         assert_eq!(managed_table(unknown).unwrap().columns.len(), 4);
+    }
+
+    #[test]
+    fn tells_which_set_made_an_application() {
+        let json = r#"{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Sync Status"}],
+            "rows":[
+                {"cells":["a","Synced"],"object":{"metadata":{"name":"a","ownerReferences":[
+                    {"apiVersion":"argoproj.io/v1alpha1","kind":"ApplicationSet","name":"set"}]}}},
+                {"cells":["b","Synced"],"object":{"metadata":{"name":"b"}}}]}"#;
+        let mut table = Table::parse(json, false).unwrap();
+        table.add_application_sets();
+        assert_eq!(table.rows[0].cells, ["a", "set", "Synced"]);
+        assert_eq!(table.rows[1].cells, ["b", "", "Synced"]);
+        let mut none =
+            Table::parse(json.replace("ApplicationSet", "Other").as_str(), false).unwrap();
+        none.add_application_sets();
+        assert_eq!(none.columns.len(), 2);
     }
 }

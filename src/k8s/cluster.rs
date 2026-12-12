@@ -102,6 +102,8 @@ impl Cluster {
         let mut table = Table::parse(&json?, with_namespace).context("unexpected list response")?;
         if let Some(owner) = &query.owner {
             table.rows.retain(|row| row.owners.contains(owner));
+        } else if resource.qualified_name() == "applications.argoproj.io" {
+            table.add_application_sets();
         }
         if let Some(usage) = usage {
             table.add_usage(&usage);
