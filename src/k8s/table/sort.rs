@@ -67,6 +67,13 @@ fn sort_number(cell: &str) -> Option<f64> {
     if let Ok(number) = cell.parse() {
         return Some(number);
     }
+    if let Some(percent) = cell.strip_suffix('%') {
+        return if percent == "<1" {
+            Some(0.5)
+        } else {
+            percent.parse().ok()
+        };
+    }
     if let Some((numerator, denominator)) = cell.split_once('/') {
         let (numerator, denominator): (f64, f64) =
             (numerator.parse().ok()?, denominator.parse().ok()?);

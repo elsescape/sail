@@ -152,7 +152,7 @@ impl Session {
         let descending = match &self.sort {
             Some(sort) if sort.column == column => !sort.descending,
             // Those that use the most are of interest.
-            _ => matches!(column, "CPU" | "MEM"),
+            _ => matches!(column, "CPU" | "MEM" | "%CPU" | "%MEM"),
         };
         self.sort = Some(SortOrder {
             column: column.to_string(),

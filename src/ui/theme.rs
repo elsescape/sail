@@ -44,6 +44,16 @@ pub fn fade(color: u32) -> u32 {
     };
     part(16) | part(8) | part(0)
 }
+
+/// The color of what uses `used` out of `limit`, once that is near the whole: yellow from 70%,
+/// red from 90%.
+pub fn load_color(used: f64, limit: f64) -> Option<u32> {
+    match used / limit {
+        share if share >= 0.9 => Some(RED),
+        share if share >= 0.7 => Some(YELLOW),
+        _ => None,
+    }
+}
 pub const LINE_NUMBER: u32 = 0x515762;
 pub const ACCENT: u32 = 0x6cb0f5;
 pub const TEAL: u32 = 0x5fc9c0;

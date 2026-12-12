@@ -1,5 +1,5 @@
 use crate::{
-    k8s::{ARGO_ERRORS, Row, Table},
+    k8s::{ARGO_ERRORS, Row, Table, parse_quantity},
     ui::theme,
 };
 
@@ -85,8 +85,8 @@ pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
     match column {
         "NAMESPACE" => theme::TEAL,
         "STATUS" | "PHASE" | "SYNC STATUS" | "HEALTH STATUS" => theme::GREEN,
-        "CPU" => theme::ACCENT,
-        "MEM" => theme::TEAL,
+        "CPU" | "%CPU" => load_color(cell).unwrap_or(theme::ACCENT),
+        "MEM" | "%MEM" => load_color(cell).unwrap_or(theme::TEAL),
         "READY" if cell.contains('/') => theme::GREEN,
         "RESTARTS" if !cell.starts_with('0') => theme::ORANGE,
         "NODE" | "IP" | "PORTS" | "CLUSTER-IP" | "EXTERNAL-IP" | "INTERNAL-IP" | "PORT(S)"
@@ -95,6 +95,22 @@ pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
         _ if matches!(cell, "<none>" | "<unset>" | "<unknown>" | "") => theme::MUTED,
         _ => theme::TEXT,
     }
+}
+
+/// The color of an amount such as `1.5/4`, `3Gi/4Gi` or `75%`, when it is near all there is.
+fn load_color(cell: &str) -> Option<u32> {
+    if let Some(percent) = cell.strip_suffix('%') {
+        let percent = percent.parse().ok()?;
+        return theme::load_color(percent, 100.);
+    }
+    let (used, of) = cell.split_once('/')?;
+    let used = if used == "<1m" {
+        0.
+    } else {
+        parse_quantity(used)?
+    };
+    let of = parse_quantity(of).filter(|of| *of > 0.)?;
+    theme::load_color(used, of)
 }
 
 #[cfg(test)]
@@ -120,6 +136,19 @@ mod tests {
             theme::ORANGE
         );
         assert_eq!(cell_color("AGE", "3d", theme::RED), theme::RED);
+    }
+
+    #[test]
+    fn colors_usage_by_how_near_it_is_to_all_there_is() {
+        assert_eq!(cell_color("CPU", "359m/7.91", theme::TEXT), theme::ACCENT);
+        assert_eq!(cell_color("CPU", "250m", theme::TEXT), theme::ACCENT);
+        assert_eq!(cell_color("CPU", "6/7.91", theme::TEXT), theme::YELLOW);
+        assert_eq!(cell_color("MEM", "1.86Gi/29.8Gi", theme::TEXT), theme::TEAL);
+        assert_eq!(cell_color("MEM", "58Gi/60.7Gi", theme::TEXT), theme::RED);
+        assert_eq!(cell_color("MEM", "1Gi/0", theme::TEXT), theme::TEAL);
+        assert_eq!(cell_color("%CPU", "<1%", theme::TEXT), theme::ACCENT);
+        assert_eq!(cell_color("%CPU", "75%", theme::TEXT), theme::YELLOW);
+        assert_eq!(cell_color("%MEM", "95%", theme::TEXT), theme::RED);
     }
 
     #[test]

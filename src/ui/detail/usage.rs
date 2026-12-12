@@ -78,8 +78,14 @@ fn render(usage: &Usage) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .child(render_meter("CPU", cpu, limit, format_cpu))
-        .child(render_meter("Memory", memory, limit, format_memory))
+        .child(render_meter("CPU", cpu, limit, format_cpu, theme::ACCENT))
+        .child(render_meter(
+            "Memory",
+            memory,
+            limit,
+            format_memory,
+            theme::TEAL,
+        ))
         .when(is_unknown, |usage| {
             usage.child(note("metrics-server has no data yet", theme::YELLOW))
         })
@@ -113,7 +119,13 @@ fn render_disabled(usage: &Usage) -> Div {
 }
 
 /// What is used now, as text and as a bar, with what was asked for below.
-fn render_meter(name: &'static str, meter: Meter, limit: &'static str, format: Format) -> Div {
+fn render_meter(
+    name: &'static str,
+    meter: Meter,
+    limit: &'static str,
+    format: Format,
+    base: u32,
+) -> Div {
     let used = meter.used.map_or_else(|| "–".to_string(), format);
     let share = meter
         .used
@@ -130,11 +142,11 @@ fn render_meter(name: &'static str, meter: Meter, limit: &'static str, format: F
                 div()
                     .flex()
                     .gap_2()
-                    .child(div().text_color(rgb(color(meter))).child(used))
+                    .child(div().text_color(rgb(color(meter, base))).child(used))
                     .children(share.map(muted)),
             ),
         )
-        .child(render_bar(meter))
+        .child(render_bar(meter, base))
         .child(
             div()
                 .flex()
@@ -157,7 +169,7 @@ fn asked(amount: Option<f64>, format: Format) -> String {
 }
 
 /// A bar that is full at the limit, with a mark at the request.
-fn render_bar(meter: Meter) -> Div {
+fn render_bar(meter: Meter, base: u32) -> Div {
     let most = scale(meter);
     let share = |amount: f64| relative((amount / most).clamp(0., 1.) as f32);
     div()
@@ -172,7 +184,7 @@ fn render_bar(meter: Meter) -> Div {
                 .w(share(used))
                 .min_w(theme::scaled(2.))
                 .rounded_sm()
-                .bg(rgb(color(meter)))
+                .bg(rgb(color(meter, base)))
         }))
         .children(meter.request.filter(|_| most > 0.).map(|request| {
             div()
@@ -194,14 +206,12 @@ fn scale(meter: Meter) -> f64 {
     })
 }
 
-/// Warns of what is about to be throttled or killed.
-fn color(meter: Meter) -> u32 {
+/// `base`, or a warning of what is about to be throttled or killed.
+fn color(meter: Meter, base: u32) -> u32 {
     match meter.used.zip(meter.limit) {
         _ if meter.used.is_none() => theme::MUTED,
-        None => theme::ACCENT,
-        Some((used, limit)) if used >= limit * 0.9 => theme::RED,
-        Some((used, limit)) if used >= limit * 0.7 => theme::YELLOW,
-        Some(_) => theme::GREEN,
+        None => base,
+        Some((used, limit)) => theme::load_color(used, limit).unwrap_or(base),
     }
 }
 
@@ -215,9 +225,9 @@ fn render_parts(parts: &[Part]) -> impl IntoElement + use<> {
         .child(div().flex_1())
         .child(cell().child("CPU"))
         .child(cell().child("MEM"));
-    let value = |meter: Meter, format: Format| {
+    let value = |meter: Meter, format: Format, base: u32| {
         let text = meter.used.map_or_else(|| "–".to_string(), format);
-        cell().text_color(rgb(color(meter))).child(text)
+        cell().text_color(rgb(color(meter, base))).child(text)
     };
     let rows: Vec<_> = parts
         .iter()
@@ -227,8 +237,8 @@ fn render_parts(parts: &[Part]) -> impl IntoElement + use<> {
                 .flex()
                 .gap_2()
                 .child(div().flex_1().min_w_0().truncate().child(part.name.clone()))
-                .child(value(part.cpu, format_cpu))
-                .child(value(part.memory, format_memory))
+                .child(value(part.cpu, format_cpu, theme::ACCENT))
+                .child(value(part.memory, format_memory, theme::TEAL))
         })
         .collect();
     let more = parts.len().saturating_sub(MAX_PARTS);
@@ -257,10 +267,11 @@ mod tests {
             request: Some(1.),
             limit,
         };
-        assert_eq!(color(meter(Some(1.), Some(10.))), theme::GREEN);
+        let color = |meter| color(meter, theme::TEAL);
+        assert_eq!(color(meter(Some(1.), Some(10.))), theme::TEAL);
         assert_eq!(color(meter(Some(8.), Some(10.))), theme::YELLOW);
         assert_eq!(color(meter(Some(9.5), Some(10.))), theme::RED);
-        assert_eq!(color(meter(Some(99.), None)), theme::ACCENT);
+        assert_eq!(color(meter(Some(99.), None)), theme::TEAL);
         assert_eq!(color(meter(None, Some(1.))), theme::MUTED);
         // The request also fits when there is no limit.
         assert!(scale(meter(Some(0.1), None)) > 1.);

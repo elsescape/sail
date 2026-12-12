@@ -58,16 +58,29 @@ impl Table {
     /// Adds columns for what is used.
     pub(super) fn add_usage(&mut self, usage: &UsageByName) {
         let at = self.column("AGE").unwrap_or(self.columns.len());
-        let columns = USAGE_COLUMNS.map(|name| Column {
-            name: name.into(),
+        // As k9s does, with the share of all there is when that is known, as it is for nodes.
+        let has_share = usage.values().flatten().any(|amount| amount.of.is_some());
+        let names: &[&str] = if has_share {
+            &["CPU", "%CPU", "MEM", "%MEM"]
+        } else {
+            &USAGE_COLUMNS
+        };
+        let columns = names.iter().map(|name| Column {
+            name: (*name).into(),
             wide: false,
         });
         self.columns.splice(at..at, columns);
         for row in &mut self.rows {
             let used = usage.get(&(row.namespace.clone(), row.name.clone()));
             let cells = match used {
-                Some(&[cpu, memory]) => [cell(cpu, format_cpu), cell(memory, format_memory)],
-                None => Default::default(),
+                Some(&[cpu, memory]) if has_share => vec![
+                    cell(cpu, format_cpu),
+                    share(cpu),
+                    cell(memory, format_memory),
+                    share(memory),
+                ],
+                Some(&[cpu, memory]) => vec![cell(cpu, format_cpu), cell(memory, format_memory)],
+                None => vec![String::new(); names.len()],
             };
             let at = at.min(row.cells.len());
             row.cells.splice(at..at, cells);
@@ -85,6 +98,21 @@ fn cell(amount: Amount, format: fn(f64) -> String) -> String {
     match amount.of {
         Some(of) => format!("{used}/{}", format(of)),
         None => used,
+    }
+}
+
+/// What is used as a share of all there is, as `12%`.
+fn share(amount: Amount) -> String {
+    match amount.of.filter(|of| *of > 0.) {
+        Some(of) => {
+            let percent = amount.used / of * 100.;
+            if percent > 0. && percent < 0.5 {
+                "<1%".into()
+            } else {
+                format!("{percent:.0}%")
+            }
+        }
+        None => String::new(),
     }
 }
 
@@ -116,6 +144,34 @@ mod tests {
         assert_eq!(table.rows[0].name, "api");
         table.sort(Some(&order("MEM")));
         assert_eq!(table.rows[0].name, "web");
+    }
+
+    #[test]
+    fn adds_shares_when_all_there_is_is_known() {
+        const GI: f64 = 1_073_741_824.;
+        let amount = |used, of| Amount { used, of };
+        let usage = UsageByName::from([
+            (
+                (Some("prod".into()), "web".into()),
+                [amount(2., Some(8.)), amount(GI, Some(4. * GI))],
+            ),
+            (
+                (Some("dev".into()), "api".into()),
+                [amount(0.001, Some(8.)), amount(4. * GI, Some(4. * GI))],
+            ),
+        ]);
+        let mut table = Table::parse(PODS, true).unwrap();
+        table.add_usage(&usage);
+        let names: Vec<_> = table.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names[3..7], ["CPU", "%CPU", "MEM", "%MEM"]);
+        assert_eq!(
+            table.rows[0].cells[3..7],
+            ["2/8", "25%", "1Gi/4Gi", "25%"]
+        );
+        assert_eq!(
+            table.rows[1].cells[3..7],
+            ["1m/8", "<1%", "4Gi/4Gi", "100%"]
+        );
     }
 
     #[test]
