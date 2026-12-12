@@ -63,6 +63,23 @@ key escape
 wait 300
 key tab enter
 wait 300
+# Argo CD applications, and the revisions of a Helm release.
+key :
+type app
+key enter
+key 0
+wait 3000
+shot argocd
+key :
+type helm
+key enter
+key 0
+wait 2500
+key enter
+wait 2500
+shot helm
+key escape
+wait 300
 key :
 type pods
 key enter
@@ -145,6 +162,34 @@ wait 400
 key enter
 unzoom 700
 wait 600
+
+# Argo CD applications, and all that one manages.
+key :
+wait 300
+type app
+wait 300
+key enter
+key 0
+wait 1500
+zoom 230 70 1200 520 800
+wait 1800
+key j j
+wait 500
+key enter
+wait 2200
+unzoom 700
+wait 600
+
+# A Helm release, and its revisions to roll back to.
+key :
+wait 300
+type helm
+wait 300
+key enter
+key 0
+wait 1500
+key enter
+wait 2500
 
 # Shortcuts for everything.
 key cmd-p

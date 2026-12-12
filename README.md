@@ -6,7 +6,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 
 [![Sail at work: the pods of a cluster, what is in trouble, and logs](docs/teaser.gif)](docs/demo.mp4)
 
-**[▶ The whole demo](docs/demo.mp4)** (40 seconds)
+**[▶ The whole demo](docs/demo.mp4)** (55 seconds)
 
 ## Features
 
@@ -32,6 +32,10 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 | A YAML edit, before it is saved | Shortcuts |
 | --- | --- |
 | ![The changed lines of a deployment, to confirm before saving](docs/images/diff.png) | ![The list of all shortcuts](docs/images/shortcuts.png) |
+
+| Argo CD applications | The revisions of a Helm release |
+| --- | --- |
+| ![Argo CD applications, colored by sync and health, with what went wrong](docs/images/argocd.png) | ![The revisions of a Helm release, to roll back to](docs/images/helm.png) |
 
 ![Switching to another resource](docs/images/switch.png)
 
