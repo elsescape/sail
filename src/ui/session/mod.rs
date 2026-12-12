@@ -83,6 +83,8 @@ pub struct Session {
     /// The row that was marked last.
     last_marked: Option<RowKey>,
     sort: Option<SortOrder>,
+    /// The label selector that the filter asks the server for, once it is applied.
+    labels: Option<String>,
     wide: bool,
     /// Whether to list only what is in trouble.
     faults_only: bool,
@@ -116,9 +118,10 @@ pub struct Session {
 
 impl Session {
     pub fn new(context: String, cx: &mut Context<Self>) -> Self {
-        let filter = cx.new(|cx| TextInput::new("Filter rows", cx));
+        let filter = cx.new(|cx| TextInput::new("Filter rows, or -l app=web by labels", cx));
         cx.subscribe(&filter, |this, _, _: &text_input::Changed, cx| {
             this.update_rows(cx);
+            this.apply_labels_soon(cx);
         })
         .detach();
         let detail = cx.new(Detail::new);
@@ -159,6 +162,7 @@ impl Session {
             marked: HashSet::new(),
             last_marked: None,
             sort: None,
+            labels: None,
             wide: false,
             faults_only: false,
             loading: true,

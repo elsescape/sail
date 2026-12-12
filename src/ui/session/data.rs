@@ -4,13 +4,15 @@ use std::time::{Duration, Instant};
 
 use gpui::Context;
 
-use super::{Connection, Session, View, table::column_widths};
+use super::{Connection, Session, View, rows::labels_in, table::column_widths};
 use crate::k8s::{self, Cluster, Table};
 
 /// As often as k9s, so that a restart or a deletion shows soon.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 /// Failing requests are retried more slowly, as each may run a credential plugin.
 const RETRY_INTERVAL: Duration = Duration::from_secs(20);
+/// How long typing a label selector must pause before the server is asked.
+const LABELS_DELAY: Duration = Duration::from_millis(400);
 
 impl Session {
     pub(super) fn connect(&mut self, cx: &mut Context<Self>) {
@@ -60,6 +62,7 @@ impl Session {
         let View {
             resource, query, ..
         } = self.view.clone();
+        let query = query.with_labels(self.labels.as_deref());
         self.listing = Some(cx.spawn(async move |this, cx| {
             loop {
                 let (cluster, resource, query) = (cluster.clone(), resource.clone(), query.clone());
@@ -79,6 +82,41 @@ impl Session {
                 }
                 cx.background_executor().timer(interval).await;
             }
+        }));
+    }
+
+    /// The label selector that the filter now holds, if it differs from the one applied.
+    fn changed_labels(&self, cx: &Context<Self>) -> Option<Option<String>> {
+        let labels = labels_in(self.filter.read(cx).text())
+            .filter(|labels| !labels.is_empty())
+            .map(str::to_string);
+        (labels != self.labels).then_some(labels)
+    }
+
+    /// Takes on the label selector of the filter without listing again, for a view that is about
+    /// to be listed anyway.
+    pub(super) fn take_labels(&mut self, cx: &Context<Self>) {
+        if let Some(labels) = self.changed_labels(cx) {
+            self.labels = labels;
+        }
+    }
+
+    /// Lists again with the label selector of the filter, once the user stops typing it.
+    pub(super) fn apply_labels_soon(&mut self, cx: &mut Context<Self>) {
+        if self.changed_labels(cx).is_none() {
+            return;
+        }
+        self.listing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LABELS_DELAY).await;
+            this.update(cx, |this, cx| {
+                if let Some(labels) = this.changed_labels(cx) {
+                    this.labels = labels;
+                    this.loading = true;
+                }
+                // This took the place of the listing, which must go on either way.
+                this.reload(cx);
+            })
+            .ok();
         }));
     }
 

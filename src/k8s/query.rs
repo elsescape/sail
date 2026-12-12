@@ -12,6 +12,18 @@ pub struct ListQuery {
 }
 
 impl ListQuery {
+    /// Lists only those that also have `labels`, a label selector.
+    pub fn with_labels(&self, labels: Option<&str>) -> Self {
+        let mut query = self.clone();
+        if let Some(labels) = labels {
+            query.label_selector = Some(match &self.label_selector {
+                Some(selector) => format!("{selector},{labels}"),
+                None => labels.to_string(),
+            });
+        }
+        query
+    }
+
     pub fn path(&self, resource: &Resource) -> String {
         let mut path = resource.list_path(self.namespace.as_deref());
         let selectors = [

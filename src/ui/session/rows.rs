@@ -20,10 +20,22 @@ impl RowKey {
     }
 }
 
+/// The label selector in a filter such as `-l app=web`, as in k9s. `Some("")` while it is typed.
+pub(super) fn labels_in(filter: &str) -> Option<&str> {
+    let rest = filter.trim_start().strip_prefix("-l")?;
+    (rest.is_empty() || rest.starts_with(char::is_whitespace)).then(|| rest.trim())
+}
+
 impl Session {
     /// Reapplies the filter and finds the selected object again.
     pub(super) fn update_rows(&mut self, cx: &mut Context<Self>) {
         let filter = self.filter.read(cx).text();
+        // The server already left out what the labels do not match.
+        let filter = if labels_in(filter).is_some() {
+            ""
+        } else {
+            filter
+        };
         self.visible = (0..self.table.rows.len())
             .filter(|&ix| {
                 let row = &self.table.rows[ix];
@@ -145,5 +157,19 @@ impl Session {
     pub(super) fn apply_sort(&mut self, cx: &mut Context<Self>) {
         self.table.sort(self.sort.as_ref());
         self.update_rows(cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_labels_in_the_filter() {
+        assert_eq!(labels_in("-l app=web,tier!=db"), Some("app=web,tier!=db"));
+        assert_eq!(labels_in(" -l  app in (a,b) "), Some("app in (a,b)"));
+        assert_eq!(labels_in("-l"), Some(""));
+        assert_eq!(labels_in("-lapp"), None);
+        assert_eq!(labels_in("web"), None);
     }
 }

@@ -86,6 +86,7 @@ impl Session {
         self.future.clear();
         self.view = view;
         self.filter.update(cx, |filter, cx| filter.set_text("", cx));
+        self.take_labels(cx);
         self.reset_table(cx);
     }
 
@@ -114,6 +115,7 @@ impl Session {
         self.selected_key = entry.selected;
         self.filter
             .update(cx, |filter, cx| filter.set_text(entry.filter, cx));
+        self.take_labels(cx);
         self.reset_table(cx);
     }
 
