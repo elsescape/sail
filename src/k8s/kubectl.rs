@@ -36,6 +36,11 @@ pub fn helm() -> &'static Path {
     &HELM
 }
 
+/// Whether the user has `helm`.
+pub fn has_helm() -> bool {
+    helm().is_absolute()
+}
+
 fn find(name: &str, search_path: &OsStr, app_folder: Option<&Path>) -> Option<PathBuf> {
     env::split_paths(search_path)
         // A relative folder would depend on where Sail was started.

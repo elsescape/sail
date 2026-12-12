@@ -45,6 +45,8 @@ pub(super) fn applies(action: &dyn Action, resource: &Resource) -> bool {
         can(Change::Restart)
     } else if action.is::<Rollback>() {
         can(Change::Rollback(0))
+    } else if action.is::<SyncApp>() || action.is::<RefreshApp>() || action.is::<HardRefreshApp>() {
+        can(Change::Sync)
     } else if action.is::<EditObject>() {
         !resource.is_releases()
     } else if action.is::<Cordon>() || action.is::<Uncordon>() || action.is::<Drain>() {
@@ -224,6 +226,9 @@ impl Session {
                 entry(Icon::Layers, label("Scale"), Scale),
                 entry(Icon::Restart, label("Restart"), Restart),
                 entry(Icon::History, label("Roll back"), Rollback),
+                entry(Icon::GitBranch, label("Sync"), SyncApp),
+                entry(Icon::Refresh, label("Refresh"), RefreshApp),
+                entry(Icon::Refresh, label("Hard refresh"), HardRefreshApp),
                 entry(Icon::Close, label("Cordon"), Cordon),
                 entry(Icon::Check, label("Uncordon"), Uncordon),
             ],
@@ -254,6 +259,7 @@ mod tests {
         assert_eq!(able(&Trigger), ["cronjobs"]);
         assert_eq!(able(&ToggleDecoded), ["secrets"]);
         assert_eq!(able(&Rollback), ["releases"]);
+        assert_eq!(able(&SyncApp), ["applications"]);
         assert_eq!(able(&Delete).len(), CATALOG.len());
         assert_eq!(able(&EditObject).len(), CATALOG.len() - 1);
         assert!(!applies(&Delete, &Resource::containers()));

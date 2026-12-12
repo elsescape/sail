@@ -21,6 +21,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
 - **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`).
+- **Argo CD** where it is installed: applications colored by sync and health, to sync and refresh; open one for all it manages, and an application set for its applications.
 
 ![The pods of a cluster, with the details of one](docs/images/pods.png)
 
@@ -69,7 +70,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `?` / `⌘/` | Every shortcut |
 | `⌘P` | Every command |
 | `/` | Filter rows (`!` excludes, `-l app=web` asks the cluster by labels), or find text if a pane with text is focused |
-| `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers) / go back |
+| `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers, what an Argo CD application manages) / go back |
 | `[` / `]` / `-` | Previous / next / last view |
 | `0` / `1`–`9` | All namespaces / one that was used before; `⌘N` lists them all |
 | `w` / `u` | Filter by the namespace of the row / use the selected namespace |
@@ -86,6 +87,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `c` / `u` / `r` | On a node: cordon / uncordon / drain |
 | `t` / `s` | On a cron job: run it now / suspend or resume it |
 | `r` / `⌃D` | On a Helm release: roll back / uninstall it; `y` shows its values |
+| `s` / `r` | On an Argo CD application: sync / refresh it; `⌘P` also has a hard refresh |
 | `space` / `⌃space` / `⌃\` | Mark a row / all up to this one / none; or `⌘`- and `⇧`-click. Changes apply to all that are marked |
 | `⌃D` / `⌃K` | Delete the selected object / kill the selected pod |
 | `⇧N` `⇧A` `⇧S` `⇧P` `⇧R` `⇧T` `⇧I` `⇧C` `⇧M` | Sort by name, age, status, namespace, readiness, restarts, IP, CPU, memory; again to reverse |

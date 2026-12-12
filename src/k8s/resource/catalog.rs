@@ -77,6 +77,10 @@ pub static CATALOG: &[CatalogEntry] = catalog! {
     "Helm" {
         "" "helm" "Releases" "helm.sh/v3" "releases" "Release" "helm" true;
     }
+    "Argo CD" {
+        "" "app" "Applications" "argoproj.io/v1alpha1" "applications" "Application" "app" true;
+        "" "appset" "ApplicationSets" "argoproj.io/v1alpha1" "applicationsets" "ApplicationSet" "appset" true;
+    }
     "Network" {
         "alt-7" "svc" "Services" "v1" "services" "Service" "svc" true;
         "alt-8" "ing" "Ingresses" "networking.k8s.io/v1" "ingresses" "Ingress" "ing" true;

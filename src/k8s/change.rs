@@ -27,6 +27,12 @@ pub enum Change {
     Suspend(bool),
     /// Goes back to this revision of a Helm release, or to the one before if 0.
     Rollback(u32),
+    /// Has Argo CD apply what Git has for an application.
+    Sync,
+    /// Has Argo CD compare an application with Git again; hard also forgets cached manifests.
+    Refresh {
+        hard: bool,
+    },
 }
 
 impl Change {
@@ -65,6 +71,26 @@ impl Change {
                     args.push(format!("--to-revision={revision}"));
                 }
                 return args;
+            }
+            Self::Sync => {
+                // What the Argo CD CLI asks for, with the revision that the application names.
+                let patch = r#"{"operation":{"initiatedBy":{"username":"sail"},"sync":{"syncStrategy":{"hook":{}}}}}"#;
+                return vec![
+                    "patch".into(),
+                    "--type=merge".into(),
+                    format!("--patch={patch}"),
+                ];
+            }
+            Self::Refresh { hard } => {
+                let level = if hard { "hard" } else { "normal" };
+                let patch = format!(
+                    r#"{{"metadata":{{"annotations":{{"argocd.argoproj.io/refresh":"{level}"}}}}}}"#
+                );
+                return vec![
+                    "patch".into(),
+                    "--type=merge".into(),
+                    format!("--patch={patch}"),
+                ];
             }
             Self::Suspend(suspend) => {
                 let patch = format!(r#"{{"spec":{{"suspend":{suspend}}}}}"#);
@@ -111,6 +137,7 @@ impl Resource {
             Change::Cordon | Change::Uncordon | Change::Drain => name == "nodes",
             Change::Trigger | Change::Suspend(_) => name == "cronjobs.batch",
             Change::Rollback(_) => false,
+            Change::Sync | Change::Refresh { .. } => name == "applications.argoproj.io",
         }
     }
 }
@@ -142,6 +169,11 @@ mod tests {
         );
         assert_eq!(command(Change::Restart), "rollout restart");
         assert_eq!(command(Change::Scale(0)), "scale --replicas=0");
+        assert_eq!(
+            command(Change::Refresh { hard: true }),
+            r#"patch --type=merge --patch={"metadata":{"annotations":{"argocd.argoproj.io/refresh":"hard"}}}"#
+        );
+        assert!(command(Change::Sync).contains(r#"{"operation":{"#));
     }
 
     #[test]

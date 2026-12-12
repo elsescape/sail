@@ -69,7 +69,8 @@ impl Session {
         view.origin = None;
         // Choosing a namespace while looking at cluster-wide resources, or into a pod, means "show
         // me what is in it", so fall back to pods.
-        if !view.resource.namespaced || view.resource.is_containers() {
+        if !view.resource.namespaced || view.resource.is_containers() || view.resource.is_managed()
+        {
             view.resource = CATALOG[0].resource();
         }
         self.navigate(view, cx);
@@ -187,6 +188,29 @@ impl Session {
                 self.navigate(inside(Resource::containers(), query), cx);
             }
             "namespaces" => self.set_namespace(Some(object.name), cx),
+            "applications.argoproj.io" => {
+                let query = ListQuery {
+                    namespace: object.namespace,
+                    app: Some(object.name),
+                    ..Default::default()
+                };
+                self.navigate(inside(Resource::managed(), query), cx);
+            }
+            "applicationsets.argoproj.io" => {
+                let applications = Resource {
+                    plural: "applications".into(),
+                    singular: "application".into(),
+                    kind: "Application".into(),
+                    short_names: vec!["app".into(), "apps".into()],
+                    ..object.resource.clone()
+                };
+                let query = ListQuery {
+                    namespace: object.namespace,
+                    owner: Some(format!("ApplicationSet/{}", object.name)),
+                    ..Default::default()
+                };
+                self.navigate(inside(applications, query), cx);
+            }
             "nodes" => {
                 let query = ListQuery {
                     field_selector: Some(format!("spec.nodeName={}", object.name)),

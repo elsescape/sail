@@ -110,6 +110,15 @@ impl Session {
             .on_action(cx.listener(|this, _: &Rollback, window, cx| {
                 this.ask_to_change(Change::Rollback(0), window, cx);
             }))
+            .on_action(cx.listener(|this, _: &SyncApp, window, cx| {
+                this.ask_to_change(Change::Sync, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &RefreshApp, window, cx| {
+                this.ask_to_change(Change::Refresh { hard: false }, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &HardRefreshApp, window, cx| {
+                this.ask_to_change(Change::Refresh { hard: true }, window, cx);
+            }))
             .on_action(cx.listener(|this, _: &Scale, window, cx| {
                 this.ask_to_change(Change::Scale(0), window, cx);
             }))

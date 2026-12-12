@@ -62,6 +62,8 @@ impl Session {
             (Box::new(OpenShell), "Shell"),
             (Box::new(EditObject), "Edit"),
             (Box::new(Rollback), "Roll back"),
+            (Box::new(SyncApp), "Sync"),
+            (Box::new(RefreshApp), "Refresh"),
             (Box::new(StartFilter), "Filter"),
         ];
         // Beside the other filter.

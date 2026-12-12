@@ -26,6 +26,8 @@ pub fn resource_icon(resource: &Resource) -> (Icon, u32) {
         "nodes" => (Icon::Server, theme::PINK),
         "events" => (Icon::Bell, theme::PINK),
         "releases" if resource.is_releases() => (Icon::Package, theme::ORANGE),
+        "applications" if resource.group == "argoproj.io" => (Icon::App, theme::GREEN),
+        "applicationsets" if resource.group == "argoproj.io" => (Icon::Grid, theme::GREEN),
         _ => (Icon::Puzzle, theme::MUTED),
     }
 }
@@ -38,6 +40,7 @@ pub fn section_color(section: &str) -> u32 {
         "Config" => theme::YELLOW,
         "Storage" => theme::PURPLE,
         "Helm" => theme::ORANGE,
+        "Argo CD" => theme::GREEN,
         _ => theme::PINK,
     }
 }

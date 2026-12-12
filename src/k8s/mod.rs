@@ -3,6 +3,7 @@
 //! Everything here is independent of the UI, and read-only except for [`Change`] and [`ShellCommand`].
 
 mod age;
+mod argo;
 mod change;
 mod cluster;
 mod container;

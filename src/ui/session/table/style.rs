@@ -6,6 +6,9 @@ use crate::{
 /// Colors a row by its health, judging by the status and ready columns.
 pub fn row_color(table: &Table, row: &Row) -> u32 {
     let cell = |name| table.column(name).and_then(|ix| row.cells.get(ix));
+    if let Some(health) = cell("HEALTH STATUS") {
+        return argo_color(health, cell("SYNC STATUS").map_or("", String::as_str));
+    }
     let status = ["STATUS", "PHASE", "TYPE"]
         .into_iter()
         .find_map(cell)
@@ -55,6 +58,16 @@ pub fn row_color(table: &Table, row: &Row) -> u32 {
     }
 }
 
+/// The color of an Argo CD application, by how healthy it is and whether it is as in Git.
+fn argo_color(health: &str, sync: &str) -> u32 {
+    match (health, sync) {
+        ("Degraded" | "Missing", _) => theme::RED,
+        ("Progressing", _) | (_, "OutOfSync" | "Unknown") => theme::YELLOW,
+        ("Suspended", _) => theme::MUTED,
+        _ => theme::TEXT,
+    }
+}
+
 /// Whether something about a row is not as it should be.
 pub fn is_faulty(table: &Table, row: &Row) -> bool {
     matches!(row_color(table, row), theme::YELLOW | theme::RED)
@@ -68,7 +81,7 @@ pub fn cell_color(column: &str, cell: &str, health: u32) -> u32 {
     }
     match column {
         "NAMESPACE" => theme::TEAL,
-        "STATUS" | "PHASE" => theme::GREEN,
+        "STATUS" | "PHASE" | "SYNC STATUS" | "HEALTH STATUS" => theme::GREEN,
         "CPU" => theme::ACCENT,
         "MEM" => theme::TEAL,
         "READY" if cell.contains('/') => theme::GREEN,
@@ -120,5 +133,13 @@ mod tests {
             theme::YELLOW
         );
         assert_eq!(color("Name Type", "svc ClusterIP"), theme::TEXT);
+    }
+
+    #[test]
+    fn colors_argo_cd_applications() {
+        assert_eq!(argo_color("Healthy", "Synced"), theme::TEXT);
+        assert_eq!(argo_color("Healthy", "OutOfSync"), theme::YELLOW);
+        assert_eq!(argo_color("Degraded", "Synced"), theme::RED);
+        assert_eq!(argo_color("Suspended", "Synced"), theme::MUTED);
     }
 }

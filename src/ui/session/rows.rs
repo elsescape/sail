@@ -9,6 +9,8 @@ use crate::k8s::{CATALOG, ObjectRef, Row, SortOrder};
 pub(super) struct RowKey {
     namespace: Option<String>,
     name: String,
+    /// A service and a deployment may share a name in a list of several kinds.
+    kind: Option<(String, String)>,
 }
 
 impl RowKey {
@@ -16,6 +18,7 @@ impl RowKey {
         Self {
             namespace: row.namespace.clone(),
             name: row.name.clone(),
+            kind: row.kind.clone(),
         }
     }
 }
@@ -79,6 +82,19 @@ impl Session {
 
     pub(super) fn object_at(&self, position: usize) -> Option<ObjectRef> {
         let row = self.table.rows.get(*self.visible.get(position)?)?;
+        // One of what an Argo CD application manages, of whatever kind.
+        if let Some((group, kind)) = &row.kind {
+            let resource = self
+                .resources
+                .iter()
+                .find(|resource| resource.group == *group && resource.kind == *kind)?;
+            return Some(ObjectRef {
+                resource: resource.clone(),
+                namespace: row.namespace.clone(),
+                name: row.name.clone(),
+                container: None,
+            });
+        }
         if let Some(pod) = &self.view.query.pod {
             return Some(ObjectRef {
                 resource: CATALOG[0].resource(),

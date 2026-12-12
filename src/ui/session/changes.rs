@@ -167,6 +167,9 @@ impl Session {
                 Some("Everything in the namespace is deleted with it.")
             }
             Change::Kill => Some("The pod gets no time to shut down cleanly."),
+            Change::Sync => Some(
+                "Argo CD applies what Git has, which undoes changes made in the cluster since.",
+            ),
             Change::Drain => Some(
                 "All pods are moved to other nodes. What they keep in emptyDir volumes is lost.",
             ),
@@ -326,7 +329,12 @@ impl Session {
             this.update(cx, |this, cx| {
                 match &errors[..] {
                     // Which would only say that it was patched.
-                    [] if count == 1 && !matches!(change, Change::Suspend(_)) => {
+                    [] if count == 1
+                        && !matches!(
+                            change,
+                            Change::Suspend(_) | Change::Sync | Change::Refresh { .. }
+                        ) =>
+                    {
                         this.notify_user(output, false, cx)
                     }
                     [] => this.notify_user(format!("{what} {done}"), false, cx),
@@ -379,5 +387,8 @@ fn verbs(change: Change, resource: &Resource) -> (&'static str, &'static str) {
         Change::Suspend(true) => ("Suspend", "suspended"),
         Change::Suspend(false) => ("Resume", "resumed"),
         Change::Rollback(_) => ("Roll back", "rolled back"),
+        Change::Sync => ("Sync", "syncing"),
+        Change::Refresh { hard: false } => ("Refresh", "refreshing"),
+        Change::Refresh { hard: true } => ("Hard refresh", "refreshing"),
     }
 }

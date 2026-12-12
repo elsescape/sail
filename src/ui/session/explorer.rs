@@ -4,7 +4,7 @@ use gpui::{Context, FontWeight, div, prelude::*, px, rgb};
 
 use super::{Session, panes::strip};
 use crate::{
-    k8s::CATALOG,
+    k8s::{CATALOG, CatalogEntry},
     ui::{
         components::{icon, nav_row, tooltip},
         resource_style::{resource_icon, section_color},
@@ -28,7 +28,7 @@ impl Session {
             .overflow_y_scroll()
             .bg(rgb(theme::PANEL));
         let mut section = "";
-        for (ix, entry) in CATALOG.iter().enumerate() {
+        for (ix, entry) in self.catalog() {
             if entry.section != section {
                 section = entry.section;
                 list = list.child(
@@ -65,6 +65,17 @@ impl Session {
         list
     }
 
+    /// The common resources that this cluster has, such as Argo CD's only where it is installed,
+    /// with their positions in the catalog.
+    fn catalog(&self) -> impl Iterator<Item = (usize, &'static CatalogEntry)> + use<'_> {
+        CATALOG.iter().enumerate().filter(|(_, entry)| {
+            let name = entry.resource().qualified_name();
+            self.resources
+                .iter()
+                .any(|resource| resource.qualified_name() == name)
+        })
+    }
+
     /// The resource to mark as the current one.
     fn explorer_resource(&self) -> String {
         if self.view.resource.is_containers() {
@@ -78,9 +89,10 @@ impl Session {
     pub(super) fn render_explorer_strip(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let current = self.explorer_resource();
         let mut section = CATALOG[0].section;
+        let entries: Vec<_> = self.catalog().collect();
         strip("explorer-strip")
             .border_r_1()
-            .children(CATALOG.iter().enumerate().map(|(ix, entry)| {
+            .children(entries.into_iter().map(|(ix, entry)| {
                 let resource = entry.resource();
                 let (glyph, color) = resource_icon(&resource);
                 let starts_section = section != entry.section;

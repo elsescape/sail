@@ -166,6 +166,7 @@ fn release_table(json: &str, with_namespace: bool, now: Timestamp) -> Result<Tab
                 name: release.name,
                 namespace: Some(release.namespace),
                 cells,
+                ..Default::default()
             }
         })
         .collect();

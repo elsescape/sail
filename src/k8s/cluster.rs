@@ -75,7 +75,9 @@ impl Cluster {
         let mut resources = parse_discovery(&core)?;
         resources.extend(parse_discovery(&groups)?);
         // Not of the cluster, but listed as if they were.
-        resources.push(Resource::releases());
+        if super::kubectl::has_helm() {
+            resources.push(Resource::releases());
+        }
         Ok(resources)
     }
 
@@ -90,11 +92,17 @@ impl Cluster {
         if resource.is_releases() {
             return self.releases(query, Timestamp::now()).await;
         }
+        if let Some(app) = &query.app {
+            return self.managed(query.namespace.as_deref(), app).await;
+        }
         let path = query.path(resource);
         let (json, usage) =
             tokio::join!(self.get(&path, TABLE), self.usage_by_name(resource, query));
         let with_namespace = resource.namespaced && query.namespace.is_none();
         let mut table = Table::parse(&json?, with_namespace).context("unexpected list response")?;
+        if let Some(owner) = &query.owner {
+            table.rows.retain(|row| row.owners.contains(owner));
+        }
         if let Some(usage) = usage {
             table.add_usage(&usage);
         }
@@ -388,6 +396,10 @@ impl Cluster {
         };
         self.get(&query.path(&CATALOG[0].resource()), "application/json")
             .await
+    }
+
+    pub(super) async fn get_json(&self, path: &str) -> Result<String> {
+        self.get(path, "application/json").await
     }
 
     pub(super) async fn get_object(&self, object: &ObjectRef) -> Result<String> {

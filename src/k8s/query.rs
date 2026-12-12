@@ -9,6 +9,10 @@ pub struct ListQuery {
     pub field_selector: Option<String>,
     /// Lists the containers of this pod instead.
     pub pod: Option<String>,
+    /// Lists only those owned by this, as `Kind/name`.
+    pub owner: Option<String>,
+    /// Lists what this Argo CD application manages instead.
+    pub app: Option<String>,
 }
 
 impl ListQuery {
@@ -94,7 +98,7 @@ mod tests {
             namespace: Some("web".into()),
             label_selector: Some("app=api,tier in (a,b)".into()),
             field_selector: Some("spec.nodeName=n1".into()),
-            pod: None,
+            ..Default::default()
         };
         assert_eq!(
             query.path(&pods),

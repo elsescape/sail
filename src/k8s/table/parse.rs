@@ -24,6 +24,14 @@ impl Table {
                         name: row.object.metadata.name,
                         namespace: row.object.metadata.namespace,
                         cells: row.cells.iter().map(cell_text).collect(),
+                        owners: row
+                            .object
+                            .metadata
+                            .owners
+                            .into_iter()
+                            .map(|owner| format!("{}/{}", owner.kind, owner.name))
+                            .collect(),
+                        kind: None,
                     })
                     .collect(),
             }
@@ -40,6 +48,7 @@ impl Table {
                         cells: vec![item.metadata.name.clone()],
                         name: item.metadata.name,
                         namespace: item.metadata.namespace,
+                        ..Default::default()
                     })
                     .collect(),
             }
@@ -107,6 +116,18 @@ struct Metadata {
     #[serde(default)]
     name: String,
     namespace: Option<String>,
+    #[serde(
+        default,
+        rename = "ownerReferences",
+        deserialize_with = "null_to_default"
+    )]
+    owners: Vec<OwnerReference>,
+}
+
+#[derive(Deserialize)]
+struct OwnerReference {
+    kind: String,
+    name: String,
 }
 
 pub(in crate::k8s) fn null_to_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>

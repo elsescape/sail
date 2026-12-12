@@ -22,11 +22,15 @@ pub struct Column {
     pub wide: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Row {
     pub name: String,
     pub namespace: Option<String>,
     pub cells: Vec<String>,
+    /// What owns it, as `Kind/name`.
+    pub owners: Vec<String>,
+    /// The group and kind of its object, in a table of several kinds.
+    pub kind: Option<(String, String)>,
 }
 
 impl Row {

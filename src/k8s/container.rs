@@ -112,6 +112,8 @@ fn row(
     let ready = status.is_some_and(|status| status.ready);
     let ports: Vec<_> = container.ports.iter().map(port_text).collect();
     Row {
+        owners: Vec::new(),
+        kind: None,
         cells: vec![
             container.name.clone(),
             container.kind.into(),
