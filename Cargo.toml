@@ -7,6 +7,7 @@ license = "MIT"
 [dependencies]
 alacritty_terminal = "0.26.0"
 anyhow = "1.0.105"
+futures = "0.3.34"
 # Newer than 0.3.0, with which closing one of several windows crashes on macOS.
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "cb549019fb2982acbfc92f86cf8db6347cf2a188" }
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cb549019fb2982acbfc92f86cf8db6347cf2a188", features = ["font-kit", "wayland", "x11"] }

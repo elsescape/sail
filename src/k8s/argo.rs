@@ -257,6 +257,7 @@ fn managed_table(json: &str) -> Result<Table> {
             namespace: managed.namespace.filter(|namespace| !namespace.is_empty()),
             owners: Vec::new(),
             kind: Some((managed.group, managed.kind)),
+            created: None,
         })
         .collect();
     let mut table = Table { columns, rows };

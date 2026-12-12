@@ -24,6 +24,7 @@ mod secret;
 mod selector;
 mod shell;
 mod table;
+mod table_watch;
 mod usage;
 
 pub use argo::ERRORS as ARGO_ERRORS;
@@ -42,4 +43,5 @@ pub use resource::{CATALOG, CatalogEntry, Resource};
 pub use runtime::spawn;
 pub use shell::ShellCommand;
 pub use table::{Row, SortOrder, Table};
+pub use table_watch::TableWatch;
 pub use usage::{Meter, Metrics, Part, Usage};

@@ -1,7 +1,10 @@
 pub(super) mod parse;
 mod sort;
+mod watch;
 
 pub use sort::SortOrder;
+
+use k8s_openapi::jiff::Timestamp;
 
 use super::{
     quantity::{format_cpu, format_memory},
@@ -31,6 +34,8 @@ pub struct Row {
     pub owners: Vec<String>,
     /// The group and kind of its object, in a table of several kinds.
     pub kind: Option<(String, String)>,
+    /// When its object was made, if that is known.
+    pub created: Option<Timestamp>,
 }
 
 impl Row {

@@ -114,6 +114,7 @@ fn row(
     Row {
         owners: Vec::new(),
         kind: None,
+        created: None,
         cells: vec![
             container.name.clone(),
             container.kind.into(),

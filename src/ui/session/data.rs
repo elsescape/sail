@@ -7,7 +7,7 @@ use gpui::Context;
 use super::{Connection, Session, View, rows::labels_in, table::column_widths};
 use crate::k8s::{self, Cluster, Table};
 
-/// As often as k9s, so that a restart or a deletion shows soon.
+/// For lists that cannot be watched: as often as k9s, so that a restart or a deletion shows soon.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(2);
 /// Failing requests are retried more slowly, as each may run a credential plugin.
 const RETRY_INTERVAL: Duration = Duration::from_secs(20);
@@ -52,7 +52,7 @@ impl Session {
         cx.notify();
     }
 
-    /// Lists the current view now, and again at intervals while the tab is on screen.
+    /// Lists the current view now, and keeps it up to date while the tab is on screen.
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
         cx.notify();
         self.listing = None;
@@ -63,6 +63,20 @@ impl Session {
             resource, query, ..
         } = self.view.clone();
         let query = query.with_labels(self.labels.as_deref());
+        if Cluster::can_watch(&resource, &query) {
+            let mut tables = cluster.watch(&resource, &query);
+            self.listing = Some(cx.spawn(async move |this, cx| {
+                while let Some(result) = tables.next().await {
+                    if this
+                        .update(cx, |this, cx| this.set_table(result, cx))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            }));
+            return;
+        }
         self.listing = Some(cx.spawn(async move |this, cx| {
             loop {
                 let (cluster, resource, query) = (cluster.clone(), resource.clone(), query.clone());

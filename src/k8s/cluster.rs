@@ -1,9 +1,10 @@
 use std::{future::Future, process::Stdio, time::Duration};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use futures::{AsyncBufReadExt, Stream};
 use http::{
     Request,
-    header::{ACCEPT, CONTENT_TYPE},
+    header::{ACCEPT, ACCEPT_ENCODING, CONTENT_TYPE},
 };
 use k8s_openapi::jiff::Timestamp;
 use kube::{Client, Config, config::KubeConfigOptions};
@@ -11,7 +12,7 @@ use tokio::{process::Command, sync::mpsc::UnboundedReceiver};
 
 use super::{
     CATALOG, Change, Draft, Edit, Event, Forward, ForwardStatus, ListQuery, LogOptions, LogStream,
-    ObjectRef, Owner, Port, PortPair, Resource, ShellCommand, Table, Usage,
+    ObjectRef, Owner, Port, PortPair, Resource, ShellCommand, Table, TableWatch, Usage,
     container::container_table,
     event::{names_of, parse_events},
     forward::parse_ports,
@@ -99,11 +100,7 @@ impl Cluster {
             return self.managed(query.namespace.as_deref(), app).await;
         }
         let path = query.path(resource);
-        // Argo CD keeps in the status what tables leave out.
-        let is_argo = matches!(
-            resource.qualified_name().as_str(),
-            "applications.argoproj.io" | "applicationsets.argoproj.io"
-        );
+        let is_argo = is_argo(resource);
         let status = async {
             match is_argo {
                 true => Some(self.get_json(&path).await),
@@ -137,8 +134,26 @@ impl Cluster {
         Ok(table)
     }
 
+    /// Whether a list can be kept up to date by watching it, rather than by listing it again.
+    pub fn can_watch(resource: &Resource, query: &ListQuery) -> bool {
+        query.pod.is_none()
+            && query.app.is_none()
+            && !resource.is_releases()
+            && !resource.is_revisions()
+            && !is_argo(resource)
+    }
+
+    /// Lists `resource`, and then follows how it changes. Only for what [`Self::can_watch`].
+    pub fn watch(&self, resource: &Resource, query: &ListQuery) -> TableWatch {
+        TableWatch::start(self.clone(), resource.clone(), query.clone())
+    }
+
     /// What all the pods or nodes of a list use, if that is known.
-    async fn usage_by_name(&self, resource: &Resource, query: &ListQuery) -> Option<UsageByName> {
+    pub(super) async fn usage_by_name(
+        &self,
+        resource: &Resource,
+        query: &ListQuery,
+    ) -> Option<UsageByName> {
         let name = resource.qualified_name();
         if name != "pods" && name != "nodes" {
             return None;
@@ -426,6 +441,26 @@ impl Cluster {
             .await
     }
 
+    pub(super) async fn get_table(&self, path: &str) -> Result<String> {
+        self.get(path, TABLE).await
+    }
+
+    /// The lines of a watch of tables, as they come.
+    pub(super) async fn watch_lines(
+        &self,
+        path: &str,
+    ) -> Result<impl Stream<Item = std::io::Result<String>> + Send + Unpin + use<>> {
+        let request = Request::get(path)
+            .header(ACCEPT, TABLE)
+            // Newer servers compress each event apart, which the client cannot read.
+            .header(ACCEPT_ENCODING, "identity")
+            .body(Vec::new())?;
+        let body = with_timeout(self.client.request_stream(request))
+            .await?
+            .map_err(describe_error)?;
+        Ok(body.lines())
+    }
+
     pub(super) async fn get_json(&self, path: &str) -> Result<String> {
         self.get(path, "application/json").await
     }
@@ -440,6 +475,14 @@ impl Cluster {
             .await?
             .map_err(describe_error)
     }
+}
+
+/// Argo CD keeps in the status what tables leave out, so its lists are read whole.
+fn is_argo(resource: &Resource) -> bool {
+    matches!(
+        resource.qualified_name().as_str(),
+        "applications.argoproj.io" | "applicationsets.argoproj.io"
+    )
 }
 
 /// The API path of an object.
