@@ -1,8 +1,8 @@
 use gpui::{Context, Window, div, prelude::*, rgb};
 
-use super::{Detail, Mode};
+use super::{Detail, Mode, ToggleZoom};
 use crate::ui::{
-    components::{key_hint, tab, tooltip},
+    components::{key_hint, tab, tooltip, zoom_button},
     text_view::{copy_button, fold_button},
     theme,
 };
@@ -41,12 +41,18 @@ impl Detail {
                 .on_click(cx.listener(move |this, _, _, cx| this.set_mode(mode, cx)))
             }))
             .child(div().flex_1());
-        match self.mode {
+        let bar = match self.mode {
             Mode::Describe => bar
                 .children(fold_button(&self.text, cx))
                 .child(copy_button(&self.text, cx)),
             Mode::Events => bar.child(self.render_copy_events(cx)),
-        }
+        };
+        bar.child(
+            zoom_button(self.zoomed).on_click(cx.listener(|_, _, _, cx| {
+                cx.stop_propagation();
+                cx.emit(ToggleZoom);
+            })),
+        )
     }
 }
 

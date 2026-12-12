@@ -7,7 +7,10 @@ mod view;
 use std::time::Duration;
 
 use anyhow::Result;
-use gpui::{Context, Entity, ListAlignment, ListOffset, ListState, Pixels, Task, prelude::*, px};
+use gpui::{
+    Context, Entity, EventEmitter, ListAlignment, ListOffset, ListState, Pixels, Task, prelude::*,
+    px,
+};
 
 use super::text_view::{DEBOUNCE, Syntax, TextView};
 use crate::{
@@ -15,6 +18,11 @@ use crate::{
     k8s::{self, Cluster, Event, ObjectRef, Usage},
     settings,
 };
+
+/// Asks for the pane to fill the window, or to give the others room again.
+pub struct ToggleZoom;
+
+impl EventEmitter<ToggleZoom> for Detail {}
 
 /// How often to look for new events and usage. Metrics servers measure every 15 seconds.
 const WATCH_INTERVAL: Duration = Duration::from_secs(15);
@@ -64,6 +72,8 @@ pub struct Detail {
     usage: Option<Result<Usage>>,
     /// Whether the pane is in the tab on screen; others do not poll.
     active: bool,
+    /// Whether the pane fills the window.
+    zoomed: bool,
     watching: Vec<Task<()>>,
 }
 
@@ -78,7 +88,15 @@ impl Detail {
             events_rem: px(0.),
             usage: None,
             active: true,
+            zoomed: false,
             watching: Vec::new(),
+        }
+    }
+
+    pub fn set_zoomed(&mut self, zoomed: bool, cx: &mut Context<Self>) {
+        if self.zoomed != zoomed {
+            self.zoomed = zoomed;
+            cx.notify();
         }
     }
 

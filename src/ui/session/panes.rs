@@ -93,7 +93,7 @@ impl Session {
             self.unzoom_bottom(cx);
         }
         if self.zoomed.is_some_and(|zoomed| zoomed != pane) {
-            self.zoomed = None;
+            self.set_zoomed(None, cx);
         }
         self.pane = pane;
         cx.notify();
@@ -147,11 +147,21 @@ impl Session {
     pub(super) fn toggle_zoomed_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.pane {
             Pane::Bottom => self.toggle_zoomed_bottom(window, cx),
-            pane => {
-                self.zoomed = (self.zoomed != Some(pane)).then_some(pane);
-                cx.notify();
-            }
+            pane => self.toggle_zoomed(pane, cx),
         }
+    }
+
+    /// Lets the table or the details fill the window, or gives the others room again.
+    pub(super) fn toggle_zoomed(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        self.set_zoomed((self.zoomed != Some(pane)).then_some(pane), cx);
+    }
+
+    fn set_zoomed(&mut self, zoomed: Option<Pane>, cx: &mut Context<Self>) {
+        self.zoomed = zoomed;
+        let detail = zoomed == Some(Pane::Detail);
+        self.detail
+            .update(cx, |view, cx| view.set_zoomed(detail, cx));
+        cx.notify();
     }
 
     /// Whether this pane is hidden by another that fills the window.

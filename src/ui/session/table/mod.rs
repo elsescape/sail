@@ -15,7 +15,11 @@ pub(super) use self::{layout::column_widths, style::is_faulty};
 use super::{Connection, Pane, Session, View};
 use crate::{
     assets::Icon,
-    ui::{components::icon, resource_style::resource_icon, theme},
+    ui::{
+        components::{icon, zoom_button},
+        resource_style::resource_icon,
+        theme,
+    },
 };
 
 const ROW_HEIGHT: f32 = 24.0;
@@ -52,7 +56,7 @@ impl Session {
             .border_1()
             .border_color(self.pane_color(Pane::Table))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Table, cx)))
-            .child(self.render_title())
+            .child(self.render_title(cx))
             .when(show_filter, |pane| {
                 pane.child(
                     div()
@@ -83,7 +87,7 @@ impl Session {
     }
 
     /// The k9s-style title, such as `Pods(kube-system)[4]`.
-    fn render_title(&self) -> impl IntoElement + use<> {
+    fn render_title(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let View {
             resource,
             query,
@@ -147,6 +151,16 @@ impl Session {
                     .text_color(rgb(theme::MUTED))
                     .child(format!("of {origin}"))
             }))
+            .child(div().flex_1())
+            .child(
+                zoom_button(self.zoomed == Some(Pane::Table)).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        cx.stop_propagation();
+                        this.focus_pane(Pane::Table, cx);
+                        this.toggle_zoomed(Pane::Table, cx);
+                    },
+                )),
+            )
     }
 
     fn render_body(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

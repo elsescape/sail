@@ -42,7 +42,7 @@ use self::{
 };
 use super::{
     components::text_input::{self, TextInput},
-    detail::Detail,
+    detail::{Detail, ToggleZoom},
     logs::Logs,
     manifest::Manifest,
 };
@@ -121,6 +121,12 @@ impl Session {
             this.update_rows(cx);
         })
         .detach();
+        let detail = cx.new(Detail::new);
+        cx.subscribe(&detail, |this, _, _: &ToggleZoom, cx| {
+            this.focus_pane(Pane::Detail, cx);
+            this.toggle_zoomed(Pane::Detail, cx);
+        })
+        .detach();
         // Nothing is dropped on quitting, which would leave programs running.
         cx.on_app_quit(|_, _| {
             k8s::kill_all();
@@ -160,7 +166,7 @@ impl Session {
             question: None,
             notice: None,
             filter,
-            detail: cx.new(Detail::new),
+            detail,
             logs: cx.new(Logs::new),
             manifest: cx.new(Manifest::new),
             table_scroll: UniformListScrollHandle::new(),

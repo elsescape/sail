@@ -6,8 +6,7 @@ use super::{Session, bottom::BottomTab};
 use crate::{
     assets::Icon,
     ui::{
-        commands::{ZoomPane, shortcut},
-        components::{icon, icon_button, key_hint, tab, tooltip},
+        components::{icon, icon_button, key_hint, tab, tooltip, zoom_button},
         manifest::Mode,
         text_view::{copy_button, fold_button},
         theme,
@@ -139,11 +138,6 @@ impl Session {
                 .child(div().flex_1())
                 .child(icon(Icon::ChevronUp, theme::MUTED).mr_1());
         };
-        let (zoom_icon, zoom_label) = if self.has_zoomed_bottom() {
-            (Icon::Minimize, "Restore")
-        } else {
-            (Icon::Maximize, "Fill the window")
-        };
         let title = match visible {
             BottomTab::Logs => Some(self.logs.read(cx).title()),
             BottomTab::Manifest => editor_title,
@@ -184,14 +178,12 @@ impl Session {
             .children(buttons)
             .children(fold)
             .children(copy)
-            .child(
-                icon_button("zoom", zoom_icon, theme::MUTED)
-                    .tooltip(tooltip(zoom_label, shortcut(&ZoomPane)))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.toggle_zoomed_bottom(window, cx);
-                    })),
-            )
+            .child(zoom_button(self.has_zoomed_bottom()).on_click(cx.listener(
+                |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.toggle_zoomed_bottom(window, cx);
+                },
+            )))
             .child(
                 icon_button("collapse", Icon::ChevronDown, theme::MUTED)
                     .tooltip(tooltip("Collapse", ""))
