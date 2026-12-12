@@ -21,7 +21,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
 - **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`).
-- **Argo CD** where it is installed: applications colored by sync and health, to sync and refresh; open one for all it manages, and an application set for its applications.
+- **Argo CD** where it is installed: applications colored by sync and health, with what went wrong with them, to sync and refresh, several at once if marked; open one for all it manages, and an application set for its applications.
 
 ![The pods of a cluster, with the details of one](docs/images/pods.png)
 

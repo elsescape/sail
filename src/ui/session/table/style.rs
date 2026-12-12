@@ -1,11 +1,14 @@
 use crate::{
-    k8s::{Row, Table},
+    k8s::{ARGO_ERRORS, Row, Table},
     ui::theme,
 };
 
 /// Colors a row by its health, judging by the status and ready columns.
 pub fn row_color(table: &Table, row: &Row) -> u32 {
     let cell = |name| table.column(name).and_then(|ix| row.cells.get(ix));
+    if cell(ARGO_ERRORS).is_some_and(|error| !error.is_empty()) {
+        return theme::RED;
+    }
     if let Some(health) = cell("HEALTH STATUS") {
         return argo_color(health, cell("SYNC STATUS").map_or("", String::as_str));
     }

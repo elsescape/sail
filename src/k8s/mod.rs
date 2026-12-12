@@ -26,6 +26,7 @@ mod shell;
 mod table;
 mod usage;
 
+pub use argo::ERRORS as ARGO_ERRORS;
 pub use change::Change;
 pub use cluster::Cluster;
 pub use context::{ContextEntry, load_contexts};

@@ -96,16 +96,37 @@ impl Cluster {
             return self.managed(query.namespace.as_deref(), app).await;
         }
         let path = query.path(resource);
-        let (json, usage) =
-            tokio::join!(self.get(&path, TABLE), self.usage_by_name(resource, query));
+        // Argo CD keeps in the status what tables leave out.
+        let is_argo = matches!(
+            resource.qualified_name().as_str(),
+            "applications.argoproj.io" | "applicationsets.argoproj.io"
+        );
+        let status = async {
+            match is_argo {
+                true => Some(self.get_json(&path).await),
+                false => None,
+            }
+        };
+        let (json, usage, status) = tokio::join!(
+            self.get(&path, TABLE),
+            self.usage_by_name(resource, query),
+            status
+        );
+        let status = status.transpose()?;
         let with_namespace = resource.namespaced && query.namespace.is_none();
         let mut table = Table::parse(&json?, with_namespace).context("unexpected list response")?;
         if let Some(owner) = &query.owner {
             table.rows.retain(|row| row.owners.contains(owner));
-        } else if resource.qualified_name() == "applications.argoproj.io" {
-            table.add_application_sets();
-        } else if resource.qualified_name() == "applicationsets.argoproj.io" {
-            table.add_application_counts(&self.get_json(&path).await?)?;
+        }
+        if let Some(status) = &status {
+            if resource.qualified_name() == "applicationsets.argoproj.io" {
+                table.add_application_counts(status)?;
+            } else {
+                if query.owner.is_none() {
+                    table.add_application_sets();
+                }
+                table.add_application_errors(status)?;
+            }
         }
         if let Some(usage) = usage {
             table.add_usage(&usage);

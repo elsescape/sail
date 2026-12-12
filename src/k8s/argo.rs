@@ -8,6 +8,9 @@ use super::{
     table::{Column, Row, Table, parse::null_to_default},
 };
 
+/// The column of what has gone wrong with applications.
+pub const ERRORS: &str = "ERROR";
+
 const COLUMNS: [&str; 5] = ["KIND", "NAMESPACE", "NAME", "SYNC STATUS", "HEALTH STATUS"];
 
 impl Resource {
@@ -71,81 +74,158 @@ struct Health {
     status: String,
 }
 
-impl Table {
-    /// Adds which application set made each application, if any did.
-    pub(super) fn add_application_sets(&mut self) {
-        let set = |row: &Row| {
-            row.owners
-                .iter()
-                .find_map(|owner| owner.strip_prefix("ApplicationSet/"))
-                .unwrap_or_default()
-                .to_string()
-        };
-        if self.rows.iter().all(|row| set(row).is_empty()) {
-            return;
-        }
-        let at = self.column("NAME").map_or(self.columns.len(), |ix| ix + 1);
-        self.columns.insert(
-            at,
-            Column {
-                name: "APPLICATIONSET".into(),
-                wide: false,
-            },
-        );
-        for row in &mut self.rows {
-            let set = set(row);
-            let at = at.min(row.cells.len());
-            row.cells.insert(at, set);
-        }
+/// A list of objects, of which only their status matters.
+#[derive(Deserialize)]
+#[serde(bound = "T: Default + Deserialize<'de>")]
+struct List<T> {
+    #[serde(default, deserialize_with = "null_to_default")]
+    items: Vec<Item<T>>,
+}
+
+#[derive(Deserialize)]
+#[serde(bound = "T: Default + Deserialize<'de>")]
+struct Item<T> {
+    metadata: ItemMetadata,
+    #[serde(default)]
+    status: T,
+}
+
+#[derive(Deserialize)]
+struct ItemMetadata {
+    name: String,
+    namespace: Option<String>,
+}
+
+impl<T: Default + for<'de> Deserialize<'de>> List<T> {
+    fn parse(json: &str) -> Result<Self> {
+        Ok(serde_json::from_str(json)?)
+    }
+
+    /// The status of the object of `row`, if it is in the list.
+    fn status_of(&self, row: &Row) -> Option<&T> {
+        self.items
+            .iter()
+            .find(|item| item.metadata.name == row.name && item.metadata.namespace == row.namespace)
+            .map(|item| &item.status)
     }
 }
 
+#[derive(Default, Deserialize)]
+struct SetStatus {
+    #[serde(default, deserialize_with = "null_to_default")]
+    resources: Vec<serde_json::Value>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApplicationStatus {
+    #[serde(default, deserialize_with = "null_to_default")]
+    conditions: Vec<Condition>,
+    operation_state: Option<Operation>,
+}
+
+#[derive(Deserialize)]
+struct Condition {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct Operation {
+    #[serde(default)]
+    phase: String,
+    #[serde(default)]
+    message: String,
+}
+
+impl ApplicationStatus {
+    /// What has gone wrong with the application, in short.
+    fn errors(&self) -> String {
+        let conditions = self
+            .conditions
+            .iter()
+            .filter(|condition| condition.kind.ends_with("Error"))
+            .map(|condition| short(&condition.message));
+        let operation = self
+            .operation_state
+            .iter()
+            .filter(|operation| matches!(operation.phase.as_str(), "Failed" | "Error"))
+            .map(|operation| format!("sync failed: {}", short(&operation.message)));
+        conditions.chain(operation).collect::<Vec<_>>().join("; ")
+    }
+}
+
+/// The part of an Argo CD message that says what is wrong, on one line.
+fn short(message: &str) -> String {
+    let message = message.rsplit("desc = ").next().unwrap_or(message);
+    message.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 impl Table {
+    /// Inserts a column `name`, right after the names, of `cells` in the order of the rows.
+    fn insert_column(&mut self, name: &str, cells: Vec<String>) {
+        let at = self.column("NAME").map_or(self.columns.len(), |ix| ix + 1);
+        self.push_column_at(at, name, cells);
+    }
+
+    fn push_column_at(&mut self, at: usize, name: &str, cells: Vec<String>) {
+        let column = Column {
+            name: name.into(),
+            wide: false,
+        };
+        self.columns.insert(at, column);
+        for (row, cell) in self.rows.iter_mut().zip(cells) {
+            let at = at.min(row.cells.len());
+            row.cells.insert(at, cell);
+        }
+    }
+
+    /// Adds which application set made each application, if any did.
+    pub(super) fn add_application_sets(&mut self) {
+        let sets: Vec<String> = (self.rows.iter())
+            .map(|row| {
+                let owner = row
+                    .owners
+                    .iter()
+                    .find_map(|owner| owner.strip_prefix("ApplicationSet/"));
+                owner.unwrap_or_default().to_string()
+            })
+            .collect();
+        if sets.iter().any(|set| !set.is_empty()) {
+            self.insert_column("APPLICATIONSET", sets);
+        }
+    }
+
+    /// Adds what has gone wrong with each application in `json`, the list of them, if anything
+    /// has with any.
+    pub(super) fn add_application_errors(&mut self, json: &str) -> Result<()> {
+        let applications = List::<ApplicationStatus>::parse(json)?;
+        let errors: Vec<String> = (self.rows.iter())
+            .map(|row| {
+                applications
+                    .status_of(row)
+                    .map(ApplicationStatus::errors)
+                    .unwrap_or_default()
+            })
+            .collect();
+        if errors.iter().any(|error| !error.is_empty()) {
+            self.push_column_at(self.columns.len(), ERRORS, errors);
+        }
+        Ok(())
+    }
+
     /// Adds how many applications each set in `json`, the list of them, has made.
     pub(super) fn add_application_counts(&mut self, json: &str) -> Result<()> {
-        #[derive(Deserialize)]
-        struct Sets {
-            #[serde(default, deserialize_with = "null_to_default")]
-            items: Vec<Set>,
-        }
-        #[derive(Deserialize)]
-        struct Set {
-            metadata: SetMetadata,
-            #[serde(default)]
-            status: SetStatus,
-        }
-        #[derive(Deserialize)]
-        struct SetMetadata {
-            name: String,
-            namespace: Option<String>,
-        }
-        #[derive(Default, Deserialize)]
-        struct SetStatus {
-            #[serde(default, deserialize_with = "null_to_default")]
-            resources: Vec<serde_json::Value>,
-        }
-        let sets: Sets = serde_json::from_str(json)?;
-        let count = |row: &Row| {
-            sets.items
-                .iter()
-                .find(|set| {
-                    set.metadata.name == row.name && set.metadata.namespace == row.namespace
-                })
-                .map_or_else(String::new, |set| set.status.resources.len().to_string())
-        };
-        let at = self.column("NAME").map_or(self.columns.len(), |ix| ix + 1);
-        let counts: Vec<String> = self.rows.iter().map(count).collect();
-        self.columns.insert(
-            at,
-            Column {
-                name: "APPLICATIONS".into(),
-                wide: false,
-            },
-        );
-        for (row, count) in self.rows.iter_mut().zip(counts) {
-            let at = at.min(row.cells.len());
-            row.cells.insert(at, count);
-        }
+        let sets = List::<SetStatus>::parse(json)?;
+        let counts = (self.rows.iter())
+            .map(|row| {
+                let count = sets.status_of(row).map(|set| set.resources.len());
+                count.map_or_else(String::new, |count| count.to_string())
+            })
+            .collect();
+        self.insert_column("APPLICATIONS", counts);
         Ok(())
     }
 }
@@ -232,6 +312,36 @@ mod tests {
         table.add_application_counts(sets).unwrap();
         assert_eq!(table.rows[0].cells, ["a", "2", "1d"]);
         assert_eq!(table.rows[1].cells, ["b", "0", "2d"]);
+    }
+
+    #[test]
+    fn tells_what_went_wrong_with_applications() {
+        let table = r#"{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Sync Status"}],
+            "rows":[{"cells":["a","Unknown"],"object":{"metadata":{"name":"a"}}},
+                {"cells":["b","Synced"],"object":{"metadata":{"name":"b"}}},
+                {"cells":["c","Synced"],"object":{"metadata":{"name":"c"}}}]}"#;
+        let applications = r#"{"items":[
+            {"metadata":{"name":"a"},"status":{"conditions":[
+                {"type":"ComparisonError","message":"Failed to load: rpc error: code = Unknown desc = app path\n does not exist"},
+                {"type":"OrphanedResourceWarning","message":"orphans"}]}},
+            {"metadata":{"name":"b"},"status":{"operationState":{"phase":"Failed","message":"one or more objects failed"}}},
+            {"metadata":{"name":"c"},"status":{"operationState":{"phase":"Succeeded","message":"done"}}}]}"#;
+        let mut table = Table::parse(table, false).unwrap();
+        table.add_application_errors(applications).unwrap();
+        assert_eq!(table.rows[0].cells[2], "app path does not exist");
+        assert_eq!(
+            table.rows[1].cells[2],
+            "sync failed: one or more objects failed"
+        );
+        assert_eq!(table.rows[2].cells[2], "");
+        let mut fine = Table::parse(table_json_fine(), false).unwrap();
+        fine.add_application_errors(r#"{"items":[]}"#).unwrap();
+        assert_eq!(fine.columns.len(), 1);
+    }
+
+    fn table_json_fine() -> &'static str {
+        r#"{"kind":"Table","columnDefinitions":[{"name":"Name"}],
+            "rows":[{"cells":["a"],"object":{"metadata":{"name":"a"}}}]}"#
     }
 
     #[test]
