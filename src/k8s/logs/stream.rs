@@ -13,7 +13,7 @@ use tokio::{
 use super::{
     LogOptions, is_of_pods, kubectl_args,
     plain::plain,
-    progress::{has_ended, has_new_run, runs, runs_of_pods},
+    progress::{containers_of_pods, has_ended, has_new_run, runs, runs_of_pods},
     seen::{Seen, split_prefix, split_time},
 };
 use crate::k8s::{
@@ -33,6 +33,8 @@ const MAX_PAUSE: Duration = Duration::from_secs(15);
 const SETTLED: Duration = Duration::from_secs(10);
 /// How long `kubectl` takes to fail, if it does.
 const CONNECTING: Duration = Duration::from_secs(2);
+/// Room for pods that start while `kubectl` reads the others.
+const SPARE_STREAMS: usize = 20;
 /// How often to look for containers that have restarted.
 const WATCH_INTERVAL: Duration = Duration::from_secs(5);
 const RESUMED: &str = "──── reconnected ────\n";
@@ -207,10 +209,20 @@ impl Reader {
 
     /// Reads until `kubectl` ends, which is an error if it says so.
     async fn read(&mut self, since: Option<Timestamp>) -> Result<()> {
+        // Without as many as there are, `kubectl` reads none of them.
+        let mut streams = 0;
+        if let Some(labels) = &self.labels {
+            let pods = self
+                .cluster
+                .pods_with_labels(self.object.namespace.as_deref(), labels)
+                .await?;
+            streams = containers_of_pods(&pods)? + SPARE_STREAMS;
+        }
         let args = kubectl_args(
             self.cluster.context(),
             &self.object,
             self.labels.as_deref(),
+            streams,
             self.options,
             since,
         );

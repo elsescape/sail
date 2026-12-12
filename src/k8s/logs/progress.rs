@@ -69,6 +69,22 @@ pub(super) fn runs_of_pods(json: &str) -> Result<Vec<(String, String)>> {
     Ok(runs.collect())
 }
 
+/// How many containers a list of pods has, of every kind, as `kubectl logs --all-containers`
+/// follows them all.
+pub(super) fn containers_of_pods(json: &str) -> Result<usize> {
+    let pods: k8s_openapi::List<Pod> = serde_json::from_str(json)?;
+    let count = pods
+        .items
+        .iter()
+        .filter_map(|pod| pod.spec.as_ref())
+        .map(|spec| {
+            let inits = spec.init_containers.as_ref().map_or(0, Vec::len);
+            let ephemeral = spec.ephemeral_containers.as_ref().map_or(0, Vec::len);
+            spec.containers.len() + inits + ephemeral
+        });
+    Ok(count.sum())
+}
+
 /// Whether a container runs now that did not before.
 pub(super) fn has_new_run(before: &[(String, String)], now: &[(String, String)]) -> bool {
     now.iter().any(|run| !before.contains(run))
@@ -118,6 +134,10 @@ mod tests {
         assert!(ended(Some("main"), &json("Running", "Never", 1)));
         assert!(ended(Some("main"), &json("Running", "OnFailure", 0)));
         assert!(!ended(Some("main"), &json("Running", "OnFailure", 1)));
+
+        let pods = r#"{"items":[{"spec":{"containers":[{"name":"a"},{"name":"b"}],
+            "initContainers":[{"name":"setup"}]}},{"spec":{"containers":[{"name":"a"}]}}]}"#;
+        assert_eq!(containers_of_pods(pods).unwrap(), 4);
 
         let before = runs(&crashing).unwrap();
         assert!(!has_new_run(&before, &before));

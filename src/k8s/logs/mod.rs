@@ -87,11 +87,16 @@ impl LogOptions {
     }
 }
 
+/// How many containers `kubectl` follows at once, unless there are more.
+const MIN_STREAMS: usize = 50;
+
 /// The arguments of `kubectl logs` for `object`, or for all its pods if they have `labels`.
+/// `streams` is how many containers there are to follow, as far as known.
 fn kubectl_args(
     context: &str,
     object: &ObjectRef,
     labels: Option<&str>,
+    streams: usize,
     options: LogOptions,
     since: Option<Timestamp>,
 ) -> Vec<String> {
@@ -102,7 +107,10 @@ fn kubectl_args(
     match object.container_flag() {
         Some(container) => args.push(container),
         // By default it refuses to follow many.
-        None => args.extend(["--all-containers".into(), "--max-log-requests=50".into()]),
+        None => args.extend([
+            "--all-containers".into(),
+            format!("--max-log-requests={}", streams.max(MIN_STREAMS)),
+        ]),
     }
     if let Some(labels) = labels {
         // Each line says which pod and container wrote it.
@@ -154,13 +162,21 @@ mod tests {
             container: None,
         };
         assert_eq!(
-            kubectl_args("dev", &object, None, LogOptions::default(), None).join(" "),
+            kubectl_args("dev", &object, None, 0, LogOptions::default(), None).join(" "),
             "logs --context=dev --namespace=web --all-containers --max-log-requests=50 \
              --tail=500 --follow --timestamps -- pods/api"
         );
         assert_eq!(
-            kubectl_args("dev", &object, Some("app=web"), LogOptions::default(), None).join(" "),
-            "logs --context=dev --namespace=web --all-containers --max-log-requests=50 \
+            kubectl_args(
+                "dev",
+                &object,
+                Some("app=web"),
+                80,
+                LogOptions::default(),
+                None
+            )
+            .join(" "),
+            "logs --context=dev --namespace=web --all-containers --max-log-requests=80 \
              --selector=app=web --prefix --tail=500 --follow --timestamps"
         );
         let labels = LogRange::ALL.map(LogRange::label);
