@@ -1,1 +1,3 @@
-/target
+# Build output, of the app and of dev tools such as dev/record
+target/
+.DS_Store
