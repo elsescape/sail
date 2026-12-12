@@ -74,6 +74,9 @@ pub static CATALOG: &[CatalogEntry] = catalog! {
         "" "rs" "ReplicaSets" "apps/v1" "replicasets" "ReplicaSet" "rs" true;
         "" "hpa" "Autoscalers" "autoscaling/v2" "horizontalpodautoscalers" "HorizontalPodAutoscaler" "hpa" true;
     }
+    "Helm" {
+        "" "helm" "Releases" "helm.sh/v3" "releases" "Release" "helm" true;
+    }
     "Network" {
         "alt-7" "svc" "Services" "v1" "services" "Service" "svc" true;
         "alt-8" "ing" "Ingresses" "networking.k8s.io/v1" "ingresses" "Ingress" "ing" true;
@@ -92,9 +95,6 @@ pub static CATALOG: &[CatalogEntry] = catalog! {
         "" "ns" "Namespaces" "v1" "namespaces" "Namespace" "ns" false;
         "" "no" "Nodes" "v1" "nodes" "Node" "no" false;
         "" "ev" "Events" "v1" "events" "Event" "ev" true;
-    }
-    "Helm" {
-        "" "helm" "Releases" "helm.sh/v3" "releases" "Release" "helm" true;
     }
 };
 
