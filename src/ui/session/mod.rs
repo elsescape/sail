@@ -100,6 +100,10 @@ pub struct Session {
     table_scroll: UniformListScrollHandle,
     pane: Pane,
     bottom_size: BottomSize,
+    /// Whether the bottom pane was opened for a while, to collapse again once it loses focus.
+    peeking_bottom: bool,
+    /// Whether the details are shown, though collapsed, until they lose focus.
+    peeking_detail: bool,
     /// The table or the details, if either fills the window; the bottom pane has its own size.
     zoomed: Option<Pane>,
     shells: Vec<Shell>,
@@ -176,6 +180,8 @@ impl Session {
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
             bottom_size: BottomSize::Collapsed,
+            peeking_bottom: false,
+            peeking_detail: false,
             zoomed: None,
             shells: Vec::new(),
             forwards: Forwards::default(),

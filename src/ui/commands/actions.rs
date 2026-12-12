@@ -87,6 +87,7 @@ actions!(
         ToggleWide,
         ToggleExplorer,
         ToggleDetail,
+        ToggleBottom,
         SortByName,
         SortByAge,
         SortByStatus,

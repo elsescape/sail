@@ -158,10 +158,9 @@ impl Session {
         let before = self.before_edit.take();
         // Unless the user is looking at something else meanwhile.
         if self.preferred_tab == BottomTab::Manifest
-            && let Some((tab, size)) = before
+            && let Some(before) = before
         {
-            self.preferred_tab = tab;
-            self.resize_bottom(size, cx);
+            self.restore_bottom(before, cx);
         }
         self.focus_pane(Pane::Table, cx);
         window.focus(&self.focus_handle, cx);

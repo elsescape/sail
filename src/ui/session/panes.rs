@@ -5,7 +5,11 @@ use gpui::{
     size, transparent_black,
 };
 
-use super::{Session, bottom::BottomTab, dividers::Divider};
+use super::{
+    Session,
+    bottom::{BottomSize, BottomTab},
+    dividers::Divider,
+};
 use crate::{
     settings::{self, Layout},
     ui::{
@@ -23,7 +27,7 @@ const MIN_PANE_HEIGHT: f32 = 100.0;
 /// The height of the tabs, header and status bar around the panes.
 const CHROME_HEIGHT: f32 = 96.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pane {
     Table,
     Bottom,
@@ -38,13 +42,6 @@ pub(super) fn panes_size(window: &Window, zoom: f32) -> Size<f32> {
 
 pub(super) fn unzoomed(size: Size<Pixels>, zoom: f32) -> Size<f32> {
     size.map(|length| f32::from(length) / zoom)
-}
-
-/// Shows the right pane in full if it is collapsed.
-fn expand_detail(cx: &mut App) {
-    if settings::layout(cx).right_collapsed {
-        settings::update_layout(cx, |layout| layout.right_collapsed = false);
-    }
 }
 
 /// The frame of a collapsed side pane.
@@ -86,17 +83,46 @@ pub(super) fn fit(layout: Layout, available: Size<f32>) -> Layout {
 
 impl Session {
     pub(super) fn focus_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
-        if pane == Pane::Detail {
-            expand_detail(cx);
+        let maximized = self.maximized();
+        // A pane that is collapsed is shown only while it has the focus.
+        self.set_peeking_detail(
+            pane == Pane::Detail && settings::layout(cx).right_collapsed,
+            cx,
+        );
+        if pane != Pane::Bottom
+            && self.peeking_bottom
+            // Not to hide what would be lost.
+            && !self.manifest.read(cx).has_changes(cx)
+        {
+            self.resize_bottom(BottomSize::Collapsed, cx);
         }
-        if pane != Pane::Bottom {
-            self.unzoom_bottom(cx);
-        }
-        if self.zoomed.is_some_and(|zoomed| zoomed != pane) {
-            self.set_zoomed(None, cx);
+        // While a pane fills the window, the focused one does, so that leaving it goes back.
+        if maximized.is_some_and(|maximized| maximized != pane) {
+            self.set_maximized(pane, cx);
         }
         self.pane = pane;
         cx.notify();
+    }
+
+    fn set_peeking_detail(&mut self, peeking: bool, cx: &mut Context<Self>) {
+        if self.peeking_detail != peeking {
+            self.peeking_detail = peeking;
+            self.detail
+                .update(cx, |detail, cx| detail.set_peeking(peeking, cx));
+        }
+    }
+
+    /// Whether only a strip is left of the details.
+    pub(super) fn is_detail_collapsed(&self, cx: &App) -> bool {
+        settings::layout(cx).right_collapsed && !self.peeking_detail
+    }
+
+    /// Collapses the details, or shows them until they are collapsed again.
+    pub(super) fn toggle_detail(&mut self, cx: &mut Context<Self>) {
+        let collapse = !self.is_detail_collapsed(cx);
+        settings::update_layout(cx, |layout| layout.right_collapsed = collapse);
+        self.set_peeking_detail(false, cx);
+        self.focus_pane(Pane::Table, cx);
     }
 
     /// Which shortcuts work in the focused pane.
@@ -156,7 +182,27 @@ impl Session {
         self.set_zoomed((self.zoomed != Some(pane)).then_some(pane), cx);
     }
 
-    fn set_zoomed(&mut self, zoomed: Option<Pane>, cx: &mut Context<Self>) {
+    /// The pane that fills the window, if one does.
+    fn maximized(&self) -> Option<Pane> {
+        match self.zoomed {
+            Some(zoomed) => Some(zoomed),
+            None if self.has_zoomed_bottom() => Some(Pane::Bottom),
+            None => None,
+        }
+    }
+
+    /// Lets `pane` fill the window in place of another.
+    fn set_maximized(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        if pane == Pane::Bottom {
+            self.set_zoomed(None, cx);
+            self.resize_bottom(BottomSize::Zoomed, cx);
+        } else {
+            self.unzoom_bottom(cx);
+            self.set_zoomed(Some(pane), cx);
+        }
+    }
+
+    pub(super) fn set_zoomed(&mut self, zoomed: Option<Pane>, cx: &mut Context<Self>) {
         self.zoomed = zoomed;
         let detail = zoomed == Some(Pane::Detail);
         self.detail
@@ -166,12 +212,7 @@ impl Session {
 
     /// Whether this pane is hidden by another that fills the window.
     pub(super) fn is_covered(&self, pane: Pane) -> bool {
-        let zoomed = match self.zoomed {
-            Some(zoomed) => Some(zoomed),
-            None if self.has_zoomed_bottom() => Some(Pane::Bottom),
-            None => None,
-        };
-        zoomed.is_some_and(|zoomed| zoomed != pane)
+        self.maximized().is_some_and(|maximized| maximized != pane)
     }
 
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -189,7 +230,11 @@ impl Session {
                 icon_button(mode.label(), mode.icon(), theme::MUTED)
                     .size(theme::scaled(26.))
                     .tooltip(tooltip(mode.label(), mode.keys()))
-                    .on_click(cx.listener(move |this, _, _, cx| this.show_detail(mode, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        // Unlike a shortcut, a click on the strip means to keep them open.
+                        settings::update_layout(cx, |layout| layout.right_collapsed = false);
+                        this.show_detail(mode, cx);
+                    }))
             }))
     }
 
@@ -245,7 +290,10 @@ impl Session {
         }
         let layout = settings::layout(cx);
         let available = panes_size(window, layout.zoom);
-        let layout = fit(layout, available);
+        let layout = Layout {
+            right_collapsed: self.is_detail_collapsed(cx),
+            ..fit(layout, available)
+        };
         let middle = div()
             .flex_1()
             .min_w_0()
@@ -286,7 +334,83 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use gpui::{Entity, TestAppContext, VisualTestContext};
+
     use super::*;
+
+    fn open(cx: &mut TestAppContext) -> (Entity<Session>, &mut VisualTestContext) {
+        cx.add_window_view(|_, cx| Session::new("sail-test-a".into(), cx))
+    }
+
+    #[gpui::test]
+    fn shows_collapsed_details_while_they_have_the_focus(cx: &mut TestAppContext) {
+        let (session, cx) = open(cx);
+        session.update(cx, |session, cx| {
+            assert!(session.is_detail_collapsed(cx));
+            session.focus_pane(Pane::Detail, cx);
+            assert!(!session.is_detail_collapsed(cx));
+            session.focus_pane(Pane::Table, cx);
+            assert!(session.is_detail_collapsed(cx));
+
+            // Once they are expanded on purpose, they stay.
+            session.toggle_detail(cx);
+            session.focus_pane(Pane::Detail, cx);
+            session.focus_pane(Pane::Table, cx);
+            assert!(!session.is_detail_collapsed(cx));
+            session.toggle_detail(cx);
+            assert!(session.is_detail_collapsed(cx));
+        });
+    }
+
+    #[gpui::test]
+    fn shows_the_bottom_pane_while_it_has_the_focus(cx: &mut TestAppContext) {
+        let (session, cx) = open(cx);
+        session.update_in(cx, |session, window, cx| {
+            session.show_tab(BottomTab::Manifest, cx);
+            session.focus_pane(Pane::Bottom, cx);
+            assert!(session.visible_tab().is_some());
+            session.focus_pane(Pane::Table, cx);
+            assert!(session.visible_tab().is_none());
+
+            session.toggle_bottom(window, cx);
+            session.focus_pane(Pane::Table, cx);
+            assert!(session.visible_tab().is_some());
+            session.toggle_bottom(window, cx);
+            assert!(session.visible_tab().is_none());
+        });
+    }
+
+    #[gpui::test]
+    fn the_focused_pane_fills_the_window_while_one_does(cx: &mut TestAppContext) {
+        let (session, cx) = open(cx);
+        session.update(cx, |session, cx| {
+            session.toggle_zoomed(Pane::Table, cx);
+            session.focus_pane(Pane::Detail, cx);
+            assert_eq!(session.maximized(), Some(Pane::Detail));
+            session.focus_pane(Pane::Table, cx);
+            assert_eq!(session.maximized(), Some(Pane::Table));
+            assert!(session.is_detail_collapsed(cx));
+
+            session.show_tab(BottomTab::Manifest, cx);
+            session.focus_pane(Pane::Bottom, cx);
+            assert_eq!(session.maximized(), Some(Pane::Bottom));
+            session.focus_pane(Pane::Table, cx);
+            assert_eq!(session.maximized(), Some(Pane::Table));
+            assert!(session.visible_tab().is_none());
+
+            // Nor does closing what the bottom pane showed in its place give the window back.
+            session.show_tab(BottomTab::Manifest, cx);
+            session.focus_pane(Pane::Bottom, cx);
+            session.restore_bottom((BottomTab::Logs, BottomSize::Collapsed), cx);
+            session.focus_pane(Pane::Table, cx);
+            assert_eq!(session.maximized(), Some(Pane::Table));
+
+            // Without a pane that fills the window, none comes to.
+            session.toggle_zoomed(Pane::Table, cx);
+            session.focus_pane(Pane::Detail, cx);
+            assert_eq!(session.maximized(), None);
+        });
+    }
 
     #[test]
     fn fits_panes_into_the_window() {

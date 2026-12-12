@@ -34,6 +34,7 @@ impl Session {
                 cx.stop_propagation();
                 this.show_tab(BottomTab::Logs, cx);
                 this.focus_bottom(window, cx);
+                this.pin_bottom();
             }))
         });
         let modes = Mode::of(&self.view.resource);
@@ -56,6 +57,7 @@ impl Session {
                         cx.stop_propagation();
                         this.show_manifest(mode, cx);
                         this.focus_bottom(window, cx);
+                        this.pin_bottom();
                     }))
             })
             .collect();
@@ -87,6 +89,7 @@ impl Session {
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.show_shell(id, window, cx);
+                this.pin_bottom();
             }))
             .child(
                 icon_button("close-shell", Icon::Close, theme::MUTED)
@@ -112,6 +115,7 @@ impl Session {
                 cx.stop_propagation();
                 this.show_tab(BottomTab::Forwards, cx);
                 this.focus_bottom(window, cx);
+                this.pin_bottom();
             }))
         });
         let bar = div()

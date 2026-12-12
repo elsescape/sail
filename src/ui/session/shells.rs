@@ -144,9 +144,7 @@ impl Session {
         let had_focus = self.shells[ix].terminal.focus_handle(cx).is_focused(window);
         let replaced = self.shells.remove(ix).replaced;
         if self.preferred_tab == BottomTab::Shell(id) {
-            let (tab, size) = replaced;
-            self.preferred_tab = tab;
-            self.resize_bottom(size, cx);
+            self.restore_bottom(replaced, cx);
             if self.pane == Pane::Bottom {
                 self.focus_pane(Pane::Table, cx);
             }

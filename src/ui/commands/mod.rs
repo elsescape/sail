@@ -152,6 +152,7 @@ pub fn commands() -> Vec<Command> {
             session("Merge all windows", &[], MergeWindows),
             session("Collapse or expand explorer", &["cmd-b"], ToggleExplorer),
             session("Collapse or expand details", &["cmd-i"], ToggleDetail),
+            session("Collapse or expand bottom pane", &["cmd-j"], ToggleBottom),
             app("Zoom in", &["cmd-=", "cmd-+", "cmd-shift-="], ZoomIn),
             app("Zoom out", &["cmd--"], ZoomOut),
             app("Reset zoom", &["cmd-0"], ResetZoom),

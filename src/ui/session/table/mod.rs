@@ -334,7 +334,7 @@ impl Session {
                 }),
             )
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
-                this.pane = Pane::Table;
+                this.focus_pane(Pane::Table, cx);
                 this.select(position, cx);
                 let modifiers = event.modifiers();
                 if modifiers.platform {

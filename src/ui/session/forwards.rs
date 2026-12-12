@@ -200,10 +200,9 @@ impl Session {
         self.forwards.list.retain(|forward| forward.id != id);
         if self.forwards.is_empty()
             && self.preferred_tab == BottomTab::Forwards
-            && let Some((tab, size)) = self.forwards.replaced.take()
+            && let Some(replaced) = self.forwards.replaced.take()
         {
-            self.preferred_tab = tab;
-            self.resize_bottom(size, cx);
+            self.restore_bottom(replaced, cx);
             self.focus_pane(Pane::Table, cx);
         }
         cx.notify();

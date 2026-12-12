@@ -3,10 +3,7 @@
 use gpui::{App, Context, Div, Entity, InteractiveElement, Window};
 
 use super::{Pane, Session, bottom::BottomTab};
-use crate::{
-    settings,
-    ui::{commands::*, detail::Mode, text_view::TextView},
-};
+use crate::ui::{commands::*, detail::Mode, text_view::TextView};
 
 impl Session {
     pub(super) fn register_text_actions(root: Div, cx: &mut Context<Self>) -> Div {
@@ -94,9 +91,7 @@ impl Session {
         };
         if searched == *self.detail.read(cx).text() {
             let is_shown = self.detail.read(cx).mode() == Mode::Describe;
-            return !is_shown
-                || self.is_covered(Pane::Detail)
-                || settings::layout(cx).right_collapsed;
+            return !is_shown || self.is_covered(Pane::Detail) || self.is_detail_collapsed(cx);
         }
         self.is_covered(Pane::Bottom) || self.bottom_text(cx) != Some(searched)
     }

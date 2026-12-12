@@ -164,11 +164,9 @@ impl Session {
                 });
                 this.focus_pane(Pane::Table, cx);
             }))
-            .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| {
-                settings::update_layout(cx, |layout| {
-                    layout.right_collapsed = !layout.right_collapsed;
-                });
-                this.focus_pane(Pane::Table, cx);
+            .on_action(cx.listener(|this, _: &ToggleDetail, _, cx| this.toggle_detail(cx)))
+            .on_action(cx.listener(|this, _: &ToggleBottom, window, cx| {
+                this.toggle_bottom(window, cx);
             }))
     }
 

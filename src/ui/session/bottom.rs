@@ -133,12 +133,21 @@ impl Session {
         self.expand_bottom(cx);
     }
 
+    /// Opens the pane until it loses focus, unless it is open already.
     pub(super) fn expand_bottom(&mut self, cx: &mut Context<Self>) {
-        let size = match self.bottom_size {
-            BottomSize::Collapsed => BottomSize::Open,
-            size => size,
-        };
-        self.resize_bottom(size, cx);
+        if self.bottom_size == BottomSize::Collapsed {
+            self.resize_bottom(BottomSize::Open, cx);
+            self.peeking_bottom = true;
+        }
+    }
+
+    /// Collapses the pane, or opens it to stay open.
+    pub(super) fn toggle_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.visible_tab().is_some() {
+            self.collapse_bottom(cx);
+        } else {
+            self.reopen_bottom(window, cx);
+        }
     }
 
     pub(super) fn collapse_bottom(&mut self, cx: &mut Context<Self>) {
@@ -146,10 +155,16 @@ impl Session {
         self.focus_pane(Pane::Table, cx);
     }
 
-    /// Opens the pane at what it showed last.
+    /// Opens the pane at what it showed last, to stay open.
     pub(super) fn reopen_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.expand_bottom(cx);
         self.focus_bottom(window, cx);
+        self.pin_bottom();
+    }
+
+    /// Keeps the pane open when it loses focus, as it was opened with the mouse or on purpose.
+    pub(super) fn pin_bottom(&mut self) {
+        self.peeking_bottom = false;
     }
 
     pub(super) fn toggle_zoomed_bottom(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -165,6 +180,7 @@ impl Session {
             self.resize_bottom(BottomSize::Open, cx);
             self.focus_bottom(window, cx);
         } else {
+            self.resize_bottom(BottomSize::Open, cx);
             self.focus_pane(Pane::Table, cx);
         }
     }
@@ -175,8 +191,22 @@ impl Session {
         }
     }
 
+    /// Puts the pane back as it was. If it filled the window, the table fills it in its place,
+    /// rather than the window going back to all panes.
+    pub(super) fn restore_bottom(&mut self, (tab, size): BottomState, cx: &mut Context<Self>) {
+        let filled = self.has_zoomed_bottom();
+        self.preferred_tab = tab;
+        self.resize_bottom(size, cx);
+        if filled && size != BottomSize::Zoomed {
+            self.set_zoomed(Some(Pane::Table), cx);
+        }
+    }
+
     pub(super) fn resize_bottom(&mut self, size: BottomSize, cx: &mut Context<Self>) {
         self.bottom_size = size;
+        if size == BottomSize::Collapsed {
+            self.peeking_bottom = false;
+        }
         // Logs and YAML are only loaded while they are on screen.
         self.update_detail(cx);
         cx.notify();

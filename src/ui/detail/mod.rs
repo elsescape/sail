@@ -74,6 +74,8 @@ pub struct Detail {
     active: bool,
     /// Whether the pane fills the window.
     zoomed: bool,
+    /// Whether the pane is shown for a while, though it is collapsed.
+    peeking: bool,
     watching: Vec<Task<()>>,
 }
 
@@ -89,6 +91,7 @@ impl Detail {
             usage: None,
             active: true,
             zoomed: false,
+            peeking: false,
             watching: Vec::new(),
         }
     }
@@ -137,6 +140,16 @@ impl Detail {
     pub fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.mode = mode;
         cx.notify();
+    }
+
+    pub fn set_peeking(&mut self, peeking: bool, cx: &mut Context<Self>) {
+        if self.peeking != peeking {
+            self.peeking = peeking;
+            if peeking {
+                // Rather than what was polled before it was collapsed.
+                self.watch(Duration::ZERO, cx);
+            }
+        }
     }
 
     pub fn set_active(&mut self, active: bool, cx: &mut Context<Self>) {
@@ -208,7 +221,11 @@ impl Detail {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(delay).await;
             loop {
-                let is_collapsed = cx.update(|cx| settings::layout(cx).right_collapsed);
+                let Ok(is_collapsed) = this.update(cx, |this, cx| {
+                    settings::layout(cx).right_collapsed && !this.peeking
+                }) else {
+                    return;
+                };
                 if !is_collapsed {
                     let result = k8s::spawn(fetch()).await;
                     let shown = this.update(cx, |this, cx| {
