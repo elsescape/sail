@@ -69,7 +69,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers) / go back |
 | `[` / `]` / `-` | Previous / next / last view |
 | `0` / `1`–`9` | All namespaces / one that was used before; `⌘N` lists them all |
-| `w` / `u` | Warp to the namespace of the row / use the selected namespace |
+| `w` / `u` | Filter by the namespace of the row / use the selected namespace |
 | `j` `k` `g` `⇧G` `⌃F` `⌃B` | Move |
 | `d` / `v` | Describe / events, on the right |
 | `y` | YAML, below |

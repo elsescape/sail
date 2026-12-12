@@ -185,7 +185,7 @@ pub fn commands() -> Vec<Command> {
             session("Switch cluster in this tab…", &[], SwitchContext),
             session("Switch namespace…", &["cmd-n"], SwitchNamespace),
             session("Show all namespaces", &["0"], AllNamespaces),
-            session("Warp to namespace", &["w"], WarpToNamespace),
+            session("Filter by namespace", &["w"], WarpToNamespace),
             session("Use namespace", &["u"], UseNamespace),
         ],
     ));

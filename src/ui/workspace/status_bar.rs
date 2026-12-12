@@ -8,7 +8,8 @@ use crate::{
     settings,
     ui::{
         commands::*,
-        components::{icon_button, tooltip},
+        components::{icon_button, key_hint, tooltip},
+        session::Hint,
         theme,
     },
 };
@@ -20,21 +21,42 @@ const VERSION: &str = match option_env!("SAIL_VERSION") {
 };
 
 impl Workspace {
-    pub(super) fn render_status_bar(cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_status_bar(
+        hints: Vec<Hint>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let zoom = settings::layout(cx).zoom;
+        let hints = hints.into_iter().map(|(keys, label)| {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(key_hint(keys))
+                .child(label)
+        });
         div()
             .flex_none()
             .h(theme::scaled(26.))
             .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
-            .justify_end()
             .gap_2()
             .bg(rgb(theme::BACKGROUND))
             .border_t_1()
             .border_color(rgb(theme::BORDER))
             .text_size(theme::scaled(11.))
             .text_color(rgb(theme::MUTED))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .flex()
+                    .items_center()
+                    .gap(theme::scaled(10.))
+                    .children(hints),
+            )
             .child(
                 icon_button("shortcuts", Icon::Keyboard, theme::MUTED)
                     .tooltip(tooltip("Keyboard shortcuts", shortcut(&ShowShortcuts)))

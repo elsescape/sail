@@ -2,7 +2,7 @@ use gpui::{Context, Window, div, prelude::*, rgb};
 
 use super::{Detail, Mode};
 use crate::ui::{
-    components::{tab, tooltip},
+    components::{key_hint, tab, tooltip},
     text_view::{copy_button, fold_button},
     theme,
 };
@@ -30,6 +30,7 @@ impl Detail {
                 )
                 .flex_none()
                 .tooltip(tooltip(mode.label(), mode.keys()))
+                .child(key_hint(mode.keys()))
                 .when(has_badge, |tab| {
                     tab.child(
                         div()

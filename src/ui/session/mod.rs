@@ -11,6 +11,7 @@ mod edit;
 mod explorer;
 mod forwards;
 mod header;
+mod hints;
 mod jump;
 mod marks;
 mod menu;
@@ -21,7 +22,7 @@ mod search;
 mod shells;
 mod table;
 
-pub use self::closing::CloseConfirmed;
+pub use self::{closing::CloseConfirmed, hints::Hint};
 
 use std::collections::HashSet;
 

@@ -132,7 +132,11 @@ impl Session {
         ];
         let lists_all = self.view.resource.namespaced && self.view.query.namespace.is_none();
         if lists_all {
-            jumps.push(entry(Icon::Folder, "Go to its namespace", WarpToNamespace));
+            jumps.push(entry(
+                Icon::Folder,
+                "Filter by its namespace",
+                WarpToNamespace,
+            ));
         }
         let mut copies = vec![entry(Icon::Copy, "Copy name", CopyName)];
         if self.view.resource.namespaced {

@@ -6,7 +6,7 @@ use super::{Session, bottom::BottomTab};
 use crate::{
     assets::Icon,
     ui::{
-        components::{icon, icon_button, tab, tooltip},
+        components::{icon, icon_button, key_hint, tab, tooltip},
         manifest::Mode,
         text_view::{copy_button, fold_button},
         theme,
@@ -29,6 +29,7 @@ impl Session {
             )
             .flex_none()
             .tooltip(tooltip("Logs", "l"))
+            .child(key_hint("l"))
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
                 this.show_tab(BottomTab::Logs, cx);
@@ -50,6 +51,7 @@ impl Session {
                 tab(mode.label(), glyph, label.into(), selected)
                     .flex_none()
                     .tooltip(tooltip(label, if is_editing { "" } else { mode.keys() }))
+                    .when(!is_editing, |tab| tab.child(key_hint(mode.keys())))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         this.show_manifest(mode, cx);
@@ -104,7 +106,8 @@ impl Session {
                 visible == Some(BottomTab::Forwards),
             )
             .flex_none()
-            .tooltip(tooltip("Forwarded ports", ""))
+            .tooltip(tooltip("Forwarded ports", "f"))
+            .child(key_hint("f"))
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
                 this.show_tab(BottomTab::Forwards, cx);

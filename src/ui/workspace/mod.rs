@@ -96,6 +96,10 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let zoom = settings::layout(cx).zoom;
         window.set_rem_size(px(theme::REM * zoom));
+        let hints = self
+            .session()
+            .map(|session| session.read(cx).hints(window, cx))
+            .unwrap_or_default();
         let content = match self.session() {
             Some(session) => session.clone().into_any_element(),
             None => div()
@@ -172,7 +176,7 @@ impl Render for Workspace {
             }))
             .child(self.render_tabs(window, cx))
             .child(div().flex_1().min_h_0().child(content))
-            .child(Self::render_status_bar(cx))
+            .child(Self::render_status_bar(hints, cx))
             // Above the dividers, which are deferred too.
             .children(
                 self.popup
