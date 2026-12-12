@@ -13,6 +13,8 @@ pub struct ListQuery {
     pub owner: Option<String>,
     /// Lists what this Argo CD application manages instead.
     pub app: Option<String>,
+    /// Lists the revisions of this Helm release instead.
+    pub release: Option<String>,
 }
 
 impl ListQuery {

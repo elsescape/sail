@@ -28,7 +28,7 @@ impl Session {
             return;
         };
         // Helm keeps them, and upgrades them from charts.
-        if object.resource.is_releases() {
+        if object.resource.is_helm() {
             return;
         }
         // Containers are a part of the YAML of their pod.

@@ -20,7 +20,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Port forwarding** that reconnects when a pod is replaced.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
-- **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`).
+- **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`); open one for its revisions, to roll back to any of them.
 - **Argo CD** where it is installed: applications colored by sync and health, with what went wrong with them, to sync and refresh, several at once if marked; open one for all it manages, and an application set for its applications.
 
 ![The pods of a cluster, with the details of one](docs/images/pods.png)
@@ -70,7 +70,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `?` / `⌘/` | Every shortcut |
 | `⌘P` | Every command |
 | `/` | Filter rows (`!` excludes, `-l app=web` asks the cluster by labels), or find text if a pane with text is focused |
-| `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers, what an Argo CD application manages) / go back |
+| `⏎` / `esc` or `q` | Open (a deployment's pods, a pod's containers, what an Argo CD application manages, a Helm release's revisions) / go back |
 | `[` / `]` / `-` | Previous / next / last view |
 | `0` / `1`–`9` | All namespaces / one that was used before; `⌘N` lists them all |
 | `w` / `u` | Filter by the namespace of the row / use the selected namespace |

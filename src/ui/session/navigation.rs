@@ -69,7 +69,10 @@ impl Session {
         view.origin = None;
         // Choosing a namespace while looking at cluster-wide resources, or into a pod, means "show
         // me what is in it", so fall back to pods.
-        if !view.resource.namespaced || view.resource.is_containers() || view.resource.is_managed()
+        if !view.resource.namespaced
+            || view.resource.is_containers()
+            || view.resource.is_managed()
+            || view.resource.is_revisions()
         {
             view.resource = CATALOG[0].resource();
         }
@@ -188,6 +191,14 @@ impl Session {
                 self.navigate(inside(Resource::containers(), query), cx);
             }
             "namespaces" => self.set_namespace(Some(object.name), cx),
+            "releases.helm.sh" => {
+                let query = ListQuery {
+                    namespace: object.namespace,
+                    release: Some(object.name),
+                    ..Default::default()
+                };
+                self.navigate(inside(Resource::revisions(), query), cx);
+            }
             "applications.argoproj.io" => {
                 let query = ListQuery {
                     namespace: object.namespace,

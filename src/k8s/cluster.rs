@@ -92,6 +92,9 @@ impl Cluster {
         if resource.is_releases() {
             return self.releases(query, Timestamp::now()).await;
         }
+        if resource.is_revisions() {
+            return self.revisions(query, Timestamp::now()).await;
+        }
         if let Some(app) = &query.app {
             return self.managed(query.namespace.as_deref(), app).await;
         }
@@ -182,7 +185,7 @@ impl Cluster {
     }
 
     pub async fn describe(&self, object: &ObjectRef) -> Result<String> {
-        if object.resource.is_releases() {
+        if object.resource.is_helm() {
             return self.describe_release(object).await;
         }
         // They have a place of their own.
@@ -193,7 +196,7 @@ impl Cluster {
     /// What happened to `object`, and to the pods it is made of.
     pub async fn events(&self, object: &ObjectRef) -> Result<Vec<Event>> {
         // A release is no object of the cluster, so nothing happens to it there.
-        if object.resource.is_releases() {
+        if object.resource.is_helm() {
             return Ok(Vec::new());
         }
         let mut query = ListQuery {
@@ -297,7 +300,7 @@ impl Cluster {
     }
 
     pub async fn yaml(&self, object: &ObjectRef) -> Result<String> {
-        if object.resource.is_releases() {
+        if object.resource.is_helm() {
             return self.release_values(object).await;
         }
         self.kubectl(object, &["get", "--output=yaml"], &[&object.slash_name()])
@@ -313,7 +316,7 @@ impl Cluster {
     pub async fn change(&self, object: &ObjectRef, change: Change) -> Result<String> {
         // Without a namespace, kubectl would silently pick one.
         object_path(object)?;
-        if object.resource.is_releases() {
+        if object.resource.is_helm() {
             return self.change_release(object, change).await;
         }
         let flags = change.kubectl_args(object);

@@ -51,7 +51,7 @@ pub(super) fn applies(action: &dyn Action, resource: &Resource) -> bool {
     } else if action.is::<SyncApp>() || action.is::<RefreshApp>() || action.is::<HardRefreshApp>() {
         can(Change::Sync)
     } else if action.is::<EditObject>() {
-        !resource.is_releases()
+        !resource.is_helm()
     } else if action.is::<Cordon>() || action.is::<Uncordon>() || action.is::<Drain>() {
         can(Change::Drain)
     } else if action.is::<Trigger>() || action.is::<Suspend>() {

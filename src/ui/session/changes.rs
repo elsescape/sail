@@ -70,13 +70,19 @@ impl Session {
         if self.question.is_some() || self.is_filtering(window, cx) {
             return;
         }
-        let objects = self.targets();
+        let mut objects = self.targets();
+        // A release goes back to one revision only, the selected one.
+        if self.view.resource.is_revisions() {
+            objects = self.selected_object().into_iter().collect();
+        }
         let Some(cluster) = self.cluster().filter(|_| !objects.is_empty()).cloned() else {
             return;
         };
         // Show what is selected, and later how it went.
         self.focus_pane(Pane::Table, cx);
         let text = self.question_text(change, &objects);
+        // A revision is rolled back to itself.
+        let is_revision = self.view.resource.is_revisions();
         let subject = Subject::Change {
             cluster,
             objects,
@@ -86,7 +92,7 @@ impl Session {
             let dialog = Dialog::new(text, window, cx);
             match change {
                 Change::Scale(_) => dialog.with_input("Number of replicas", window, cx),
-                Change::Rollback(_) => {
+                Change::Rollback(_) if !is_revision => {
                     dialog.with_input("Revision, or none for the one before", window, cx)
                 }
                 _ => dialog,
@@ -176,6 +182,10 @@ impl Session {
             _ => None,
         };
         let (title, mut facts) = match objects {
+            [_] if resource.is_revisions() => (
+                format!("{verb} to this revision?"),
+                Self::facts(&self.context, &objects[0]),
+            ),
             [object] => (
                 format!("{verb} this {}?", resource.singular_name()),
                 Self::facts(&self.context, object),
@@ -195,7 +205,13 @@ impl Session {
         {
             facts.push(("Replicas", count.clone()));
         }
-        if let (Change::Rollback(_), [_]) = (change, objects)
+        if let (Change::Rollback(_), [object]) = (change, objects)
+            && object.resource.is_revisions()
+            && let Some((release, revision)) = object.name.rsplit_once('/')
+        {
+            facts[0] = ("Release", release.to_string());
+            facts.push(("To revision", revision.to_string()));
+        } else if let (Change::Rollback(_), [_]) = (change, objects)
             && let Some(row) = self.selected_row()
             && let Some(column) = self.table.column("REVISION")
             && let Some(revision) = row.cells.get(column)

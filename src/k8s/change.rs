@@ -122,6 +122,9 @@ impl Resource {
         if self.is_releases() {
             return matches!(change, Change::Delete | Change::Rollback(_));
         }
+        if self.is_revisions() {
+            return matches!(change, Change::Rollback(_));
+        }
         match change {
             // A container only goes with its pod.
             Change::Delete => !self.is_containers(),
