@@ -47,6 +47,98 @@ pub fn value_color(value: &str) -> u32 {
     }
 }
 
+/// The length of a timestamp at the start of a log line, such as `2026-12-11T10:06:14.123Z`,
+/// with the spaces after it; zero if there is none.
+pub fn timestamp_len(line: &str) -> usize {
+    let bytes = line.as_bytes();
+    let is = |at: usize, any: &[u8]| bytes.get(at).is_some_and(|byte| any.contains(byte));
+    let digits = |at: usize, count: usize| {
+        bytes
+            .get(at..at + count)
+            .is_some_and(|digits| digits.iter().all(u8::is_ascii_digit))
+    };
+    let bracketed = is(0, b"[");
+    let start = usize::from(bracketed);
+    let date_time = [(0, 4), (5, 2), (8, 2), (11, 2), (14, 2), (17, 2)]
+        .iter()
+        .all(|&(at, count)| digits(start + at, count))
+        && [
+            (4, b"-" as &[u8]),
+            (7, b"-"),
+            (10, b"T "),
+            (13, b":"),
+            (16, b":"),
+        ]
+        .iter()
+        .all(|&(at, any)| is(start + at, any));
+    if !date_time {
+        return 0;
+    }
+    let mut end = start + 19;
+    if is(end, b".,") {
+        end += 1;
+        while digits(end, 1) {
+            end += 1;
+        }
+    }
+    if is(end, b"Z") {
+        end += 1;
+    } else if is(end, b"+-") && digits(end + 1, 2) {
+        end += 3;
+        end += usize::from(is(end, b":"));
+        end += if digits(end, 2) { 2 } else { 0 };
+    }
+    if bracketed {
+        if !is(end, b"]") {
+            return 0;
+        }
+        end += 1;
+    }
+    if end < bytes.len() && !is(end, b" ") {
+        return 0;
+    }
+    while is(end, b" ") {
+        end += 1;
+    }
+    end
+}
+
+/// The length of the header of a klog line, such as `I1211 10:06:14.123456       1 `, before
+/// the file and line it came from; zero if there is none.
+pub fn klog_header_len(line: &str) -> usize {
+    let bytes = line.as_bytes();
+    let is = |at: usize, any: &[u8]| bytes.get(at).is_some_and(|byte| any.contains(byte));
+    let digits = |at: usize| {
+        let count = bytes[at.min(bytes.len())..]
+            .iter()
+            .take_while(|byte| byte.is_ascii_digit())
+            .count();
+        at + count
+    };
+    let header = is(0, b"IWEF")
+        && digits(1) == 5
+        && is(5, b" ")
+        && [(6, 8), (9, 11), (12, 14)]
+            .iter()
+            .all(|&(start, end)| digits(start) == end)
+        && is(8, b":")
+        && is(11, b":");
+    if !header {
+        return 0;
+    }
+    let mut end = 14;
+    if is(end, b".") {
+        end = digits(end + 1);
+    }
+    let spaces = |at: usize| at + bytes[at..].iter().take_while(|&&byte| byte == b' ').count();
+    let thread = spaces(end);
+    let after = digits(thread);
+    if thread == end || after == thread || !is(after, b" ") {
+        return 0;
+    }
+    spaces(after)
+}
+
 /// Colors a log line by its level, if it has a recognizable one.
 pub fn log_color(line: &str) -> u32 {
     // The level is near the start; looking further finds words in the message.
@@ -90,6 +182,29 @@ mod tests {
         assert_eq!(value_color(" 8080/TCP"), theme::ORANGE);
         assert_eq!(value_color(" nginx:1.27"), theme::TEXT);
         assert_eq!(value_color(" 'a b'"), theme::GREEN);
+    }
+
+    #[test]
+    fn finds_timestamps() {
+        assert_eq!(timestamp_len("2026-12-11T10:06:14.123456789Z hi"), 31);
+        assert_eq!(timestamp_len("2026-12-11 10:06:14,123 INFO"), 24);
+        assert_eq!(timestamp_len("[2026-12-11T10:06:14+08:00] x"), 28);
+        assert_eq!(timestamp_len("2026-12-11T10:06:14Z"), 20);
+        assert_eq!(timestamp_len("2026-12-11T10:06:14Zx"), 0);
+        assert_eq!(timestamp_len("2026-12-11 hello"), 0);
+        assert_eq!(timestamp_len("hello"), 0);
+    }
+
+    #[test]
+    fn finds_klog_headers() {
+        assert_eq!(
+            klog_header_len("I1212 04:47:06.401850       1 a.go:1] x"),
+            30
+        );
+        assert_eq!(klog_header_len("E1212 04:47:06 1 a.go:1] x"), 17);
+        assert_eq!(klog_header_len("I1212 04:47:06.401850 oops"), 0);
+        assert_eq!(klog_header_len("Info 1212"), 0);
+        assert_eq!(klog_header_len("I1212"), 0);
     }
 
     #[test]

@@ -7,7 +7,7 @@ use gpui::{
 
 use super::{
     Syntax, TextView,
-    highlight::{list_marker, log_color, split_key, value_color},
+    highlight::{klog_header_len, list_marker, log_color, split_key, timestamp_len, value_color},
     selection::Position,
 };
 use crate::{
@@ -243,7 +243,15 @@ impl TextView {
 /// Splits a line into spans of one color.
 fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
     if syntax == Syntax::Logs {
-        return vec![(0..line.len(), log_color(line))];
+        // That of `kubectl`, and then often one of the program's own.
+        let mut start = timestamp_len(line);
+        let color = log_color(&line[start..]);
+        let rest = &line[start..];
+        start += match klog_header_len(rest) {
+            0 => timestamp_len(rest),
+            header => header,
+        };
+        return vec![(0..start, theme::MUTED), (start..line.len(), color)];
     }
     let (marker, text) = line.split_at(list_marker(line));
     let start = marker.len();
@@ -332,6 +340,19 @@ mod tests {
             [(0..4, 1, None)]
         );
         assert!(segments(vec![(0..0, 1)], &[mark(0..0, 7, None)]).is_empty());
+    }
+
+    #[test]
+    fn mutes_timestamps_of_logs() {
+        let line = "2026-12-11T10:06:14.123456789Z 2026-12-11 10:06:14,123 ERROR oops";
+        assert_eq!(
+            color_spans(line, Syntax::Logs),
+            [(0..55, theme::MUTED), (55..line.len(), theme::RED)]
+        );
+        assert_eq!(
+            color_spans("E1211 10:06:14.000001  1 x.go:1] oops", Syntax::Logs),
+            [(0..25, theme::MUTED), (25..37, theme::RED)]
+        );
     }
 
     #[test]
