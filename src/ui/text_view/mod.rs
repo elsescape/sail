@@ -74,6 +74,8 @@ pub struct TextView {
     numbered: bool,
     content: Content,
     lines: Vec<SharedString>,
+    /// The lines before this one, a break in logs, are faded.
+    faded_before: usize,
     folds: Folds,
     /// What is on screen of the lines that are not folded away.
     rows: Vec<Row>,
@@ -105,6 +107,7 @@ impl TextView {
             numbered: false,
             content: Content::Empty,
             lines: Vec::new(),
+            faded_before: 0,
             folds: Folds::default(),
             rows: Vec::new(),
             longest: 0,
@@ -172,6 +175,7 @@ impl TextView {
         shown.push_str(text);
         let first = self.lines.len();
         self.lines.extend(text.lines().map(display_line));
+        self.find_break(first);
         if let Some(search) = &mut self.search {
             search.find_more(&self.lines, first, cx);
         }
@@ -216,6 +220,7 @@ impl TextView {
             return 0;
         }
         self.lines.drain(..dropped);
+        self.faded_before = self.faded_before.saturating_sub(dropped);
         if let Some((end, _)) = text.match_indices('\n').nth(dropped - 1) {
             text.drain(..=end);
         }
@@ -248,6 +253,7 @@ impl TextView {
                 let lines = text.lines().map(display_line).collect();
                 self.set_content(Content::Text(text), cx);
                 self.lines = lines;
+                self.find_break(0);
                 if self.syntax == Syntax::Fields {
                     self.folds = Folds::new(&self.lines);
                 }
@@ -260,9 +266,23 @@ impl TextView {
         }
     }
 
+    /// Fades what came before the last break in logs, looking from line `first` on.
+    fn find_break(&mut self, first: usize) {
+        if self.syntax != Syntax::Logs {
+            return;
+        }
+        if let Some(found) = self.lines[first..]
+            .iter()
+            .rposition(|line| line::is_break(line))
+        {
+            self.faded_before = first + found;
+        }
+    }
+
     fn set_content(&mut self, content: Content, cx: &mut Context<Self>) {
         self.content = content;
         self.lines.clear();
+        self.faded_before = 0;
         self.folds = Folds::default();
         self.rows.clear();
         if let Some(search) = &mut self.search {

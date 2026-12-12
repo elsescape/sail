@@ -86,8 +86,15 @@ impl TextView {
             line[range.clone()].to_string().into()
         };
         let start = range.start;
+        let mut spans = color_spans(line, self.syntax);
+        // What came before the logs went on is of the past.
+        if ix < self.faded_before {
+            for (_, color) in &mut spans {
+                *color = theme::fade(*color);
+            }
+        }
         let text = StyledText::new(shown).with_highlights(
-            segments(color_spans(line, self.syntax), &marks)
+            segments(spans, &marks)
                 .into_iter()
                 .filter_map(|(segment, color, background)| {
                     let from = segment.start.max(range.start);
@@ -286,6 +293,11 @@ impl TextView {
     }
 }
 
+/// Whether a line of logs is what Sail writes between them, such as where it reconnected.
+pub(super) fn is_break(line: &str) -> bool {
+    line.starts_with('─')
+}
+
 /// How long the `[pod/name/container] ` before the lines of several pods is, and a color that
 /// tells this pod apart from the others.
 fn pod_prefix(line: &str) -> (usize, u32) {
@@ -317,6 +329,9 @@ fn pod_prefix(line: &str) -> (usize, u32) {
 /// Splits a line into spans of one color.
 fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
     if syntax == Syntax::Logs {
+        if is_break(line) {
+            return vec![(0..line.len(), theme::FAINT)];
+        }
         let (pod, color) = pod_prefix(line);
         let mut spans = Vec::new();
         if pod > 0 {
@@ -442,6 +457,15 @@ mod tests {
         assert_eq!(
             color_spans("E1211 10:06:14.000001  1 x.go:1] oops", Syntax::Logs),
             [(0..25, theme::MUTED), (25..37, theme::RED)]
+        );
+    }
+
+    #[test]
+    fn fades_what_is_not_of_the_logs() {
+        let line = "──── reconnected ────";
+        assert_eq!(
+            color_spans(line, Syntax::Logs),
+            [(0..line.len(), theme::FAINT)]
         );
     }
 

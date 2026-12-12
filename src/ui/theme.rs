@@ -33,6 +33,17 @@ pub const SELECTED_INACTIVE: u32 = 0x26292f;
 
 pub const TEXT: u32 = 0xd6dae2;
 pub const MUTED: u32 = 0x838b9a;
+/// Less than muted, for what is only there to separate.
+pub const FAINT: u32 = 0x4a4f59;
+
+/// `color` halfway into the background, for what is of the past.
+pub fn fade(color: u32) -> u32 {
+    let part = |shift: u32| {
+        let (from, to) = ((color >> shift) & 0xff, (BACKGROUND >> shift) & 0xff);
+        (from + to).div_ceil(2) << shift
+    };
+    part(16) | part(8) | part(0)
+}
 pub const LINE_NUMBER: u32 = 0x515762;
 pub const ACCENT: u32 = 0x6cb0f5;
 pub const TEAL: u32 = 0x5fc9c0;
