@@ -1,0 +1,20 @@
+# Records the screenshots and the demo of the README. See `make record`.
+[package]
+name = "record"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sail = { path = "../.." }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "cb549019fb2982acbfc92f86cf8db6347cf2a188", features = ["test-support"] }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "cb549019fb2982acbfc92f86cf8db6347cf2a188", features = ["font-kit", "test-support"] }
+image = "0.25"
+
+# Not part of Sail's workspace.
+[workspace]
+
+[profile.dev]
+opt-level = 2
+debug = false
+strip = false

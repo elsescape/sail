@@ -4,9 +4,9 @@
 
 A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https://github.com/derailed/k9s) and built with [GPUI](https://gpui.rs). Anything that changes a cluster asks first, except for what you do in a shell.
 
-![The pods of a cluster, with the details of one](docs/images/pods.png)
+[![Sail at work: the pods of a cluster, what is in trouble, and logs](docs/teaser.gif)](docs/demo.mp4)
 
-**[▶ Watch the demo](docs/demo.mp4)** (80 seconds)
+**[▶ The whole demo](docs/demo.mp4)** (40 seconds)
 
 ## Features
 
@@ -21,13 +21,15 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
 
-| Shell in a container | Logs |
-| --- | --- |
-| ![A shell in a container of a pod](docs/images/shell.png) | ![The logs of a pod](docs/images/logs.png) |
+![The pods of a cluster, with the details of one](docs/images/pods.png)
 
-| Editing YAML | Shortcuts |
+| Logs | Shell in a container |
 | --- | --- |
-| ![The YAML of a deployment in the editor](docs/images/yaml.png) | ![The list of all shortcuts](docs/images/shortcuts.png) |
+| ![The logs of a pod](docs/images/logs.png) | ![A shell in a container of a pod](docs/images/shell.png) |
+
+| A YAML edit, before it is saved | Shortcuts |
+| --- | --- |
+| ![The changed lines of a deployment, to confirm before saving](docs/images/diff.png) | ![The list of all shortcuts](docs/images/shortcuts.png) |
 
 ![Switching to another resource](docs/images/switch.png)
 
@@ -52,7 +54,7 @@ cargo run -- dev staging   # open a tab for each context
 
 To build the macOS app, run `make app` (or `make install`, or `make dist` for a disk image that runs on any Mac). `make help` lists all targets.
 
-To try it out without a cluster of your own, start Kubernetes in [OrbStack](https://orbstack.dev) and run `make demo`. It deploys nginx, PostgreSQL, Redis, Prometheus, Grafana, and a few workloads that are broken on purpose. `make demo-clean` removes them.
+To try it out without a cluster of your own, start Kubernetes in [OrbStack](https://orbstack.dev) and run `make demo`. It deploys nginx, PostgreSQL, Redis, Prometheus, Grafana, and a few workloads that are broken on purpose. `make demo-clean` removes them. With those running, `make record` records the screenshots and the demo of this page again, as `dev/record/demo.txt` plays them.
 
 ## Using
 

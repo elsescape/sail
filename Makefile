@@ -103,6 +103,23 @@ demo: ## Run workloads to try Sail with in OrbStack's cluster
 demo-clean: ## Remove them again, with their data
 	$(DEMO_KUBECTL) delete --ignore-not-found -f dev/workloads
 
+RECORD_DIR := $(TARGET_DIR)/record
+
+.PHONY: record
+record: ## Record the screenshots and the demo of the README, after `make demo`
+	cargo build --manifest-path dev/record/Cargo.toml --target-dir $(RECORD_DIR)
+	rm -rf $(RECORD_DIR)/home $(RECORD_DIR)/out
+	mkdir -p "$(RECORD_DIR)/home/Library/Application Support/Sail" $(RECORD_DIR)/out
+	cp dev/record/settings.json "$(RECORD_DIR)/home/Library/Application Support/Sail/"
+	# The demo scales nginx to 3; its autoscaler brings it back to 2.
+	$(DEMO_KUBECTL) -n demo-web scale deployment nginx --replicas=2
+	$(DEMO_KUBECTL) -n demo-web rollout status deployment nginx
+	# Another home, to leave the settings of Sail as they are.
+	KUBECONFIG="$${KUBECONFIG:-$$HOME/.kube/config}" HOME="$(CURDIR)/$(RECORD_DIR)/home" \
+		$(RECORD_DIR)/debug/record dev/record/demo.txt $(RECORD_DIR)/out
+	cp $(RECORD_DIR)/out/*.png docs/images/
+	cp $(RECORD_DIR)/out/demo.mp4 $(RECORD_DIR)/out/teaser.gif docs/
+
 .PHONY: clean
 clean: ## Remove the macOS build output
 	rm -rf $(TARGET_DIR)/macos

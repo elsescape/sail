@@ -1,0 +1,167 @@
+# The screenshots and the demo of the README, played by `make record`.
+# Needs OrbStack's cluster with the workloads of `make demo`. Each part goes to
+# its resource with `:` and to all namespaces with `0`, to not depend on the last.
+context orbstack
+wait 3000
+key 0
+# Long enough for metrics-server to have a sample.
+wait 6000
+
+# Screenshots
+# An nginx pod, three rows from the end.
+key shift-g k k k
+wait 1500
+shot pods
+key l
+wait 2500
+shot logs
+key l
+key :
+wait 300
+type de
+wait 500
+shot switch
+key escape
+key ?
+wait 600
+shot shortcuts
+key escape
+# Its containers, and a shell in the first: nginx.
+key enter
+wait 1500
+key s
+wait 2500
+type nginx -v && hostname && wget -qO- 127.0.0.1
+key enter
+wait 1500
+shot shell
+key ctrl-d
+wait 800
+key enter
+wait 300
+key :
+type deploy
+key enter
+key 0
+wait 1500
+key /
+type nginx
+key enter
+wait 600
+key e
+wait 1200
+key down down down down down down end backspace
+type 3
+wait 300
+key cmd-s
+wait 1200
+shot diff
+key escape
+wait 300
+# Discards the edit.
+key escape
+wait 300
+key tab enter
+wait 300
+key :
+type pods
+key enter
+key 0
+wait 2000
+# The logs of the screenshots are still open.
+key l
+wait 500
+
+# The demo
+record on
+wait 1000
+key j
+wait 300
+key j
+wait 300
+key j
+wait 300
+key j
+wait 1000
+# Only what is in trouble, and why.
+key ctrl-z
+wait 600
+zoom 230 70 1200 520 800
+wait 2200
+key ctrl-z
+unzoom 700
+wait 700
+# Logs that follow.
+key shift-g k k k
+wait 500
+key l
+wait 400
+zoom 230 450 1200 430 800
+wait 2600
+key l
+unzoom 700
+wait 600
+
+# Edit a deployment, and see the change before saving it.
+key :
+wait 300
+type deploy
+wait 300
+key enter
+wait 1200
+key /
+type nginx
+key enter
+wait 500
+key e
+wait 400
+zoom 230 450 1200 430 700
+wait 1000
+key down down down down down down end backspace
+type 3
+wait 700
+key cmd-s
+wait 1200
+key enter
+unzoom 700
+wait 1000
+key escape
+wait 2400
+
+# Inside the deployment: its pods, a container, a shell.
+key enter
+wait 2200
+key enter
+wait 1000
+key s
+wait 400
+zoom 230 450 1200 430 700
+wait 1200
+type nginx -v && hostname
+key enter
+wait 2000
+key ctrl-d
+wait 400
+key enter
+unzoom 700
+wait 600
+
+# Shortcuts for everything.
+key cmd-p
+wait 500
+type namespace
+wait 1300
+key escape
+key ?
+wait 1800
+key escape
+wait 300
+
+# A tab for each cluster or namespace.
+key cmd-d
+wait 700
+key 3
+wait 2500
+record off
+
+teaser 0 14

@@ -1,0 +1,11 @@
+{
+  "left_width": 220.0,
+  "right_width": 380.0,
+  "left_collapsed": false,
+  "right_collapsed": false,
+  "logs_height": 340.0,
+  "zoom": 1.0,
+  "namespaces": {
+    "orbstack": ["demo-web", "demo-data", "demo-broken", "demo-monitoring"]
+  }
+}
