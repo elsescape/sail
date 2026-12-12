@@ -164,10 +164,7 @@ mod tests {
         table.add_usage(&usage);
         let names: Vec<_> = table.columns.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names[3..7], ["CPU", "%CPU", "MEM", "%MEM"]);
-        assert_eq!(
-            table.rows[0].cells[3..7],
-            ["2/8", "25%", "1Gi/4Gi", "25%"]
-        );
+        assert_eq!(table.rows[0].cells[3..7], ["2/8", "25%", "1Gi/4Gi", "25%"]);
         assert_eq!(
             table.rows[1].cells[3..7],
             ["1m/8", "<1%", "4Gi/4Gi", "100%"]

@@ -198,12 +198,14 @@ fn render_bar(meter: Meter, base: u32) -> Div {
         }))
 }
 
-/// How much a full bar is.
+/// How much a full bar is, or 0 when there is nothing to measure against: a bar that only
+/// measured what is used against itself would always look the same.
 fn scale(meter: Meter) -> f64 {
-    meter.limit.unwrap_or_else(|| {
-        let used = meter.used.unwrap_or_default();
-        used.max(meter.request.unwrap_or_default()) * HEADROOM
-    })
+    let used = meter.used.unwrap_or_default();
+    meter
+        .limit
+        .or_else(|| Some(used.max(meter.request?) * HEADROOM))
+        .unwrap_or_default()
 }
 
 /// `base`, or a warning of what is about to be throttled or killed.
@@ -275,5 +277,17 @@ mod tests {
         assert_eq!(color(meter(None, Some(1.))), theme::MUTED);
         // The request also fits when there is no limit.
         assert!(scale(meter(Some(0.1), None)) > 1.);
+    }
+
+    #[test]
+    fn has_no_scale_without_a_request_or_a_limit() {
+        let meter = |request, limit| Meter {
+            used: Some(2.),
+            request,
+            limit,
+        };
+        assert_eq!(scale(meter(None, None)), 0.);
+        assert_eq!(scale(meter(Some(4.), None)), 4. * HEADROOM);
+        assert_eq!(scale(meter(None, Some(8.))), 8.);
     }
 }
