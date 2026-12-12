@@ -88,8 +88,8 @@ impl Session {
             )
             .on_action(cx.listener(|this, _: &CopyNamespace, _, cx| this.copy_namespace(cx)))
             .on_action(cx.listener(|this, _: &Attach, window, cx| this.attach(window, cx)))
-            .on_action(cx.listener(|this, _: &ZoomBottom, window, cx| {
-                this.toggle_zoomed_bottom(window, cx);
+            .on_action(cx.listener(|this, _: &ZoomPane, window, cx| {
+                this.toggle_zoomed_pane(window, cx);
             }))
             .on_action(cx.listener(Self::open_shell))
             .on_action(cx.listener(|this, _: &SwitchToShell, window, cx| {

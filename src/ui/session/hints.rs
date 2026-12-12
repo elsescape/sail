@@ -26,7 +26,11 @@ impl Session {
                 typed("esc", "Close"),
             ]
         } else if self.typing_in_shell(window, cx) {
-            vec![key(&SwitchToShell, "Back to the table")]
+            // `m` would be typed into the shell.
+            vec![
+                key(&SwitchToShell, "Back to the table"),
+                typed(&display_keys("cmd-enter"), self.zoom_label()),
+            ]
         } else {
             match self.pane {
                 Pane::Table => self.table_hints(),
@@ -42,6 +46,7 @@ impl Session {
                         },
                     ),
                     key(&Find, "Find"),
+                    key(&ZoomPane, self.zoom_label()),
                     typed("esc", "Back"),
                 ],
                 Pane::Bottom | Pane::Detail => self.text_hints(cx),
@@ -72,6 +77,7 @@ impl Session {
             .filter(|(action, _)| applies(&**action, resource))
             .map(|(action, label)| key(&*action, label))
             .collect();
+        hints.push(key(&ZoomPane, self.zoom_label()));
         hints.push(("?".into(), "All keys"));
         hints
     }
@@ -89,8 +95,18 @@ impl Session {
         if shows_yaml && applies(&EditObject, &self.view.resource) {
             hints.push(key(&EditObject, "Edit"));
         }
+        hints.push(key(&ZoomPane, self.zoom_label()));
         hints.push(("esc".into(), "Back"));
         hints
+    }
+
+    /// What the key that fills the window with a pane does now.
+    fn zoom_label(&self) -> &'static str {
+        if self.zoomed.is_some() || self.has_zoomed_bottom() {
+            "Restore"
+        } else {
+            "Full screen"
+        }
     }
 }
 

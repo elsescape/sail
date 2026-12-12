@@ -235,7 +235,11 @@ pub fn commands() -> Vec<Command> {
             session("Toggle decoded secret", &["x"], ToggleDecoded),
             session("Toggle logs", &["l"], ToggleLogs),
             session("Toggle previous logs", &["p"], TogglePreviousLogs),
-            session("Zoom bottom pane", &[], ZoomBottom),
+            session(
+                "Fill the window with the focused pane, or restore it",
+                &["m", "cmd-enter"],
+                ZoomPane,
+            ),
             session("Show forwarded ports", &["f"], ShowForwards),
             session("Previous view", &["["], PreviousView),
             session("Next view", &["]"], NextView),

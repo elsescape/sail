@@ -72,7 +72,7 @@ actions!(
         ToggleYaml,
         ToggleDecoded,
         ToggleLogs,
-        ZoomBottom,
+        ZoomPane,
         OpenShell,
         ForwardPort,
         SwitchToShell,

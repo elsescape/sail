@@ -6,6 +6,7 @@ use super::{Session, bottom::BottomTab};
 use crate::{
     assets::Icon,
     ui::{
+        commands::{ZoomPane, shortcut},
         components::{icon, icon_button, key_hint, tab, tooltip},
         manifest::Mode,
         text_view::{copy_button, fold_button},
@@ -185,7 +186,7 @@ impl Session {
             .children(copy)
             .child(
                 icon_button("zoom", zoom_icon, theme::MUTED)
-                    .tooltip(tooltip(zoom_label, ""))
+                    .tooltip(tooltip(zoom_label, shortcut(&ZoomPane)))
                     .on_click(cx.listener(|this, _, window, cx| {
                         cx.stop_propagation();
                         this.toggle_zoomed_bottom(window, cx);

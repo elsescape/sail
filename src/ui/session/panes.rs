@@ -92,6 +92,9 @@ impl Session {
         if pane != Pane::Bottom {
             self.unzoom_bottom(cx);
         }
+        if self.zoomed.is_some_and(|zoomed| zoomed != pane) {
+            self.zoomed = None;
+        }
         self.pane = pane;
         cx.notify();
     }
@@ -140,6 +143,27 @@ impl Session {
         cx.notify();
     }
 
+    /// Lets the focused pane fill the window, or gives the others room again.
+    pub(super) fn toggle_zoomed_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.pane {
+            Pane::Bottom => self.toggle_zoomed_bottom(window, cx),
+            pane => {
+                self.zoomed = (self.zoomed != Some(pane)).then_some(pane);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Whether this pane is hidden by another that fills the window.
+    pub(super) fn is_covered(&self, pane: Pane) -> bool {
+        let zoomed = match self.zoomed {
+            Some(zoomed) => Some(zoomed),
+            None if self.has_zoomed_bottom() => Some(Pane::Bottom),
+            None => None,
+        };
+        zoomed.is_some_and(|zoomed| zoomed != pane)
+    }
+
     pub(super) fn show_detail(&mut self, mode: Mode, cx: &mut Context<Self>) {
         self.focus_pane(Pane::Detail, cx);
         self.detail
@@ -161,13 +185,15 @@ impl Session {
 
     pub(super) fn render_detail(
         &self,
-        width: f32,
+        width: Option<f32>,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         div()
             .id("detail")
-            .flex_none()
-            .w(theme::scaled(width))
+            .map(|detail| match width {
+                Some(width) => detail.flex_none().w(theme::scaled(width)),
+                None => detail.flex_1().min_w_0(),
+            })
             .h_full()
             .bg(rgb(theme::PANEL))
             .border_1()
@@ -198,6 +224,14 @@ impl Session {
             .on_drag_move(cx.listener(Self::drag_divider));
         if self.has_zoomed_bottom() {
             return panes.child(self.render_bottom(None, cx));
+        }
+        match self.zoomed {
+            Some(Pane::Table) => {
+                let middle = div().flex_1().min_w_0().h_full().flex().flex_col();
+                return panes.child(middle.child(self.render_table(filtering, cx)));
+            }
+            Some(Pane::Detail) => return panes.child(self.render_detail(None, cx)),
+            _ => {}
         }
         let layout = settings::layout(cx);
         let available = panes_size(window, layout.zoom);
@@ -234,7 +268,7 @@ impl Session {
                 } else {
                     panes
                         .child(self.render_divider(Divider::Detail, cx))
-                        .child(self.render_detail(layout.right_width, cx))
+                        .child(self.render_detail(Some(layout.right_width), cx))
                 }
             })
     }

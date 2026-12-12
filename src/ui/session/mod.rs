@@ -98,6 +98,8 @@ pub struct Session {
     table_scroll: UniformListScrollHandle,
     pane: Pane,
     bottom_size: BottomSize,
+    /// The table or the details, if either fills the window; the bottom pane has its own size.
+    zoomed: Option<Pane>,
     shells: Vec<Shell>,
     forwards: Forwards,
     /// What the bottom pane shows, if that makes sense for what is selected.
@@ -164,6 +166,7 @@ impl Session {
             table_scroll: UniformListScrollHandle::new(),
             pane: Pane::Table,
             bottom_size: BottomSize::Collapsed,
+            zoomed: None,
             shells: Vec::new(),
             forwards: Forwards::default(),
             preferred_tab: BottomTab::Logs,

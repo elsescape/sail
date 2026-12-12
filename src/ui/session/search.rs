@@ -2,7 +2,7 @@
 
 use gpui::{App, Context, Div, Entity, InteractiveElement, Window};
 
-use super::{Session, bottom::BottomTab};
+use super::{Pane, Session, bottom::BottomTab};
 use crate::{
     settings,
     ui::{commands::*, detail::Mode, text_view::TextView},
@@ -94,8 +94,10 @@ impl Session {
         };
         if searched == *self.detail.read(cx).text() {
             let is_shown = self.detail.read(cx).mode() == Mode::Describe;
-            return !is_shown || self.has_zoomed_bottom() || settings::layout(cx).right_collapsed;
+            return !is_shown
+                || self.is_covered(Pane::Detail)
+                || settings::layout(cx).right_collapsed;
         }
-        self.bottom_text(cx) != Some(searched)
+        self.is_covered(Pane::Bottom) || self.bottom_text(cx) != Some(searched)
     }
 }
