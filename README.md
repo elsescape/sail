@@ -103,7 +103,7 @@ Most keys are those of [k9s](https://k9scli.io).
 | `⌘F` | Find text; `n` / `⇧N` for the next / previous match |
 | `⇧Z` | Fold or unfold all text; click an arrow for one block |
 | `⌥1`–`⌥9` | The nine most common resources |
-| `m` | Let the focused pane fill the window, or restore it; `⌘⏎` in a shell |
+| `m` | Maximize the focused pane, or restore it; `⌘⏎` in a shell |
 | `⌘B` / `⌘I` | Collapse or expand the left / right pane |
 | `⌘+` / `⌘-` / `⌘0` | Zoom in / out / reset |
 | `⌘T` / `⌘D` / `⌘W` | New / duplicate / close tab |

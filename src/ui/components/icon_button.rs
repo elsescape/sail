@@ -16,7 +16,7 @@ pub fn zoom_button(zoomed: bool) -> Stateful<Div> {
     let (glyph, label) = if zoomed {
         (Icon::Minimize, "Restore")
     } else {
-        (Icon::Maximize, "Fill the window")
+        (Icon::Maximize, "Maximize")
     };
     icon_button("zoom", glyph, theme::MUTED).tooltip(tooltip(label, shortcut(&ZoomPane)))
 }

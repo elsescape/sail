@@ -108,7 +108,7 @@ impl Session {
         if self.zoomed.is_some() || self.has_zoomed_bottom() {
             "Restore"
         } else {
-            "Full screen"
+            "Maximize"
         }
     }
 }
