@@ -4,6 +4,7 @@ use sail::{
     assets::Assets,
     settings,
     ui::{self, Quit},
+    update,
 };
 
 fn main() {
@@ -21,6 +22,7 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
             settings::init(cx);
+            update::init(cx);
             ui::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.set_menus([Menu {

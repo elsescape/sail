@@ -33,6 +33,7 @@ macro_rules! icons {
 
 icons! {
     Alert "circle-alert"
+    Download "download"
     App "app-window"
     Bell "bell"
     Box "box"

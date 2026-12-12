@@ -90,6 +90,9 @@ struct Saved {
     namespaces: BTreeMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     windows: Vec<SavedWindow>,
+    /// Whether to look for newer releases of Sail; yes unless it says no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    check_for_updates: Option<bool>,
 }
 
 #[derive(Default)]
@@ -135,6 +138,12 @@ pub fn update_layout(cx: &mut App, change: impl FnOnce(&mut Layout)) {
     change(&mut layout);
     cx.default_global::<Settings>().saved.layout = layout.valid();
     save_later(cx);
+}
+
+/// Whether to look for newer releases of Sail on GitHub.
+pub fn checks_for_updates(cx: &App) -> bool {
+    cx.try_global::<Settings>()
+        .is_none_or(|settings| settings.saved.check_for_updates != Some(false))
 }
 
 /// The namespaces that were used before in a context.
@@ -222,6 +231,7 @@ fn load(path: &Path) -> Saved {
         layout: part::<Layout>(&saved).unwrap_or_default().valid(),
         namespaces: part(&saved["namespaces"]).unwrap_or_default(),
         windows: windows.filter_map(part).collect(),
+        check_for_updates: saved["check_for_updates"].as_bool(),
     }
 }
 

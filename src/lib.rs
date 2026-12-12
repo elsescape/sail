@@ -7,3 +7,4 @@ pub mod settings;
 #[cfg(unix)]
 pub mod shell_env;
 pub mod ui;
+pub mod update;

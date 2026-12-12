@@ -49,6 +49,8 @@ Or download the disk image from [Releases](https://github.com/elsescape/sail/rel
 
 Releases are signed and notarized by Apple.
 
+Once a day Sail asks GitHub whether a newer release is out, and says so at the bottom right. To not ask, add `"check_for_updates": false` to `~/Library/Application Support/Sail/settings.json`.
+
 ## Building
 
 You need Rust, and the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).

@@ -8,16 +8,11 @@ use crate::{
     settings,
     ui::{
         commands::*,
-        components::{icon_button, key_hint, tooltip},
+        components::{icon, icon_button, key_hint, tooltip},
         session::Hint,
         theme,
     },
-};
-
-/// Releases have the version of their tag.
-const VERSION: &str = match option_env!("SAIL_VERSION") {
-    Some(version) => version,
-    None => env!("CARGO_PKG_VERSION"),
+    update::{self, VERSION},
 };
 
 impl Workspace {
@@ -76,6 +71,22 @@ impl Workspace {
                     }))
                     .child(format!("{:.0}%", zoom * 100.)),
             )
+            .children(update::newer(cx).map(|release| {
+                div()
+                    .id("update")
+                    .px_1()
+                    .rounded_md()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .cursor_pointer()
+                    .text_color(rgb(theme::ACCENT))
+                    .hover(|it| it.bg(rgb(theme::HOVER)))
+                    .tooltip(tooltip("See what is new, and download it", ""))
+                    .on_click(move |_, _, cx| cx.open_url(&release.url))
+                    .child(icon(Icon::Download, theme::ACCENT))
+                    .child(format!("Sail {} is out", release.version))
+            }))
             .child(format!("Sail v{VERSION}"))
     }
 }
