@@ -104,6 +104,8 @@ impl Cluster {
             table.rows.retain(|row| row.owners.contains(owner));
         } else if resource.qualified_name() == "applications.argoproj.io" {
             table.add_application_sets();
+        } else if resource.qualified_name() == "applicationsets.argoproj.io" {
+            table.add_application_counts(&self.get_json(&path).await?)?;
         }
         if let Some(usage) = usage {
             table.add_usage(&usage);

@@ -100,6 +100,56 @@ impl Table {
     }
 }
 
+impl Table {
+    /// Adds how many applications each set in `json`, the list of them, has made.
+    pub(super) fn add_application_counts(&mut self, json: &str) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Sets {
+            #[serde(default, deserialize_with = "null_to_default")]
+            items: Vec<Set>,
+        }
+        #[derive(Deserialize)]
+        struct Set {
+            metadata: SetMetadata,
+            #[serde(default)]
+            status: SetStatus,
+        }
+        #[derive(Deserialize)]
+        struct SetMetadata {
+            name: String,
+            namespace: Option<String>,
+        }
+        #[derive(Default, Deserialize)]
+        struct SetStatus {
+            #[serde(default, deserialize_with = "null_to_default")]
+            resources: Vec<serde_json::Value>,
+        }
+        let sets: Sets = serde_json::from_str(json)?;
+        let count = |row: &Row| {
+            sets.items
+                .iter()
+                .find(|set| {
+                    set.metadata.name == row.name && set.metadata.namespace == row.namespace
+                })
+                .map_or_else(String::new, |set| set.status.resources.len().to_string())
+        };
+        let at = self.column("NAME").map_or(self.columns.len(), |ix| ix + 1);
+        let counts: Vec<String> = self.rows.iter().map(count).collect();
+        self.columns.insert(
+            at,
+            Column {
+                name: "APPLICATIONS".into(),
+                wide: false,
+            },
+        );
+        for (row, count) in self.rows.iter_mut().zip(counts) {
+            let at = at.min(row.cells.len());
+            row.cells.insert(at, count);
+        }
+        Ok(())
+    }
+}
+
 fn managed_table(json: &str) -> Result<Table> {
     let application: Application = serde_json::from_str(json)?;
     let columns: Vec<_> = COLUMNS
@@ -167,6 +217,21 @@ mod tests {
         assert!(managed_table(r#"{"status":{}}"#).unwrap().rows.is_empty());
         let unknown = r#"{"status":{"resources":[{"kind":"Service","name":"ui"}]}}"#;
         assert_eq!(managed_table(unknown).unwrap().columns.len(), 4);
+    }
+
+    #[test]
+    fn counts_the_applications_of_sets() {
+        let table = r#"{"kind":"Table","columnDefinitions":[{"name":"Name"},{"name":"Age"}],
+            "rows":[{"cells":["a","1d"],"object":{"metadata":{"name":"a","namespace":"argocd"}}},
+                {"cells":["b","2d"],"object":{"metadata":{"name":"b","namespace":"argocd"}}}]}"#;
+        let sets = r#"{"items":[
+            {"metadata":{"name":"a","namespace":"argocd"},
+                "status":{"resources":[{"name":"a-1"},{"name":"a-2"}]}},
+            {"metadata":{"name":"b","namespace":"argocd"}}]}"#;
+        let mut table = Table::parse(table, false).unwrap();
+        table.add_application_counts(sets).unwrap();
+        assert_eq!(table.rows[0].cells, ["a", "2", "1d"]);
+        assert_eq!(table.rows[1].cells, ["b", "0", "2d"]);
     }
 
     #[test]
