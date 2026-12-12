@@ -128,7 +128,7 @@ impl Session {
                 self.table = table;
                 self.prune_marks();
                 self.column_widths = column_widths(&self.table);
-                self.table.sort(self.sort.as_ref());
+                self.table.sort(self.sort_order().as_ref());
                 self.update_rows(cx);
             }
             // Keep showing the last rows, with the error above them.

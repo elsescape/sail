@@ -170,8 +170,17 @@ impl Session {
         self.apply_sort(cx);
     }
 
+    /// The order chosen, or else the one that suits the list.
+    pub(super) fn sort_order(&self) -> Option<SortOrder> {
+        let latest_first = SortOrder {
+            column: "REVISION".into(),
+            descending: true,
+        };
+        (self.sort.clone()).or_else(|| self.view.resource.is_revisions().then_some(latest_first))
+    }
+
     pub(super) fn apply_sort(&mut self, cx: &mut Context<Self>) {
-        self.table.sort(self.sort.as_ref());
+        self.table.sort(self.sort_order().as_ref());
         self.update_rows(cx);
     }
 }
