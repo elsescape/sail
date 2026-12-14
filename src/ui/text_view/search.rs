@@ -259,7 +259,7 @@ impl TextView {
             format!("{}/{count}", search.current + 1).into()
         };
         let button = |id, glyph, label: &'static str, keys: &'static str| {
-            icon_button(id, glyph, theme::MUTED)
+            icon_button(id, glyph, theme::colors().muted)
                 .tooltip(tooltip(label, keys))
                 // Keeps the keyboard where it is.
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -273,18 +273,22 @@ impl TextView {
             .flex()
             .items_center()
             .gap_1()
-            .bg(rgb(theme::ELEVATED))
+            .bg(rgb(theme::colors().elevated))
             .on_action(cx.listener(|this, _: &Confirm, _, cx| this.next_match(cx)))
             .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.next_match(cx)))
             .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| this.previous_match(cx)))
-            .child(icon(Icon::Search, theme::ACCENT).mr_1())
+            .child(icon(Icon::Search, theme::colors().accent).mr_1())
             .child(div().flex_1().min_w_0().child(search.input.clone()))
             .child(
                 div()
                     .flex_none()
                     .px_1()
                     .text_size(theme::scaled(11.))
-                    .text_color(rgb(if count == 0 { theme::RED } else { theme::MUTED }))
+                    .text_color(rgb(if count == 0 {
+                        theme::colors().red
+                    } else {
+                        theme::colors().muted
+                    }))
                     .child(status),
             )
             .child(

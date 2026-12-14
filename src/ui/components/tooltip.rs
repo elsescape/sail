@@ -31,18 +31,18 @@ impl Render for Tooltip {
                 .items_center()
                 .gap_2()
                 .rounded_md()
-                .bg(rgb(theme::ELEVATED))
+                .bg(rgb(theme::colors().elevated))
                 .border_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::colors().border))
                 .shadow_md()
                 .text_size(theme::scaled(12.))
-                .text_color(rgb(theme::TEXT))
+                .text_color(rgb(theme::colors().text))
                 .child(self.label.clone())
                 .when(!self.keys.is_empty(), |tooltip| {
                     tooltip.child(
                         div()
                             .font_family(theme::MONO)
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::colors().muted))
                             .child(self.keys.clone()),
                     )
                 }),

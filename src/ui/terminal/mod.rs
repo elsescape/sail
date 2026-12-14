@@ -289,7 +289,7 @@ impl Render for Terminal {
             div()
                 .flex_none()
                 .pt_1()
-                .text_color(rgb(theme::YELLOW))
+                .text_color(rgb(theme::colors().yellow))
                 .child(format!("The shell ended: {code}. Press ⏎ to close."))
         });
         div()

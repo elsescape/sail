@@ -26,7 +26,7 @@ impl Session {
             .h_full()
             .pb_2()
             .overflow_y_scroll()
-            .bg(rgb(theme::PANEL));
+            .bg(rgb(theme::colors().panel));
         let mut section = "";
         for (ix, entry) in self.catalog() {
             if entry.section != section {
@@ -57,7 +57,7 @@ impl Session {
                             .flex_none()
                             .font_family(theme::MONO)
                             .text_size(theme::scaled(11.))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::colors().muted))
                             .child(format!(":{}", entry.alias)),
                     ),
             );

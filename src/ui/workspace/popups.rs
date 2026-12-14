@@ -96,7 +96,7 @@ impl Workspace {
             .collect();
         let command = |title: &'static str, detail: &'static str, alias: &str, action| {
             let item = PickerItem {
-                icon: Some((Icon::Terminal, theme::MUTED)),
+                icon: Some((Icon::Terminal, theme::colors().muted)),
                 title: title.into(),
                 detail: detail.into(),
                 keys: alias.to_string().into(),
@@ -136,7 +136,7 @@ impl Workspace {
         };
         fn items(names: Vec<String>) -> Vec<(PickerItem, Choice)> {
             let all = PickerItem {
-                icon: Some((Icon::Folder, theme::MUTED)),
+                icon: Some((Icon::Folder, theme::colors().muted)),
                 title: "all".into(),
                 detail: "every namespace".into(),
                 is_name: true,
@@ -144,7 +144,7 @@ impl Workspace {
             };
             let named = names.into_iter().map(|name| {
                 let item = PickerItem {
-                    icon: Some((Icon::Folder, theme::PINK)),
+                    icon: Some((Icon::Folder, theme::colors().pink)),
                     title: name.clone().into(),
                     is_name: true,
                     ..Default::default()
@@ -282,6 +282,6 @@ fn command_icon(command: &Command) -> (Icon, u32) {
     let action = command.action.as_any();
     match action.downcast_ref::<OpenCatalogEntry>() {
         Some(entry) => resource_icon(&CATALOG[entry.0].resource()),
-        None => (Icon::Terminal, theme::MUTED),
+        None => (Icon::Terminal, theme::colors().muted),
     }
 }

@@ -54,7 +54,7 @@ impl Element for TextElement {
         let input = self.0.read(cx);
         let style = window.text_style();
         let (text, color) = if input.content.is_empty() {
-            (input.placeholder.clone(), rgb(theme::MUTED).into())
+            (input.placeholder.clone(), rgb(theme::colors().muted).into())
         } else {
             (input.content.clone(), style.color)
         };
@@ -88,13 +88,13 @@ impl Element for TextElement {
         let selection = if input.selection.is_empty() {
             fill(
                 Bounds::new(point(start, bounds.top()), size(px(2.), bounds.size.height)),
-                rgb(theme::ACCENT),
+                rgb(theme::colors().accent),
             )
         } else {
             let end = bounds.left() + line.x_for_index(input.selection.end);
             fill(
                 Bounds::from_corners(point(start, bounds.top()), point(end, bounds.bottom())),
-                rgb(theme::SELECTED),
+                rgb(theme::colors().selected),
             )
         };
         Prepainted { line, selection }

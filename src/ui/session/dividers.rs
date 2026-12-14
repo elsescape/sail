@@ -124,7 +124,7 @@ impl Session {
                             line.h(px(2.)).w_full()
                         }
                     })
-                    .group_hover(GROUP, |line| line.bg(rgb(theme::ACCENT))),
+                    .group_hover(GROUP, |line| line.bg(rgb(theme::colors().accent))),
             )
             .tooltip(tooltip("Drag to resize, double-click to reset", ""))
             .on_drag(drag, |_, _, _, cx| cx.new(|_| Empty))
@@ -144,7 +144,7 @@ impl Session {
                     line.h(px(1.)).w_full()
                 }
             })
-            .bg(rgb(theme::BORDER))
+            .bg(rgb(theme::colors().border))
             .child(deferred(handle))
     }
 }

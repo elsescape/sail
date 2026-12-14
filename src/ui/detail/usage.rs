@@ -26,14 +26,14 @@ impl Detail {
         let is_disabled =
             matches!(&self.usage, Some(Ok(usage)) if usage.metrics == Metrics::Missing);
         let (color, label) = if is_disabled {
-            (theme::MUTED, "Usage (disabled)")
+            (theme::colors().muted, "Usage (disabled)")
         } else {
-            (theme::ACCENT, "Usage")
+            (theme::colors().accent, "Usage")
         };
         let content = match &self.usage {
             Some(Ok(usage)) if is_disabled => render_disabled(usage),
-            None => note("Loading…", theme::MUTED),
-            Some(Err(error)) => note(&format!("{error:#}"), theme::MUTED),
+            None => note("Loading…", theme::colors().muted),
+            Some(Err(error)) => note(&format!("{error:#}"), theme::colors().muted),
             Some(Ok(usage)) => render(usage),
         };
         Some(
@@ -46,7 +46,7 @@ impl Detail {
                 .flex_col()
                 .gap_2()
                 .border_t_1()
-                .border_color(rgb(theme::BORDER))
+                .border_color(rgb(theme::colors().border))
                 .font_family(theme::MONO)
                 .text_size(theme::scaled(theme::MONO_SIZE))
                 .child(
@@ -54,7 +54,7 @@ impl Detail {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::colors().muted))
                         .child(icon(Icon::Gauge, color))
                         .child(label),
                 )
@@ -78,16 +78,25 @@ fn render(usage: &Usage) -> Div {
         .flex()
         .flex_col()
         .gap_2()
-        .child(render_meter("CPU", cpu, limit, format_cpu, theme::ACCENT))
+        .child(render_meter(
+            "CPU",
+            cpu,
+            limit,
+            format_cpu,
+            theme::colors().accent,
+        ))
         .child(render_meter(
             "Memory",
             memory,
             limit,
             format_memory,
-            theme::TEAL,
+            theme::colors().teal,
         ))
         .when(is_unknown, |usage| {
-            usage.child(note("metrics-server has no data yet", theme::YELLOW))
+            usage.child(note(
+                "metrics-server has no data yet",
+                theme::colors().yellow,
+            ))
         })
         .when(!is_unknown && usage.parts.len() > 1, |content| {
             content.child(render_parts(&usage.parts))
@@ -103,7 +112,7 @@ fn render_disabled(usage: &Usage) -> Div {
         let most = asked(meter.limit, format);
         note(
             &format!("{name}: request {request}, {limit} {most}"),
-            theme::MUTED,
+            theme::colors().muted,
         )
     };
     div()
@@ -114,7 +123,7 @@ fn render_disabled(usage: &Usage) -> Div {
         .child(line("Memory", memory, format_memory))
         .child(note(
             "This cluster has no metrics-server. Install it to see CPU and memory usage here.",
-            theme::YELLOW,
+            theme::colors().yellow,
         ))
 }
 
@@ -132,7 +141,7 @@ fn render_meter(
         .zip(meter.limit)
         .filter(|(_, limit)| *limit > 0.)
         .map(|(used, limit)| format!("{:.0}%", used / limit * 100.));
-    let muted = |text: String| div().text_color(rgb(theme::MUTED)).child(text);
+    let muted = |text: String| div().text_color(rgb(theme::colors().muted)).child(text);
     div()
         .flex()
         .flex_col()
@@ -177,7 +186,7 @@ fn render_bar(meter: Meter, base: u32) -> Div {
         .w_full()
         .h(theme::scaled(6.))
         .rounded_sm()
-        .bg(rgb(theme::BORDER))
+        .bg(rgb(theme::colors().border))
         .children(meter.used.filter(|_| most > 0.).map(|used| {
             div()
                 .h_full()
@@ -194,7 +203,7 @@ fn render_bar(meter: Meter, base: u32) -> Div {
                 .ml(theme::scaled(-2.))
                 .w(theme::scaled(2.))
                 .h(theme::scaled(10.))
-                .bg(rgb(theme::TEXT))
+                .bg(rgb(theme::colors().text))
         }))
 }
 
@@ -211,7 +220,7 @@ fn scale(meter: Meter) -> f64 {
 /// `base`, or a warning of what is about to be throttled or killed.
 fn color(meter: Meter, base: u32) -> u32 {
     match meter.used.zip(meter.limit) {
-        _ if meter.used.is_none() => theme::MUTED,
+        _ if meter.used.is_none() => theme::colors().muted,
         None => base,
         Some((used, limit)) => theme::load_color(used, limit).unwrap_or(base),
     }
@@ -223,7 +232,7 @@ fn render_parts(parts: &[Part]) -> impl IntoElement + use<> {
     let heading = div()
         .flex()
         .gap_2()
-        .text_color(rgb(theme::MUTED))
+        .text_color(rgb(theme::colors().muted))
         .child(div().flex_1())
         .child(cell().child("CPU"))
         .child(cell().child("MEM"));
@@ -239,8 +248,8 @@ fn render_parts(parts: &[Part]) -> impl IntoElement + use<> {
                 .flex()
                 .gap_2()
                 .child(div().flex_1().min_w_0().truncate().child(part.name.clone()))
-                .child(value(part.cpu, format_cpu, theme::ACCENT))
-                .child(value(part.memory, format_memory, theme::TEAL))
+                .child(value(part.cpu, format_cpu, theme::colors().accent))
+                .child(value(part.memory, format_memory, theme::colors().teal))
         })
         .collect();
     let more = parts.len().saturating_sub(MAX_PARTS);
@@ -254,7 +263,7 @@ fn render_parts(parts: &[Part]) -> impl IntoElement + use<> {
         .child(heading)
         .children(rows)
         .when(more > 0, |list| {
-            list.child(note(&format!("and {more} more"), theme::MUTED))
+            list.child(note(&format!("and {more} more"), theme::colors().muted))
         })
 }
 
@@ -269,12 +278,12 @@ mod tests {
             request: Some(1.),
             limit,
         };
-        let color = |meter| color(meter, theme::TEAL);
-        assert_eq!(color(meter(Some(1.), Some(10.))), theme::TEAL);
-        assert_eq!(color(meter(Some(8.), Some(10.))), theme::YELLOW);
-        assert_eq!(color(meter(Some(9.5), Some(10.))), theme::RED);
-        assert_eq!(color(meter(Some(99.), None)), theme::TEAL);
-        assert_eq!(color(meter(None, Some(1.))), theme::MUTED);
+        let color = |meter| color(meter, theme::colors().teal);
+        assert_eq!(color(meter(Some(1.), Some(10.))), theme::colors().teal);
+        assert_eq!(color(meter(Some(8.), Some(10.))), theme::colors().yellow);
+        assert_eq!(color(meter(Some(9.5), Some(10.))), theme::colors().red);
+        assert_eq!(color(meter(Some(99.), None)), theme::colors().teal);
+        assert_eq!(color(meter(None, Some(1.))), theme::colors().muted);
         // The request also fits when there is no limit.
         assert!(scale(meter(Some(0.1), None)) > 1.);
     }

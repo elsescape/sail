@@ -22,6 +22,7 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
             settings::init(cx);
+            ui::apply_theme(cx);
             update::init(cx);
             ui::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());

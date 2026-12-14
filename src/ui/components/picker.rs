@@ -187,9 +187,9 @@ impl Picker {
             .cursor_pointer()
             .map(|row| {
                 if position == self.selected {
-                    row.bg(rgb(theme::SELECTED))
+                    row.bg(rgb(theme::colors().selected))
                 } else {
-                    row.hover(|row| row.bg(rgb(theme::HOVER)))
+                    row.hover(|row| row.bg(rgb(theme::colors().hover)))
                 }
             })
             .on_click(cx.listener(move |this, _, _, cx| this.choose(position, cx)))
@@ -212,7 +212,7 @@ impl Picker {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::colors().muted))
                             .child(item.detail.clone()),
                     ),
             )
@@ -221,7 +221,7 @@ impl Picker {
                     .flex_none()
                     .font_family(theme::MONO)
                     .text_size(theme::scaled(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .child(item.keys.clone()),
             )
     }
@@ -251,9 +251,9 @@ impl Render for Picker {
             .max_w_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::ELEVATED))
+            .bg(rgb(theme::colors().elevated))
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .rounded_lg()
             .shadow_lg()
             .overflow_hidden()
@@ -266,15 +266,15 @@ impl Render for Picker {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(icon(Icon::Search, theme::MUTED))
+                    .child(icon(Icon::Search, theme::colors().muted))
                     .child(self.input.clone()),
             )
-            .child(div().h(px(1.)).bg(rgb(theme::BORDER)))
+            .child(div().h(px(1.)).bg(rgb(theme::colors().border)))
             .child(if count == 0 {
                 div()
                     .px_3()
                     .py_2()
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .child(self.status.clone())
                     .into_any_element()
             } else {
@@ -286,7 +286,7 @@ impl Render for Picker {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x0000_0066))
+            .bg(rgba(theme::colors().scrim))
             .flex()
             .justify_center()
             .items_start()

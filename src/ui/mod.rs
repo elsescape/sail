@@ -13,4 +13,5 @@ mod theme;
 mod workspace;
 
 pub use commands::{Quit, ShowPreferences, bind_keys};
+pub use theme::apply as apply_theme;
 pub use workspace::{Workspace, ask_before_quitting, open_window, restore_windows, titlebar};

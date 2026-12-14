@@ -63,6 +63,9 @@ impl Workspace {
         Self::forget_when_closed(window, cx);
         cx.observe_window_bounds(window, |this, window, cx| this.remember(window, cx))
             .detach();
+        // The system may turn dark or light at any time.
+        cx.observe_window_appearance(window, |_, _, cx| theme::apply(cx))
+            .detach();
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             this.update(cx, |this, cx| this.may_close_window(window, cx))
@@ -110,8 +113,8 @@ impl Render for Workspace {
                 .gap_4()
                 .items_center()
                 .justify_center()
-                .text_color(rgb(theme::MUTED))
-                .child(icon(Icon::Sailboat, theme::ACCENT).size(theme::scaled(56.)))
+                .text_color(rgb(theme::colors().muted))
+                .child(icon(Icon::Sailboat, theme::colors().accent).size(theme::scaled(56.)))
                 .child("Press ⌘T to open a cluster")
                 .into_any_element(),
         };
@@ -122,8 +125,8 @@ impl Render for Workspace {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::BACKGROUND))
-            .text_color(rgb(theme::TEXT))
+            .bg(rgb(theme::colors().background))
+            .text_color(rgb(theme::colors().text))
             .text_size(theme::scaled(13.))
             .on_action(cx.listener(|this, _: &ShowCommands, window, cx| {
                 this.pick_command(window, cx);

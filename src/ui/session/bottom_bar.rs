@@ -92,7 +92,7 @@ impl Session {
                 this.pin_bottom();
             }))
             .child(
-                icon_button("close-shell", Icon::Close, theme::MUTED)
+                icon_button("close-shell", Icon::Close, theme::colors().muted)
                     .size(theme::scaled(18.))
                     .tooltip(tooltip("End this shell", ""))
                     .on_click(cx.listener(move |this, _, window, cx| {
@@ -127,8 +127,8 @@ impl Session {
             .flex()
             .items_center()
             .gap_1()
-            .bg(rgb(theme::PANEL))
-            .border_color(rgb(theme::BORDER))
+            .bg(rgb(theme::colors().panel))
+            .border_color(rgb(theme::colors().border))
             .children(logs)
             .children(manifests)
             .children(shells)
@@ -137,10 +137,10 @@ impl Session {
             return bar
                 .border_t_1()
                 .cursor_pointer()
-                .hover(|bar| bar.bg(rgb(theme::HOVER)))
+                .hover(|bar| bar.bg(rgb(theme::colors().hover)))
                 .on_click(cx.listener(|this, _, window, cx| this.reopen_bottom(window, cx)))
                 .child(div().flex_1())
-                .child(icon(Icon::ChevronUp, theme::MUTED).mr_1());
+                .child(icon(Icon::ChevronUp, theme::colors().muted).mr_1());
         };
         let title = match visible {
             BottomTab::Logs => Some(self.logs.read(cx).title()),
@@ -167,7 +167,7 @@ impl Session {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
                         if event.click_count() == 2 {
                             cx.stop_propagation();
@@ -195,7 +195,7 @@ impl Session {
                 },
             )))
             .child(
-                icon_button("collapse", Icon::ChevronDown, theme::MUTED)
+                icon_button("collapse", Icon::ChevronDown, theme::colors().muted)
                     .tooltip(tooltip("Collapse", ""))
                     .on_click(cx.listener(|this, _, _, cx| {
                         cx.stop_propagation();

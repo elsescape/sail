@@ -21,9 +21,9 @@ pub fn copy_button<T: 'static>(
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
     let (glyph, color) = if view.read(cx).copied.is_some() {
-        (Icon::Check, theme::GREEN)
+        (Icon::Check, theme::colors().green)
     } else {
-        (Icon::Copy, theme::MUTED)
+        (Icon::Copy, theme::colors().muted)
     };
     let view = view.clone();
     icon_button("copy", glyph, color)
@@ -44,7 +44,7 @@ pub fn fold_button<T: 'static>(
     };
     let view = view.clone();
     folds.can_fold_any().then(|| {
-        icon_button("fold", glyph, theme::MUTED)
+        icon_button("fold", glyph, theme::colors().muted)
             .tooltip(tooltip(label, "⇧Z"))
             .on_click(move |_, _, cx| view.update(cx, TextView::toggle_folds))
     })
@@ -86,7 +86,7 @@ impl Render for TextView {
                 .px(theme::scaled(theme::GUTTER))
                 .py_2()
                 .map(|message| {
-                    if color == theme::MUTED {
+                    if color == theme::colors().muted {
                         message.flex().items_center().justify_center()
                     } else {
                         // What went wrong, in the words of the cluster.
@@ -100,10 +100,12 @@ impl Render for TextView {
                 .into_any_element()
         };
         let body = match &self.content {
-            Content::Empty => message("Nothing selected".into(), theme::MUTED),
-            Content::Loading => message("Loading…".into(), theme::MUTED),
-            Content::Error(error) => message(error.clone(), theme::RED),
-            Content::Text(_) if self.lines.is_empty() => message("No output".into(), theme::MUTED),
+            Content::Empty => message("Nothing selected".into(), theme::colors().muted),
+            Content::Loading => message("Loading…".into(), theme::colors().muted),
+            Content::Error(error) => message(error.clone(), theme::colors().red),
+            Content::Text(_) if self.lines.is_empty() => {
+                message("No output".into(), theme::colors().muted)
+            }
             Content::Text(_) => self.render_lines(cx).into_any_element(),
         };
         let body = div()

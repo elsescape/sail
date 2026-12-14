@@ -59,7 +59,7 @@ impl Session {
             .w_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::BACKGROUND))
+            .bg(rgb(theme::colors().background))
             .border_1()
             .border_color(self.pane_color(Pane::Table))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Table, cx)))
@@ -73,8 +73,8 @@ impl Session {
                         .flex()
                         .items_center()
                         .gap_2()
-                        .bg(rgb(theme::ELEVATED))
-                        .child(icon(Icon::Search, theme::ACCENT))
+                        .bg(rgb(theme::colors().elevated))
+                        .child(icon(Icon::Search, theme::colors().accent))
                         // As large as the rows that it matches.
                         .child(
                             div()
@@ -88,7 +88,7 @@ impl Session {
             .children(
                 self.error
                     .clone()
-                    .map(|error| banner(Icon::Alert, theme::RED, error)),
+                    .map(|error| banner(Icon::Alert, theme::colors().red, error)),
             )
             .child(
                 div()
@@ -128,7 +128,7 @@ impl Session {
             .items_center()
             .gap_2()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .font_family(theme::MONO)
             .text_size(theme::scaled(theme::MONO_SIZE))
             .child(icon(glyph, color))
@@ -137,16 +137,20 @@ impl Session {
                     .flex()
                     .child(
                         div()
-                            .text_color(rgb(theme::ACCENT))
+                            .text_color(rgb(theme::colors().accent))
                             .child(resource.plural.clone()),
                     )
                     .child(div().child(scope))
-                    .child(div().text_color(rgb(theme::YELLOW)).child(count)),
+                    .child(div().text_color(rgb(theme::colors().yellow)).child(count)),
             )
             .when(self.faults_only, |title| {
                 title
-                    .child(icon(Icon::Alert, theme::YELLOW))
-                    .child(div().text_color(rgb(theme::YELLOW)).child("only faults"))
+                    .child(icon(Icon::Alert, theme::colors().yellow))
+                    .child(
+                        div()
+                            .text_color(rgb(theme::colors().yellow))
+                            .child("only faults"),
+                    )
             })
             .children(
                 Some(self.count_marked())
@@ -154,7 +158,7 @@ impl Session {
                     .map(|count| {
                         div()
                             .flex_none()
-                            .text_color(rgb(theme::PURPLE))
+                            .text_color(rgb(theme::colors().purple))
                             .child(format!("{count} marked"))
                     }),
             )
@@ -162,7 +166,7 @@ impl Session {
                 div()
                     .min_w_0()
                     .truncate()
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .child(format!("of {origin}"))
             }))
             .child(div().flex_1())
@@ -183,7 +187,7 @@ impl Session {
                 .size_full()
                 .p(theme::scaled(theme::GUTTER))
                 .map(|message| {
-                    if color == theme::MUTED {
+                    if color == theme::colors().muted {
                         message.flex().items_center().justify_center()
                     } else {
                         // What went wrong, in the words of the cluster.
@@ -200,16 +204,19 @@ impl Session {
             Connection::Idle | Connection::Connecting => {
                 return message(
                     format!("Connecting to {}…", self.context).into(),
-                    theme::MUTED,
+                    theme::colors().muted,
                 );
             }
             Connection::Failed(error) => {
-                return message(format!("{error}\n\nPress ⌘R to retry.").into(), theme::RED);
+                return message(
+                    format!("{error}\n\nPress ⌘R to retry.").into(),
+                    theme::colors().red,
+                );
             }
             Connection::Ready(_) => {}
         }
         if self.loading {
-            return message("Loading…".into(), theme::MUTED);
+            return message("Loading…".into(), theme::colors().muted);
         }
         if self.visible.is_empty() {
             // The error is already shown above.
@@ -220,7 +227,7 @@ impl Session {
             } else {
                 "No rows match the filter"
             };
-            return message(text.into(), theme::MUTED);
+            return message(text.into(), theme::colors().muted);
         }
 
         let columns = self.shown_columns();
@@ -278,7 +285,7 @@ impl Session {
             .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
-            .text_color(rgb(theme::MUTED))
+            .text_color(rgb(theme::colors().muted))
             .children(columns.iter().map(|&ix| {
                 let name = self.table.columns[ix].name.clone();
                 let arrow = match &self.sort {
@@ -292,7 +299,7 @@ impl Session {
                     .w(theme::scaled(self.column_widths[ix]))
                     .truncate()
                     .cursor_pointer()
-                    .hover(|column| column.text_color(rgb(theme::TEXT)))
+                    .hover(|column| column.text_color(rgb(theme::colors().text)))
                     .child(format!("{name}{arrow}"))
                     .on_click(cx.listener(move |this, _, _, cx| this.sort_by(&name, cx)))
             }))
@@ -307,9 +314,9 @@ impl Session {
         let row = &self.table.rows[self.visible[position]];
         let is_marked = self.is_marked(position);
         let background = match (position == self.selected, self.pane) {
-            (true, Pane::Table) => Some(theme::SELECTED),
-            (true, _) => Some(theme::SELECTED_INACTIVE),
-            (false, _) if is_marked => Some(theme::MARKED),
+            (true, Pane::Table) => Some(theme::colors().selected),
+            (true, _) => Some(theme::colors().selected_inactive),
+            (false, _) if is_marked => Some(theme::colors().marked),
             (false, _) => None,
         };
         let health = row_color(&self.table, row);
@@ -323,7 +330,7 @@ impl Session {
             .items_center()
             .cursor_default()
             .when(background.is_none(), |row| {
-                row.hover(|row| row.bg(rgb(theme::HOVER)))
+                row.hover(|row| row.bg(rgb(theme::colors().hover)))
             })
             .when_some(background, |row, color| row.bg(rgb(color)))
             .on_mouse_down(
@@ -352,7 +359,7 @@ impl Session {
                     .top_0()
                     .h_full()
                     .w(theme::scaled(3.))
-                    .bg(rgb(theme::PURPLE))
+                    .bg(rgb(theme::colors().purple))
             }))
             .children(columns.iter().map(|&ix| {
                 let cell = row.cells.get(ix).cloned().unwrap_or_default();

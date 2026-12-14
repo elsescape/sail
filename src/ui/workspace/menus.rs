@@ -69,7 +69,7 @@ impl Workspace {
             icon,
             label: label.into(),
             keys: shortcut(&*action),
-            color: theme::MUTED,
+            color: theme::colors().muted,
             action,
         };
         let mut moves = Vec::new();

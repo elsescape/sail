@@ -20,11 +20,11 @@ impl Session {
     pub(super) fn render_notice(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
         let notice = self.notice.as_ref()?;
         let (glyph, color) = if notice.is_error {
-            (Icon::Alert, theme::RED)
+            (Icon::Alert, theme::colors().red)
         } else {
-            (Icon::Check, theme::GREEN)
+            (Icon::Check, theme::colors().green)
         };
-        let close = icon_button("close-notice", Icon::Close, theme::MUTED)
+        let close = icon_button("close-notice", Icon::Close, theme::colors().muted)
             .tooltip(tooltip("Dismiss", ""))
             .on_click(cx.listener(|this, _, _, cx| {
                 cx.stop_propagation();
@@ -43,9 +43,9 @@ impl Session {
             .flex()
             .flex_col()
             .rounded_md()
-            .bg(rgb(theme::ELEVATED))
+            .bg(rgb(theme::colors().elevated))
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .shadow_lg()
             // The rows below can still be scrolled.
             .block_mouse_except_scroll()

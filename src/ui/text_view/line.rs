@@ -66,18 +66,18 @@ impl TextView {
             .map_or(0..0, |selection| selection.range_in_line(ix, line.len()));
         let mut marks = vec![Mark {
             range: selected,
-            background: theme::SELECTED,
+            background: theme::colors().selected,
             color: None,
         }];
         if let Some(search) = &self.search {
             marks.extend(search.in_line(ix).map(|(range, is_current)| Mark {
                 range,
                 background: if is_current {
-                    theme::YELLOW
+                    theme::colors().yellow
                 } else {
-                    theme::MATCH
+                    theme::colors().search_match
                 },
-                color: is_current.then_some(theme::BACKGROUND),
+                color: is_current.then_some(theme::colors().background),
             }));
         }
         let shown = if is_first && is_last {
@@ -132,7 +132,7 @@ impl TextView {
                         let bounds = Bounds::new(origin, size(px(2.), layout.line_height()));
                         cursor_bounds.set(Some(bounds));
                         if focus_handle.is_focused(window) {
-                            window.paint_quad(fill(bounds, rgb(theme::ACCENT)));
+                            window.paint_quad(fill(bounds, rgb(theme::colors().accent)));
                         }
                     },
                 )
@@ -188,9 +188,9 @@ impl TextView {
                     .px_1()
                     .rounded_sm()
                     .cursor_pointer()
-                    .bg(rgb(theme::HOVER))
-                    .text_color(rgb(theme::MUTED))
-                    .hover(|note| note.text_color(rgb(theme::TEXT)))
+                    .bg(rgb(theme::colors().hover))
+                    .text_color(rgb(theme::colors().muted))
+                    .hover(|note| note.text_color(rgb(theme::colors().text)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -233,14 +233,14 @@ impl TextView {
             .justify_end()
             .when(self.numbered, |gutter| {
                 let color = if is_current {
-                    theme::TEXT
+                    theme::colors().text
                 } else {
-                    theme::LINE_NUMBER
+                    theme::colors().line_number
                 };
                 gutter
                     // Stays where it is when the text scrolls sideways.
                     .left(-scrolled)
-                    .bg(rgb(theme::PANEL))
+                    .bg(rgb(theme::colors().panel))
                     .cursor_default()
                     .text_color(rgb(color))
                     .when(is_first, |gutter| gutter.child((line + 1).to_string()))
@@ -280,9 +280,9 @@ impl TextView {
                 }),
             )
             .child(
-                icon(glyph, theme::MUTED)
+                icon(glyph, theme::colors().muted)
                     .size(theme::scaled(10.))
-                    .group_hover("fold", |glyph| glyph.text_color(rgb(theme::TEXT))),
+                    .group_hover("fold", |glyph| glyph.text_color(rgb(theme::colors().text))),
             )
     }
 
@@ -301,18 +301,19 @@ pub(super) fn is_break(line: &str) -> bool {
 /// How long the `[pod/name/container] ` before the lines of several pods is, and a color that
 /// tells this pod apart from the others.
 fn pod_prefix(line: &str) -> (usize, u32) {
-    const COLORS: [u32; 5] = [
-        theme::ACCENT,
-        theme::TEAL,
-        theme::PURPLE,
-        theme::PINK,
-        theme::ORANGE,
+    let palette = theme::colors();
+    let colors = [
+        palette.accent,
+        palette.teal,
+        palette.purple,
+        palette.pink,
+        palette.orange,
     ];
     let Some(name) = line.strip_prefix("[pod/") else {
-        return (0, theme::MUTED);
+        return (0, theme::colors().muted);
     };
     let Some(end) = name.find("] ") else {
-        return (0, theme::MUTED);
+        return (0, theme::colors().muted);
     };
     let pod = name[..end]
         .rsplit_once('/')
@@ -322,7 +323,7 @@ fn pod_prefix(line: &str) -> (usize, u32) {
     });
     (
         "[pod/".len() + end + 2,
-        COLORS[hash as usize % COLORS.len()],
+        colors[hash as usize % colors.len()],
     )
 }
 
@@ -330,7 +331,7 @@ fn pod_prefix(line: &str) -> (usize, u32) {
 fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
     if syntax == Syntax::Logs {
         if is_break(line) {
-            return vec![(0..line.len(), theme::FAINT)];
+            return vec![(0..line.len(), theme::colors().faint)];
         }
         let (pod, color) = pod_prefix(line);
         let mut spans = Vec::new();
@@ -345,21 +346,24 @@ fn color_spans(line: &str, syntax: Syntax) -> Vec<(Range<usize>, u32)> {
             0 => timestamp_len(rest),
             header => header,
         };
-        spans.extend([(pod..start, theme::MUTED), (start..line.len(), color)]);
+        spans.extend([
+            (pod..start, theme::colors().muted),
+            (start..line.len(), color),
+        ]);
         return spans;
     }
     let (marker, text) = line.split_at(list_marker(line));
     let start = marker.len();
-    let mut spans = vec![(0..start, theme::MUTED)];
+    let mut spans = vec![(0..start, theme::colors().muted)];
     match split_key(text) {
         Some((key, value)) => {
             let middle = start + key.len();
-            spans.push((start..middle, theme::ACCENT));
+            spans.push((start..middle, theme::colors().accent));
             spans.push((middle..line.len(), value_color(value)));
         }
         // An item of a list, such as an argument of a command.
         None if start > 0 => spans.push((start..line.len(), value_color(text))),
-        None => spans.push((start..line.len(), theme::TEXT)),
+        None => spans.push((start..line.len(), theme::colors().text)),
     }
     spans
 }
@@ -452,11 +456,17 @@ mod tests {
         let line = "2026-12-11T10:06:14.123456789Z 2026-12-11 10:06:14,123 ERROR oops";
         assert_eq!(
             color_spans(line, Syntax::Logs),
-            [(0..55, theme::MUTED), (55..line.len(), theme::RED)]
+            [
+                (0..55, theme::colors().muted),
+                (55..line.len(), theme::colors().red)
+            ]
         );
         assert_eq!(
             color_spans("E1211 10:06:14.000001  1 x.go:1] oops", Syntax::Logs),
-            [(0..25, theme::MUTED), (25..37, theme::RED)]
+            [
+                (0..25, theme::colors().muted),
+                (25..37, theme::colors().red)
+            ]
         );
     }
 
@@ -465,7 +475,7 @@ mod tests {
         let line = "──── reconnected ────";
         assert_eq!(
             color_spans(line, Syntax::Logs),
-            [(0..line.len(), theme::FAINT)]
+            [(0..line.len(), theme::colors().faint)]
         );
     }
 
@@ -478,13 +488,13 @@ mod tests {
             color_spans(line, Syntax::Logs),
             [
                 (0..16, color),
-                (16..37, theme::MUTED),
-                (37..line.len(), theme::RED)
+                (16..37, theme::colors().muted),
+                (37..line.len(), theme::colors().red)
             ]
         );
         // Every container of a pod has the color of the pod.
         assert_eq!(pod_prefix("[pod/web-1/sidecar] x").1, color);
-        assert_eq!(pod_prefix("[INFO] x"), (0, theme::MUTED));
+        assert_eq!(pod_prefix("[INFO] x"), (0, theme::colors().muted));
     }
 
     #[test]
@@ -492,14 +502,14 @@ mod tests {
         assert_eq!(
             color_spans("  - name: web", Syntax::Fields),
             [
-                (0..4, theme::MUTED),
-                (4..9, theme::ACCENT),
-                (9..13, theme::TEXT)
+                (0..4, theme::colors().muted),
+                (4..9, theme::colors().accent),
+                (9..13, theme::colors().text)
             ]
         );
         assert_eq!(
             color_spans("- \"a b\"", Syntax::Fields),
-            [(0..2, theme::MUTED), (2..7, theme::GREEN)]
+            [(0..2, theme::colors().muted), (2..7, theme::colors().green)]
         );
     }
 }

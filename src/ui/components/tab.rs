@@ -11,9 +11,9 @@ pub fn tab(
     selected: bool,
 ) -> Stateful<Div> {
     let color = if selected {
-        theme::ACCENT
+        theme::colors().accent
     } else {
-        theme::MUTED
+        theme::colors().muted
     };
     div()
         .id(id)
@@ -28,10 +28,13 @@ pub fn tab(
         .cursor_pointer()
         .map(|tab| {
             if selected {
-                tab.bg(rgb(theme::ELEVATED)).text_color(rgb(theme::TEXT))
+                tab.bg(rgb(theme::colors().elevated))
+                    .text_color(rgb(theme::colors().text))
             } else {
-                tab.text_color(rgb(theme::MUTED))
-                    .hover(|tab| tab.bg(rgb(theme::HOVER)).text_color(rgb(theme::TEXT)))
+                tab.text_color(rgb(theme::colors().muted)).hover(|tab| {
+                    tab.bg(rgb(theme::colors().hover))
+                        .text_color(rgb(theme::colors().text))
+                })
             }
         })
         .child(icon(glyph, color))
@@ -56,9 +59,9 @@ pub fn key_hint(keys: impl Into<SharedString>) -> Div {
         .justify_center()
         .gap(theme::scaled(2.))
         .rounded_sm()
-        .bg(rgb(theme::HOVER))
+        .bg(rgb(theme::colors().hover))
         .text_size(theme::scaled(11.))
-        .text_color(rgb(theme::TEXT))
+        .text_color(rgb(theme::colors().text))
         .children(parts)
 }
 

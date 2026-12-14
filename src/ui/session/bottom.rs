@@ -244,7 +244,7 @@ impl Session {
             .w_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::colors().panel))
             .border_1()
             .border_color(self.pane_color(Pane::Bottom))
             // Before the shell takes the keyboard, which only the focused pane may have.

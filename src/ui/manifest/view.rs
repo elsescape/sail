@@ -35,14 +35,16 @@ impl Editor {
 
     fn buttons(&self) -> impl IntoElement + use<> {
         let save = if self.is_saving {
-            icon(Icon::Loader, theme::YELLOW).mx_1().into_any_element()
+            icon(Icon::Loader, theme::colors().yellow)
+                .mx_1()
+                .into_any_element()
         } else {
-            icon_button("save", Icon::Check, theme::GREEN)
+            icon_button("save", Icon::Check, theme::colors().green)
                 .tooltip(tooltip("Save", "⌘S"))
                 .on_click(|_, window, cx| window.dispatch_action(Box::new(SaveEdit), cx))
                 .into_any_element()
         };
-        let cancel = icon_button("cancel", Icon::Close, theme::RED)
+        let cancel = icon_button("cancel", Icon::Close, theme::colors().red)
             .tooltip(tooltip("Cancel", "esc"))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(CloseEditor), cx));
         div()
@@ -65,10 +67,10 @@ impl Editor {
                 .overflow_y_scroll()
                 .px(theme::scaled(theme::GUTTER))
                 .py_1()
-                .bg(rgb(theme::ELEVATED))
+                .bg(rgb(theme::colors().elevated))
                 .font_family(theme::MONO)
                 .text_size(theme::scaled(theme::MONO_SIZE))
-                .text_color(rgb(theme::RED))
+                .text_color(rgb(theme::colors().red))
                 .child(error),
         )
     }

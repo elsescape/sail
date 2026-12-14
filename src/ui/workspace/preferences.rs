@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     assets::Icon,
-    settings,
+    settings::{self, ThemeChoice},
     ui::{
         commands::*,
         components::{icon, icon_button, nav_row, tooltip},
@@ -124,7 +124,7 @@ impl Preferences {
                 && (page != Page::Shortcuts || shown_group.is_none() || !self.groups_expanded);
             rows.push(
                 nav_row(page.label(), selected)
-                    .when(!selected, |row| row.text_color(rgb(theme::MUTED)))
+                    .when(!selected, |row| row.text_color(rgb(theme::colors().muted)))
                     .on_click(cx.listener(move |this, _, window, cx| match page {
                         Page::Shortcuts => this.open_group(None, window, cx),
                         page => this.open(page, window, cx),
@@ -132,9 +132,9 @@ impl Preferences {
                     .child(icon(
                         page.icon(),
                         if selected {
-                            theme::ACCENT
+                            theme::colors().accent
                         } else {
-                            theme::MUTED
+                            theme::colors().muted
                         },
                     ))
                     .child(div().flex_1().min_w_0().truncate().child(page.label()))
@@ -155,7 +155,7 @@ impl Preferences {
             rows.push(
                 nav_row(group.label(), selected)
                     .pl(theme::scaled(SUBPAGE_INDENT))
-                    .when(!selected, |row| row.text_color(rgb(theme::MUTED)))
+                    .when(!selected, |row| row.text_color(rgb(theme::colors().muted)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_group(Some(group), window, cx);
                     }))
@@ -172,7 +172,7 @@ impl Preferences {
             .flex_col()
             .overflow_y_scroll()
             .border_r_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .children(rows)
     }
 
@@ -183,7 +183,7 @@ impl Preferences {
         } else {
             Icon::ChevronRight
         };
-        icon_button("expand-groups", glyph, theme::MUTED)
+        icon_button("expand-groups", glyph, theme::colors().muted)
             .size(theme::scaled(18.))
             .on_click(cx.listener(|this, _, _, cx| {
                 // Not also a click on the page.
@@ -204,7 +204,7 @@ impl Preferences {
         };
         match self.page {
             Page::General => settings(vec![self.render_updates(cx)]),
-            Page::Appearance => settings(vec![self.render_zoom(cx)]),
+            Page::Appearance => settings(vec![self.render_theme(cx), self.render_zoom(cx)]),
             Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
             Page::Shortcuts => self.shortcuts.clone().into_any_element(),
         }
@@ -222,6 +222,57 @@ impl Preferences {
                     cx.notify();
                 }))
                 .into_any_element(),
+        )
+    }
+
+    fn render_theme(&self, cx: &mut Context<Self>) -> AnyElement {
+        let current = settings::theme(cx);
+        let choices = [
+            (ThemeChoice::System, "System"),
+            (ThemeChoice::Light, "Light"),
+            (ThemeChoice::Dark, "Dark"),
+        ];
+        let segments = choices.into_iter().map(|(choice, label)| {
+            let selected = choice == current;
+            div()
+                .id(label)
+                .h_full()
+                .px_3()
+                .flex()
+                .items_center()
+                .rounded_sm()
+                .cursor_pointer()
+                .map(|segment| {
+                    if selected {
+                        segment
+                            .bg(rgb(theme::colors().selected))
+                            .text_color(rgb(theme::colors().text))
+                    } else {
+                        segment
+                            .text_color(rgb(theme::colors().muted))
+                            .hover(|segment| segment.bg(rgb(theme::colors().hover)))
+                    }
+                })
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    settings::set_theme(choice, cx);
+                    theme::apply(cx);
+                    cx.notify();
+                }))
+                .child(label)
+        });
+        let control = div()
+            .h(theme::scaled(26.))
+            .p_0p5()
+            .flex()
+            .gap_0p5()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(theme::colors().border))
+            .children(segments);
+        row(
+            "Theme",
+            "Light or dark, or as the system is",
+            control.into_any_element(),
         )
     }
 
@@ -288,7 +339,7 @@ fn row(label: &'static str, description: &'static str, control: AnyElement) -> A
         .items_center()
         .gap_4()
         .border_b_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::colors().border))
         .child(
             div()
                 .flex_1()
@@ -300,7 +351,7 @@ fn row(label: &'static str, description: &'static str, control: AnyElement) -> A
                 .child(
                     div()
                         .text_size(theme::scaled(11.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::colors().muted))
                         .child(description),
                 ),
         )
@@ -320,12 +371,20 @@ fn switch(id: &'static str, on: bool) -> gpui::Stateful<gpui::Div> {
         .when(on, |track| track.justify_end())
         .rounded_full()
         .cursor_pointer()
-        .bg(rgb(if on { theme::ACCENT } else { theme::BORDER }))
+        .bg(rgb(if on {
+            theme::colors().accent
+        } else {
+            theme::colors().border
+        }))
         .child(
             div()
                 .size(theme::scaled(KNOB_SIZE))
                 .rounded_full()
-                .bg(rgb(if on { theme::BACKGROUND } else { theme::MUTED })),
+                .bg(rgb(if on {
+                    theme::colors().background
+                } else {
+                    theme::colors().muted
+                })),
         )
 }
 
@@ -338,9 +397,9 @@ fn button(id: &'static str, label: &'static str) -> gpui::Stateful<gpui::Div> {
         .items_center()
         .rounded_md()
         .border_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::colors().border))
         .cursor_pointer()
-        .hover(|button| button.bg(rgb(theme::HOVER)))
+        .hover(|button| button.bg(rgb(theme::colors().hover)))
         .child(label)
 }
 
@@ -359,9 +418,9 @@ impl Render for Preferences {
             .max_h_full()
             .flex()
             .flex_col()
-            .bg(rgb(theme::ELEVATED))
+            .bg(rgb(theme::colors().elevated))
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .rounded_lg()
             .shadow_lg()
             .overflow_hidden()
@@ -377,8 +436,8 @@ impl Render for Preferences {
                     .gap_2()
                     .text_size(theme::scaled(15.))
                     .border_b_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(icon(Icon::Settings, theme::ACCENT))
+                    .border_color(rgb(theme::colors().border))
+                    .child(icon(Icon::Settings, theme::colors().accent))
                     .child("Settings"),
             )
             .child(
@@ -402,7 +461,7 @@ impl Render for Preferences {
                     .flex()
                     .justify_end()
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::colors().border))
                     .child(
                         div()
                             .id("close")
@@ -414,9 +473,9 @@ impl Render for Preferences {
                             .gap_2()
                             .rounded_md()
                             .border_1()
-                            .border_color(rgb(theme::BORDER))
+                            .border_color(rgb(theme::colors().border))
                             .cursor_pointer()
-                            .hover(|button| button.bg(rgb(theme::HOVER)))
+                            .hover(|button| button.bg(rgb(theme::colors().hover)))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(Dismissed)))
                             .child("Close")
                             .child(
@@ -432,7 +491,7 @@ impl Render for Preferences {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x0000_0066))
+            .bg(rgba(theme::colors().scrim))
             .p(theme::scaled(16.))
             .flex()
             .items_center()

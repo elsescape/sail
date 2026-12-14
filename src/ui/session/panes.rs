@@ -57,8 +57,8 @@ pub(super) fn strip(id: &'static str) -> Stateful<Div> {
         .items_center()
         .gap_1()
         .overflow_y_scroll()
-        .bg(rgb(theme::PANEL))
-        .border_color(rgb(theme::BORDER))
+        .bg(rgb(theme::colors().panel))
+        .border_color(rgb(theme::colors().border))
 }
 
 /// Shrinks the panes as needed to leave room for the table.
@@ -227,7 +227,7 @@ impl Session {
         strip("detail-strip")
             .border_l_1()
             .children(Mode::ALL.map(|mode| {
-                icon_button(mode.label(), mode.icon(), theme::MUTED)
+                icon_button(mode.label(), mode.icon(), theme::colors().muted)
                     .size(theme::scaled(26.))
                     .tooltip(tooltip(mode.label(), mode.keys()))
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -250,7 +250,7 @@ impl Session {
                 None => detail.flex_1().min_w_0(),
             })
             .h_full()
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::colors().panel))
             .border_1()
             .border_color(self.pane_color(Pane::Detail))
             .on_click(cx.listener(|this, _, _, cx| this.focus_pane(Pane::Detail, cx)))
@@ -260,7 +260,7 @@ impl Session {
     /// The color of a pane's border, which marks the focused one.
     pub(super) fn pane_color(&self, pane: Pane) -> Hsla {
         if pane == self.pane {
-            rgb(theme::ACCENT).into()
+            rgb(theme::colors().accent).into()
         } else {
             transparent_black()
         }

@@ -70,14 +70,14 @@ fn entry(icon: Icon, label: impl Into<SharedString>, action: impl Action) -> Men
         icon,
         label: label.into(),
         keys: shortcut(&action),
-        color: theme::MUTED,
+        color: theme::colors().muted,
         action: Box::new(action),
     }
 }
 
 fn dangerous(icon: Icon, label: impl Into<SharedString>, action: impl Action) -> MenuEntry {
     MenuEntry {
-        color: theme::RED,
+        color: theme::colors().red,
         ..entry(icon, label, action)
     }
 }
@@ -130,7 +130,7 @@ impl Session {
             }
             .into(),
             keys: shortcut(&*action),
-            color: theme::MUTED,
+            color: theme::colors().muted,
             action,
         };
         let mut jumps = vec![

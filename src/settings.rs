@@ -54,6 +54,17 @@ impl Layout {
     }
 }
 
+/// Which theme to draw in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThemeChoice {
+    /// Light or dark, as the system is.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
 /// A window to open again.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct SavedWindow {
@@ -93,6 +104,12 @@ struct Saved {
     /// Whether to look for newer releases of Sail; yes unless it says no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     check_for_updates: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    theme: ThemeChoice,
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 #[derive(Default)]
@@ -149,6 +166,17 @@ pub fn checks_for_updates(cx: &App) -> bool {
 pub fn set_checks_for_updates(checks: bool, cx: &mut App) {
     // Only a no is written down, so that the default can still change.
     cx.default_global::<Settings>().saved.check_for_updates = (!checks).then_some(false);
+    save_later(cx);
+}
+
+pub fn theme(cx: &App) -> ThemeChoice {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.theme)
+        .unwrap_or_default()
+}
+
+pub fn set_theme(theme: ThemeChoice, cx: &mut App) {
+    cx.default_global::<Settings>().saved.theme = theme;
     save_later(cx);
 }
 
@@ -248,6 +276,7 @@ fn load(path: &Path) -> Saved {
         namespaces: part(&saved["namespaces"]).unwrap_or_default(),
         windows: windows.filter_map(part).collect(),
         check_for_updates: saved["check_for_updates"].as_bool(),
+        theme: part(&saved["theme"]).unwrap_or_default(),
     }
 }
 
@@ -326,6 +355,8 @@ mod tests {
             assert!(checks_for_updates(cx));
             set_checks_for_updates(false, cx);
             assert!(!checks_for_updates(cx));
+            assert_eq!(theme(cx), ThemeChoice::System);
+            set_theme(ThemeChoice::Light, cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -333,6 +364,7 @@ mod tests {
         assert_eq!(saved.layout, layout);
         assert_eq!(saved.namespaces["dev"], ["web"]);
         assert_eq!(saved.check_for_updates, Some(false));
+        assert_eq!(saved.theme, ThemeChoice::Light);
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

@@ -18,7 +18,7 @@ pub fn zoom_button(zoomed: bool) -> Stateful<Div> {
     } else {
         (Icon::Maximize, "Maximize")
     };
-    icon_button("zoom", glyph, theme::MUTED).tooltip(tooltip(label, shortcut(&ZoomPane)))
+    icon_button("zoom", glyph, theme::colors().muted).tooltip(tooltip(label, shortcut(&ZoomPane)))
 }
 
 /// A square button that lights up under the mouse.
@@ -33,7 +33,10 @@ pub fn icon_button(id: impl Into<ElementId>, glyph: Icon, color: u32) -> Statefu
         .justify_center()
         .rounded_md()
         .cursor_pointer()
-        .hover(|button| button.bg(rgb(theme::HOVER)))
-        .active(|button| button.bg(rgb(theme::BORDER)))
-        .child(icon(glyph, color).group_hover(GROUP, |glyph| glyph.text_color(rgb(theme::TEXT))))
+        .hover(|button| button.bg(rgb(theme::colors().hover)))
+        .active(|button| button.bg(rgb(theme::colors().border)))
+        .child(
+            icon(glyph, color)
+                .group_hover(GROUP, |glyph| glyph.text_color(rgb(theme::colors().text))),
+        )
 }

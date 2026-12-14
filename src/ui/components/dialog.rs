@@ -65,7 +65,7 @@ impl Dialog {
             text,
             input: None,
             confirm_selected: false,
-            look: (Icon::Alert, theme::RED),
+            look: (Icon::Alert, theme::colors().red),
             diff: Vec::new(),
         };
         window.focus(&dialog.focus_handle, cx);
@@ -156,15 +156,25 @@ impl Dialog {
         let tinted = |color: u32| rgba((color << 8) | 0x24);
         let lines = self.diff.iter().map(|line| {
             let (sign, text, color, background) = match line {
-                DiffLine::Same(text) => (" ", text.clone(), theme::TEXT, None),
-                DiffLine::Removed(text) => ("-", text.clone(), theme::RED, Some(theme::RED)),
-                DiffLine::Added(text) => ("+", text.clone(), theme::GREEN, Some(theme::GREEN)),
+                DiffLine::Same(text) => (" ", text.clone(), theme::colors().text, None),
+                DiffLine::Removed(text) => (
+                    "-",
+                    text.clone(),
+                    theme::colors().red,
+                    Some(theme::colors().red),
+                ),
+                DiffLine::Added(text) => (
+                    "+",
+                    text.clone(),
+                    theme::colors().green,
+                    Some(theme::colors().green),
+                ),
                 DiffLine::Skipped(count) => {
                     let unit = if *count == 1 { "line" } else { "lines" };
                     (
                         "",
                         format!("⋯ {count} unchanged {unit}"),
-                        theme::MUTED,
+                        theme::colors().muted,
                         None,
                     )
                 }
@@ -185,8 +195,8 @@ impl Dialog {
                 .py_1()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(theme::BORDER))
-                .bg(rgb(theme::BACKGROUND))
+                .border_color(rgb(theme::colors().border))
+                .bg(rgb(theme::colors().background))
                 .font_family(theme::MONO)
                 .text_size(theme::scaled(theme::MONO_SIZE))
                 .children(lines),
@@ -203,11 +213,15 @@ impl Dialog {
                 .items_center()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(if selected { color } else { theme::BORDER }))
-                .when(selected, |button| button.bg(rgb(theme::HOVER)))
+                .border_color(rgb(if selected {
+                    color
+                } else {
+                    theme::colors().border
+                }))
+                .when(selected, |button| button.bg(rgb(theme::colors().hover)))
                 .text_color(rgb(color))
                 .cursor_pointer()
-                .hover(|button| button.bg(rgb(theme::BORDER)))
+                .hover(|button| button.bg(rgb(theme::colors().border)))
                 .child(label)
         };
         div()
@@ -219,7 +233,7 @@ impl Dialog {
                     "cancel",
                     "Cancel".into(),
                     !self.confirm_selected,
-                    theme::TEXT,
+                    theme::colors().text,
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed))),
             )
@@ -254,7 +268,7 @@ impl Render for Dialog {
                     div()
                         .flex_none()
                         .w(theme::scaled(80.))
-                        .text_color(rgb(theme::MUTED))
+                        .text_color(rgb(theme::colors().muted))
                         .child(*name),
                 )
                 .child(
@@ -275,9 +289,9 @@ impl Render for Dialog {
             .flex()
             .flex_col()
             .gap_3()
-            .bg(rgb(theme::ELEVATED))
+            .bg(rgb(theme::colors().elevated))
             .border_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .rounded_lg()
             .shadow_lg()
             .occlude()
@@ -297,7 +311,7 @@ impl Render for Dialog {
                 self.text
                     .warning
                     .clone()
-                    .map(|warning| div().text_color(rgb(theme::YELLOW)).child(warning)),
+                    .map(|warning| div().text_color(rgb(theme::colors().yellow)).child(warning)),
             )
             .children(self.input.clone().map(|input| {
                 div()
@@ -307,8 +321,8 @@ impl Render for Dialog {
                     .items_center()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
-                    .bg(rgb(theme::BACKGROUND))
+                    .border_color(rgb(theme::colors().border))
+                    .bg(rgb(theme::colors().background))
                     .child(input)
             }))
             .child(self.render_buttons(cx));
@@ -318,7 +332,7 @@ impl Render for Dialog {
             .absolute()
             .inset_0()
             .occlude()
-            .bg(rgba(0x0000_0066))
+            .bg(rgba(theme::colors().scrim))
             .flex()
             .items_start()
             .justify_center()

@@ -37,11 +37,11 @@ impl Workspace {
             .flex()
             .items_center()
             .gap_2()
-            .bg(rgb(theme::BACKGROUND))
+            .bg(rgb(theme::colors().background))
             .border_t_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .text_size(theme::scaled(11.))
-            .text_color(rgb(theme::MUTED))
+            .text_color(rgb(theme::colors().muted))
             .child(
                 div()
                     .flex_1()
@@ -53,7 +53,7 @@ impl Workspace {
                     .children(hints),
             )
             .child(
-                icon_button("shortcuts", Icon::Keyboard, theme::MUTED)
+                icon_button("shortcuts", Icon::Keyboard, theme::colors().muted)
                     .tooltip(tooltip("Keyboard shortcuts", shortcut(&ShowShortcuts)))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.show_preferences(Page::Shortcuts, window, cx)
@@ -65,7 +65,10 @@ impl Workspace {
                     .px_1()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(|it| it.bg(rgb(theme::HOVER)).text_color(rgb(theme::TEXT)))
+                    .hover(|it| {
+                        it.bg(rgb(theme::colors().hover))
+                            .text_color(rgb(theme::colors().text))
+                    })
                     .tooltip(tooltip("Reset zoom", shortcut(&ResetZoom)))
                     .on_click(cx.listener(|_, _, _, cx| {
                         settings::set_zoom(1.0, cx);
@@ -82,11 +85,11 @@ impl Workspace {
                     .items_center()
                     .gap_1()
                     .cursor_pointer()
-                    .text_color(rgb(theme::ACCENT))
-                    .hover(|it| it.bg(rgb(theme::HOVER)))
+                    .text_color(rgb(theme::colors().accent))
+                    .hover(|it| it.bg(rgb(theme::colors().hover)))
                     .tooltip(tooltip("See what is new, and download it", ""))
                     .on_click(move |_, _, cx| cx.open_url(&release.url))
-                    .child(icon(Icon::Download, theme::ACCENT))
+                    .child(icon(Icon::Download, theme::colors().accent))
                     .child(format!("Sail {} is out", release.version))
             }))
             .child(format!("Sail v{VERSION}"))

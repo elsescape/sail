@@ -55,7 +55,7 @@ impl Detail {
                 .size_full()
                 .p(theme::scaled(theme::GUTTER))
                 // What went wrong, in the words of the cluster.
-                .when(color == theme::RED, |message| {
+                .when(color == theme::colors().red, |message| {
                     message
                         .font_family(theme::MONO)
                         .text_size(theme::scaled(theme::MONO_SIZE))
@@ -65,11 +65,11 @@ impl Detail {
                 .into_any_element()
         };
         match &self.events {
-            _ if self.target.is_none() => return message("".into(), theme::MUTED),
-            None => return message("Loading…".into(), theme::MUTED),
-            Some(Err(error)) => return message(format!("{error:#}").into(), theme::RED),
+            _ if self.target.is_none() => return message("".into(), theme::colors().muted),
+            None => return message("Loading…".into(), theme::colors().muted),
+            Some(Err(error)) => return message(format!("{error:#}").into(), theme::colors().red),
             Some(Ok(events)) if events.is_empty() => {
-                return message("No recent events".into(), theme::MUTED);
+                return message("No recent events".into(), theme::colors().muted);
             }
             Some(Ok(_)) => {}
         }
@@ -89,7 +89,7 @@ impl Detail {
 
     /// A button that copies every event.
     pub(super) fn render_copy_events(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        icon_button("copy-events", Icon::Copy, theme::MUTED)
+        icon_button("copy-events", Icon::Copy, theme::colors().muted)
             .tooltip(tooltip("Copy all", ""))
             .on_click(cx.listener(|this, _, _, cx| this.copy_events(cx)))
     }
@@ -104,11 +104,16 @@ impl Detail {
 
 fn render_event(event: &Event) -> impl IntoElement + use<> {
     let (glyph, color) = if event.is_warning {
-        (Icon::Alert, theme::YELLOW)
+        (Icon::Alert, theme::colors().yellow)
     } else {
-        (Icon::Info, theme::MUTED)
+        (Icon::Info, theme::colors().muted)
     };
-    let muted = |text: String| div().flex_none().text_color(rgb(theme::MUTED)).child(text);
+    let muted = |text: String| {
+        div()
+            .flex_none()
+            .text_color(rgb(theme::colors().muted))
+            .child(text)
+    };
     let title = div()
         .flex()
         .items_center()
@@ -119,9 +124,9 @@ fn render_event(event: &Event) -> impl IntoElement + use<> {
                 .min_w_0()
                 .truncate()
                 .text_color(rgb(if event.is_warning {
-                    theme::YELLOW
+                    theme::colors().yellow
                 } else {
-                    theme::TEXT
+                    theme::colors().text
                 }))
                 .child(event.reason.clone()),
         )
@@ -138,7 +143,7 @@ fn render_event(event: &Event) -> impl IntoElement + use<> {
         .flex_col()
         .gap_1()
         .border_b_1()
-        .border_color(rgb(theme::BORDER))
+        .border_color(rgb(theme::colors().border))
         .line_height(theme::scaled(LINE_HEIGHT))
         .font_family(theme::MONO)
         .text_size(theme::scaled(theme::MONO_SIZE))
@@ -146,7 +151,7 @@ fn render_event(event: &Event) -> impl IntoElement + use<> {
         .child(
             div()
                 .truncate()
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::colors().muted))
                 .child(event.object.clone()),
         )
         .child(div().w_full().child(event.message.clone()))

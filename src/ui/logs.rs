@@ -72,13 +72,13 @@ impl Logs {
         Some(if !self.options.follows() {
             return None;
         } else if self.state == State::Ended {
-            ("ended", theme::MUTED)
+            ("ended", theme::colors().muted)
         } else if self.state == State::Waiting {
-            ("reconnecting…", theme::YELLOW)
+            ("reconnecting…", theme::colors().yellow)
         } else if self.text.read(cx).is_at_end() {
-            ("live", theme::GREEN)
+            ("live", theme::colors().green)
         } else {
-            ("paused", theme::YELLOW)
+            ("paused", theme::colors().yellow)
         })
     }
 

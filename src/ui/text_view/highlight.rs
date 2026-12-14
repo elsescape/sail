@@ -33,17 +33,19 @@ pub fn value_color(value: &str) -> u32 {
     let is_quoted = value.starts_with(['"', '\'']);
     let value = value.trim_matches(['"', '\'']);
     match value {
-        "" | "<none>" | "<unset>" | "<nil>" | "null" | "{}" | "[]" => theme::MUTED,
+        "" | "<none>" | "<unset>" | "<nil>" | "null" | "{}" | "[]" => theme::colors().muted,
         "True" | "true" | "Running" | "Ready" | "Active" | "Bound" | "Healthy" | "Succeeded" => {
-            theme::GREEN
+            theme::colors().green
         }
-        "False" | "false" | "Pending" | "Waiting" | "Terminated" => theme::YELLOW,
-        "Failed" | "Error" | "CrashLoopBackOff" | "OOMKilled" | "ImagePullBackOff" => theme::RED,
+        "False" | "false" | "Pending" | "Waiting" | "Terminated" => theme::colors().yellow,
+        "Failed" | "Error" | "CrashLoopBackOff" | "OOMKilled" | "ImagePullBackOff" => {
+            theme::colors().red
+        }
         _ if value.starts_with(|ch: char| ch.is_ascii_digit()) && !value.contains(' ') => {
-            theme::ORANGE
+            theme::colors().orange
         }
-        _ if is_quoted => theme::GREEN,
-        _ => theme::TEXT,
+        _ if is_quoted => theme::colors().green,
+        _ => theme::colors().text,
     }
 }
 
@@ -152,13 +154,13 @@ pub fn log_color(line: &str) -> u32 {
         chars.next() == Some(level) && chars.take(4).filter(char::is_ascii_digit).count() == 4
     };
     if klog('E') || klog('F') || has(&["ERROR", "ERR", "FATAL", "PANIC", "CRITICAL"]) {
-        theme::RED
+        theme::colors().red
     } else if klog('W') || has(&["WARN", "WARNING"]) {
-        theme::YELLOW
+        theme::colors().yellow
     } else if has(&["DEBUG", "TRACE"]) {
-        theme::MUTED
+        theme::colors().muted
     } else {
-        theme::TEXT
+        theme::colors().text
     }
 }
 
@@ -177,11 +179,11 @@ mod tests {
 
     #[test]
     fn colors_values() {
-        assert_eq!(value_color("  <none>"), theme::MUTED);
-        assert_eq!(value_color(" True"), theme::GREEN);
-        assert_eq!(value_color(" 8080/TCP"), theme::ORANGE);
-        assert_eq!(value_color(" nginx:1.27"), theme::TEXT);
-        assert_eq!(value_color(" 'a b'"), theme::GREEN);
+        assert_eq!(value_color("  <none>"), theme::colors().muted);
+        assert_eq!(value_color(" True"), theme::colors().green);
+        assert_eq!(value_color(" 8080/TCP"), theme::colors().orange);
+        assert_eq!(value_color(" nginx:1.27"), theme::colors().text);
+        assert_eq!(value_color(" 'a b'"), theme::colors().green);
     }
 
     #[test]
@@ -211,11 +213,17 @@ mod tests {
     fn colors_logs_by_level() {
         assert_eq!(
             log_color("E1211 10:06:14 controller.go:1] oops"),
-            theme::RED
+            theme::colors().red
         );
-        assert_eq!(log_color("2026-12-11 level=warn msg=x"), theme::YELLOW);
-        assert_eq!(log_color(r#"{"level":"error"}"#), theme::RED);
-        assert_eq!(log_color("Everything is fine"), theme::TEXT);
-        assert_eq!(log_color("[INFO] plugin/errors: terror"), theme::TEXT);
+        assert_eq!(
+            log_color("2026-12-11 level=warn msg=x"),
+            theme::colors().yellow
+        );
+        assert_eq!(log_color(r#"{"level":"error"}"#), theme::colors().red);
+        assert_eq!(log_color("Everything is fine"), theme::colors().text);
+        assert_eq!(
+            log_color("[INFO] plugin/errors: terror"),
+            theme::colors().text
+        );
     }
 }

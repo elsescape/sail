@@ -7,25 +7,6 @@ use alacritty_terminal::{
 
 use crate::ui::theme;
 
-const ANSI: [u32; 16] = [
-    0x3b3f49,
-    theme::RED,
-    theme::GREEN,
-    theme::YELLOW,
-    theme::ACCENT,
-    theme::PURPLE,
-    theme::TEAL,
-    theme::TEXT,
-    0x646b79,
-    0xff8f94,
-    0xa8e39b,
-    0xf7dc8c,
-    0x93c7fb,
-    0xcdb4fb,
-    0x86dfd7,
-    0xffffff,
-];
-
 /// The color to draw `color` in, where programs can have `changed` some.
 pub fn resolve(color: Color, changed: &Colors) -> u32 {
     match color {
@@ -43,22 +24,22 @@ pub fn dim(color: u32) -> u32 {
 
 fn named(name: NamedColor) -> u32 {
     match name {
-        NamedColor::Background => theme::PANEL,
-        NamedColor::BrightForeground => 0xffffff,
+        NamedColor::Background => theme::colors().panel,
+        NamedColor::BrightForeground => theme::colors().bright_foreground,
         name => match name as usize {
-            ix @ 0..16 => ANSI[ix],
+            ix @ 0..16 => theme::colors().ansi[ix],
             // The dim variants, from black to white.
             ix if (NamedColor::DimBlack as usize..=NamedColor::DimWhite as usize).contains(&ix) => {
-                dim(ANSI[ix - NamedColor::DimBlack as usize])
+                dim(theme::colors().ansi[ix - NamedColor::DimBlack as usize])
             }
-            _ => theme::TEXT,
+            _ => theme::colors().text,
         },
     }
 }
 
 fn indexed(ix: u8) -> u32 {
     match ix {
-        0..16 => ANSI[usize::from(ix)],
+        0..16 => theme::colors().ansi[usize::from(ix)],
         // A cube of 6 × 6 × 6 colors.
         16..232 => {
             let part = |step: u8| match u32::from((ix - 16) / step % 6) {
@@ -83,10 +64,16 @@ mod tests {
     fn resolves_colors() {
         let colors = Colors::default();
         let resolve = |color| resolve(color, &colors);
-        assert_eq!(resolve(Color::Named(NamedColor::Red)), theme::RED);
-        assert_eq!(resolve(Color::Named(NamedColor::Foreground)), theme::TEXT);
-        assert_eq!(resolve(Color::Named(NamedColor::DimRed)), dim(theme::RED));
-        assert_eq!(resolve(Color::Indexed(1)), theme::RED);
+        assert_eq!(resolve(Color::Named(NamedColor::Red)), theme::colors().red);
+        assert_eq!(
+            resolve(Color::Named(NamedColor::Foreground)),
+            theme::colors().text
+        );
+        assert_eq!(
+            resolve(Color::Named(NamedColor::DimRed)),
+            dim(theme::colors().red)
+        );
+        assert_eq!(resolve(Color::Indexed(1)), theme::colors().red);
         assert_eq!(resolve(Color::Indexed(16)), 0x000000);
         assert_eq!(resolve(Color::Indexed(208)), 0xff8700);
         assert_eq!(resolve(Color::Indexed(255)), 0xeeeeee);

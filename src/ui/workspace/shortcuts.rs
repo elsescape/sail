@@ -162,7 +162,7 @@ impl Shortcuts {
         match self.rows[ix] {
             Row::Heading(group) => row
                 .text_size(theme::scaled(11.))
-                .text_color(rgb(theme::ACCENT))
+                .text_color(rgb(theme::colors().accent))
                 .child(group.label()),
             Row::Shortcut(ix) => {
                 let shortcut = &self.shortcuts[ix];
@@ -176,7 +176,7 @@ impl Shortcuts {
                 });
                 row.gap_3()
                     .border_t_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::colors().border))
                     .child(
                         div()
                             .flex_1()
@@ -189,7 +189,7 @@ impl Shortcuts {
                             .flex_none()
                             .flex()
                             .text_size(theme::scaled(11.))
-                            .text_color(rgb(theme::MUTED))
+                            .text_color(rgb(theme::colors().muted))
                             .children(keys),
                     )
             }
@@ -207,7 +207,7 @@ impl Shortcuts {
             .items_center()
             .gap_3()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .child(
                 div()
                     .flex_1()
@@ -220,15 +220,15 @@ impl Shortcuts {
                     .gap_2()
                     .rounded_md()
                     .border_1()
-                    .border_color(rgb(theme::ACCENT))
-                    .bg(rgb(theme::BACKGROUND))
-                    .child(icon(Icon::Search, theme::MUTED))
+                    .border_color(rgb(theme::colors().accent))
+                    .bg(rgb(theme::colors().background))
+                    .child(icon(Icon::Search, theme::colors().muted))
                     .child(self.input.clone()),
             )
             .child(
                 div()
                     .flex_none()
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .child(format!(
                         "{count} {}",
                         if count == 1 { "shortcut" } else { "shortcuts" }
@@ -246,8 +246,8 @@ pub(super) fn key_cap(label: String) -> impl IntoElement {
         .items_center()
         .justify_center()
         .rounded_sm()
-        .bg(rgb(theme::BORDER))
-        .text_color(rgb(theme::TEXT))
+        .bg(rgb(theme::colors().border))
+        .text_color(rgb(theme::colors().text))
         .font_family(theme::MONO)
         .child(label)
 }
@@ -263,7 +263,7 @@ impl Render for Shortcuts {
         let list = if self.rows.is_empty() {
             div()
                 .p(theme::scaled(theme::GUTTER))
-                .text_color(rgb(theme::MUTED))
+                .text_color(rgb(theme::colors().muted))
                 .child("No matches")
                 .into_any_element()
         } else {

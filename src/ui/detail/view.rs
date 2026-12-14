@@ -19,7 +19,7 @@ impl Detail {
             .items_center()
             .gap_1()
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .children(Mode::ALL.map(|mode| {
                 let has_badge = mode == Mode::Events && warnings > 0;
                 tab(
@@ -34,7 +34,7 @@ impl Detail {
                 .when(has_badge, |tab| {
                     tab.child(
                         div()
-                            .text_color(rgb(theme::YELLOW))
+                            .text_color(rgb(theme::colors().yellow))
                             .child(warnings.to_string()),
                     )
                 })

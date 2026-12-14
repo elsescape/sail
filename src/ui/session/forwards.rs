@@ -128,7 +128,7 @@ impl Session {
             Subject::Forward { cluster, object },
             |window, cx| {
                 Dialog::new(text, window, cx)
-                    .with_look(Icon::Cable, theme::ACCENT)
+                    .with_look(Icon::Cable, theme::colors().accent)
                     .with_input("8080:80", window, cx)
                     .with_value(suggestion, cx)
             },
@@ -229,10 +229,12 @@ impl Session {
 fn render_forward(forward: &PortForward, cx: &mut Context<Session>) -> impl IntoElement + use<> {
     let id = forward.id;
     let (glyph, color, status) = match &forward.status {
-        ForwardStatus::Starting => (Icon::Loader, theme::YELLOW, "Starting".into()),
-        ForwardStatus::Ready => (Icon::Check, theme::GREEN, SharedString::default()),
-        ForwardStatus::Reconnecting => (Icon::Loader, theme::YELLOW, "Reconnecting".into()),
-        ForwardStatus::Failed(error) => (Icon::Alert, theme::RED, error.clone().into()),
+        ForwardStatus::Starting => (Icon::Loader, theme::colors().yellow, "Starting".into()),
+        ForwardStatus::Ready => (Icon::Check, theme::colors().green, SharedString::default()),
+        ForwardStatus::Reconnecting => {
+            (Icon::Loader, theme::colors().yellow, "Reconnecting".into())
+        }
+        ForwardStatus::Failed(error) => (Icon::Alert, theme::colors().red, error.clone().into()),
     };
     let object = &forward.object;
     let target = format!(
@@ -241,13 +243,13 @@ fn render_forward(forward: &PortForward, cx: &mut Context<Session>) -> impl Into
     );
     let open = forward.url();
     let buttons = match forward.status {
-        ForwardStatus::Failed(_) => icon_button("retry", Icon::Play, theme::GREEN)
+        ForwardStatus::Failed(_) => icon_button("retry", Icon::Play, theme::colors().green)
             .tooltip(tooltip("Try again", ""))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.retry_forward(id, cx);
             })),
-        _ => icon_button("open", Icon::ExternalLink, theme::MUTED)
+        _ => icon_button("open", Icon::ExternalLink, theme::colors().muted)
             .tooltip(tooltip("Open in browser", ""))
             .on_click(move |_, _, cx: &mut App| {
                 cx.stop_propagation();
@@ -266,20 +268,25 @@ fn render_forward(forward: &PortForward, cx: &mut Context<Session>) -> impl Into
         .flex()
         .items_center()
         .gap_3()
-        .hover(|row| row.bg(rgb(theme::HOVER)))
+        .hover(|row| row.bg(rgb(theme::colors().hover)))
         .child(icon(glyph, color).flex_none())
         .child(
             div()
                 .flex_none()
-                .text_color(rgb(theme::ACCENT))
+                .text_color(rgb(theme::colors().accent))
                 .child(address),
         )
-        .child(div().flex_none().text_color(rgb(theme::MUTED)).child("→"))
+        .child(
+            div()
+                .flex_none()
+                .text_color(rgb(theme::colors().muted))
+                .child("→"),
+        )
         .child(div().min_w_0().truncate().child(target))
         .children(object.namespace.clone().map(|namespace| {
             div()
                 .flex_none()
-                .text_color(rgb(theme::TEAL))
+                .text_color(rgb(theme::colors().teal))
                 .child(namespace)
         }))
         .child(
@@ -291,7 +298,7 @@ fn render_forward(forward: &PortForward, cx: &mut Context<Session>) -> impl Into
         )
         .child(buttons)
         .child(
-            icon_button("copy-address", Icon::Copy, theme::MUTED)
+            icon_button("copy-address", Icon::Copy, theme::colors().muted)
                 .tooltip(tooltip("Copy address", ""))
                 .on_click(move |_, _, cx: &mut App| {
                     cx.stop_propagation();
@@ -299,7 +306,7 @@ fn render_forward(forward: &PortForward, cx: &mut Context<Session>) -> impl Into
                 }),
         )
         .child(
-            icon_button("stop", Icon::Close, theme::MUTED)
+            icon_button("stop", Icon::Close, theme::colors().muted)
                 .tooltip(tooltip("Stop forwarding", ""))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();

@@ -5,60 +5,61 @@ use crate::{assets::Icon, k8s::Resource};
 
 pub fn resource_icon(resource: &Resource) -> (Icon, u32) {
     match resource.plural.as_str() {
-        "pods" => (Icon::Box, theme::ACCENT),
-        "containers" => (Icon::Container, theme::ACCENT),
-        "deployments" => (Icon::Layers, theme::ACCENT),
-        "statefulsets" => (Icon::Database, theme::ACCENT),
-        "daemonsets" => (Icon::Copy, theme::ACCENT),
-        "jobs" => (Icon::Play, theme::ACCENT),
-        "cronjobs" => (Icon::Calendar, theme::ACCENT),
-        "replicasets" => (Icon::Replicas, theme::ACCENT),
-        "horizontalpodautoscalers" => (Icon::Gauge, theme::ACCENT),
-        "services" => (Icon::Network, theme::TEAL),
-        "ingresses" => (Icon::Globe, theme::TEAL),
-        "endpointslices" | "endpoints" => (Icon::Split, theme::TEAL),
-        "configmaps" => (Icon::Config, theme::YELLOW),
-        "secrets" => (Icon::Key, theme::YELLOW),
-        "serviceaccounts" => (Icon::User, theme::YELLOW),
-        "persistentvolumeclaims" => (Icon::Cylinder, theme::PURPLE),
-        "persistentvolumes" => (Icon::HardDrive, theme::PURPLE),
-        "namespaces" => (Icon::Folder, theme::PINK),
-        "nodes" => (Icon::Server, theme::PINK),
-        "events" => (Icon::Bell, theme::PINK),
-        "releases" if resource.is_releases() => (Icon::Package, theme::ORANGE),
-        "applications" if resource.group == "argoproj.io" => (Icon::App, theme::GREEN),
-        "applicationsets" if resource.group == "argoproj.io" => (Icon::Grid, theme::GREEN),
-        _ => (Icon::Puzzle, theme::MUTED),
+        "pods" => (Icon::Box, theme::colors().accent),
+        "containers" => (Icon::Container, theme::colors().accent),
+        "deployments" => (Icon::Layers, theme::colors().accent),
+        "statefulsets" => (Icon::Database, theme::colors().accent),
+        "daemonsets" => (Icon::Copy, theme::colors().accent),
+        "jobs" => (Icon::Play, theme::colors().accent),
+        "cronjobs" => (Icon::Calendar, theme::colors().accent),
+        "replicasets" => (Icon::Replicas, theme::colors().accent),
+        "horizontalpodautoscalers" => (Icon::Gauge, theme::colors().accent),
+        "services" => (Icon::Network, theme::colors().teal),
+        "ingresses" => (Icon::Globe, theme::colors().teal),
+        "endpointslices" | "endpoints" => (Icon::Split, theme::colors().teal),
+        "configmaps" => (Icon::Config, theme::colors().yellow),
+        "secrets" => (Icon::Key, theme::colors().yellow),
+        "serviceaccounts" => (Icon::User, theme::colors().yellow),
+        "persistentvolumeclaims" => (Icon::Cylinder, theme::colors().purple),
+        "persistentvolumes" => (Icon::HardDrive, theme::colors().purple),
+        "namespaces" => (Icon::Folder, theme::colors().pink),
+        "nodes" => (Icon::Server, theme::colors().pink),
+        "events" => (Icon::Bell, theme::colors().pink),
+        "releases" if resource.is_releases() => (Icon::Package, theme::colors().orange),
+        "applications" if resource.group == "argoproj.io" => (Icon::App, theme::colors().green),
+        "applicationsets" if resource.group == "argoproj.io" => (Icon::Grid, theme::colors().green),
+        _ => (Icon::Puzzle, theme::colors().muted),
     }
 }
 
 /// The color of a section of the explorer, matching the icons in it.
 pub fn section_color(section: &str) -> u32 {
     match section {
-        "Workloads" => theme::ACCENT,
-        "Network" => theme::TEAL,
-        "Config" => theme::YELLOW,
-        "Storage" => theme::PURPLE,
-        "Helm" => theme::ORANGE,
-        "Argo CD" => theme::GREEN,
-        _ => theme::PINK,
+        "Workloads" => theme::colors().accent,
+        "Network" => theme::colors().teal,
+        "Config" => theme::colors().yellow,
+        "Storage" => theme::colors().purple,
+        "Helm" => theme::colors().orange,
+        "Argo CD" => theme::colors().green,
+        _ => theme::colors().pink,
     }
 }
 
 /// A color for a cluster, so that tabs of different clusters are easy to tell apart.
 pub fn cluster_color(context: &str) -> u32 {
-    const COLORS: [u32; 6] = [
-        theme::ACCENT,
-        theme::TEAL,
-        theme::YELLOW,
-        theme::ORANGE,
-        theme::PURPLE,
-        theme::PINK,
+    let palette = theme::colors();
+    let colors = [
+        palette.accent,
+        palette.teal,
+        palette.yellow,
+        palette.orange,
+        palette.purple,
+        palette.pink,
     ];
     let hash = context.bytes().fold(0, |hash: usize, byte| {
         hash.wrapping_mul(31).wrapping_add(byte.into())
     });
-    COLORS[hash % COLORS.len()]
+    colors[hash % colors.len()]
 }
 
 #[cfg(test)]

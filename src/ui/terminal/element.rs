@@ -94,13 +94,13 @@ impl Grid {
                 .selection
                 .is_some_and(|selection| selection.contains(indexed.point))
             {
-                background = Some(theme::SELECTED);
+                background = Some(theme::colors().selected);
             }
             // The second half of a wide character belongs to the first.
             let start = column - usize::from(cell.flags.contains(Flags::WIDE_CHAR_SPACER));
             if focused && cursor == Some((line, start, CursorShape::Block)) {
-                color = theme::BACKGROUND;
-                background = Some(theme::TEXT);
+                color = theme::colors().background;
+                background = Some(theme::colors().text);
             }
             if let Some(color) = background {
                 grid.push_background(line, column, color);
@@ -299,7 +299,7 @@ impl Element for TerminalElement {
             .collect();
         if let Some((line, column, shape)) = grid.cursor {
             let bounds = Bounds::new(at(line, column), cell);
-            let color = rgb(theme::TEXT);
+            let color = rgb(theme::colors().text);
             match shape {
                 _ if !focused => quads.push(outline(bounds, color, BorderStyle::Solid)),
                 CursorShape::Beam => quads.push(fill(
@@ -317,13 +317,19 @@ impl Element for TerminalElement {
         if let Some((line, column, _)) = grid.cursor
             && !composing.is_empty()
         {
-            let composed = shape(composing, theme::TEXT, Flags::UNDERLINE, cell, window);
+            let composed = shape(
+                composing,
+                theme::colors().text,
+                Flags::UNDERLINE,
+                cell,
+                window,
+            );
             let origin = at(line, column);
             // Covers what is underneath.
             lines.retain(|(at, _)| at.y != origin.y || at.x < origin.x);
             quads.push(fill(
                 Bounds::new(origin, size(composed.width(), cell.height)),
-                rgb(theme::HOVER),
+                rgb(theme::colors().hover),
             ));
             lines.push((origin, composed));
         }

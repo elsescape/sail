@@ -21,12 +21,12 @@ pub fn nav_row(id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
         .cursor_pointer()
         .map(|row| {
             if selected {
-                row.border_color(rgb(theme::ACCENT))
-                    .bg(rgb(theme::SELECTED))
-                    .text_color(rgb(theme::TEXT))
+                row.border_color(rgb(theme::colors().accent))
+                    .bg(rgb(theme::colors().selected))
+                    .text_color(rgb(theme::colors().text))
             } else {
                 row.border_color(transparent_black())
-                    .hover(|row| row.bg(rgb(theme::HOVER)))
+                    .hover(|row| row.bg(rgb(theme::colors().hover)))
             }
         })
 }

@@ -212,7 +212,7 @@ impl Workspace {
             .pl(inset)
             .flex()
             .items_end()
-            .bg(rgb(theme::PANEL))
+            .bg(rgb(theme::colors().panel))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::drop_tab_outside))
             .on_mouse_up(
                 MouseButton::Left,
@@ -229,7 +229,7 @@ impl Workspace {
                     .right_0()
                     .bottom_0()
                     .h(px(1.))
-                    .bg(rgb(theme::BORDER)),
+                    .bg(rgb(theme::colors().border)),
             )
             .child(
                 div()
@@ -248,7 +248,7 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .child(
-                        icon_button("new-tab", Icon::Plus, theme::MUTED)
+                        icon_button("new-tab", Icon::Plus, theme::colors().muted)
                             .tooltip(tooltip("New tab", "⌘T"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.pick_context(true, window, cx);
@@ -274,9 +274,9 @@ impl Workspace {
         let active = ix == self.active;
         // A working connection needs no attention.
         let status = match session.connection() {
-            Connection::Connecting => Some(theme::YELLOW),
+            Connection::Connecting => Some(theme::colors().yellow),
             Connection::Idle | Connection::Ready(_) => None,
-            Connection::Failed(_) => Some(theme::RED),
+            Connection::Failed(_) => Some(theme::colors().red),
         };
         let wheel = icon(Icon::Wheel, cluster_color(session.context()));
         let context = session.context().to_string();
@@ -292,7 +292,7 @@ impl Workspace {
         } else {
             String::new()
         };
-        let close = icon_button("close", Icon::Close, theme::MUTED)
+        let close = icon_button("close", Icon::Close, theme::colors().muted)
             .size(theme::scaled(18.))
             .when(!active, |close| {
                 close
@@ -322,17 +322,17 @@ impl Workspace {
                     tab.border_t_1()
                         .border_l_1()
                         .border_r_1()
-                        .border_color(rgb(theme::BORDER))
-                        .bg(rgb(theme::BACKGROUND))
-                        .text_color(rgb(theme::TEXT))
+                        .border_color(rgb(theme::colors().border))
+                        .bg(rgb(theme::colors().background))
+                        .text_color(rgb(theme::colors().text))
                 } else {
                     // Keeps the titles in place when another tab becomes active.
                     tab.border_t_1()
                         .border_l_1()
                         .border_r_1()
                         .border_color(transparent_black())
-                        .text_color(rgb(theme::MUTED))
-                        .hover(|tab| tab.text_color(rgb(theme::TEXT)))
+                        .text_color(rgb(theme::colors().muted))
+                        .hover(|tab| tab.text_color(rgb(theme::colors().text)))
                 }
             })
             .on_click(cx.listener(move |this, _, window, cx| this.activate(ix, window, cx)))
@@ -354,7 +354,7 @@ impl Workspace {
                     .ok();
                 cx.new(|_| tab.clone())
             })
-            .drag_over::<DraggedTab>(|tab, _, _, _| tab.bg(rgb(theme::HOVER)))
+            .drag_over::<DraggedTab>(|tab, _, _, _| tab.bg(rgb(theme::colors().hover)))
             .on_drop(cx.listener(move |this, tab: &DraggedTab, window, cx| {
                 cx.stop_propagation();
                 this.reorder_tab(tab.session, ix, window, cx);

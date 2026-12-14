@@ -136,7 +136,7 @@ impl Menu {
             .rounded_md()
             .cursor_pointer()
             .when(self.selected == Some(ix), |row| {
-                row.bg(rgb(theme::SELECTED))
+                row.bg(rgb(theme::colors().selected))
             })
             .on_hover(cx.listener(move |this, hovered, _, cx| {
                 if *hovered {
@@ -151,9 +151,10 @@ impl Menu {
             .child(
                 div()
                     .flex_1()
-                    .text_color(rgb(match entry.color {
-                        theme::RED => theme::RED,
-                        _ => theme::TEXT,
+                    .text_color(rgb(if entry.color == theme::colors().red {
+                        entry.color
+                    } else {
+                        theme::colors().text
                     }))
                     .child(entry.label.clone()),
             )
@@ -162,7 +163,7 @@ impl Menu {
                     .pl_4()
                     .font_family(theme::MONO)
                     .text_size(theme::scaled(11.))
-                    .text_color(rgb(theme::MUTED))
+                    .text_color(rgb(theme::colors().muted))
                     .child(entry.keys.clone()),
             )
     }
@@ -179,7 +180,7 @@ impl Render for Menu {
         let mut rows = Vec::new();
         for ix in 0..self.entries.len() {
             if self.starts.contains(&ix) {
-                let line = div().h(px(1.)).my_1().bg(rgb(theme::BORDER));
+                let line = div().h(px(1.)).my_1().bg(rgb(theme::colors().border));
                 rows.push(line.into_any_element());
             }
             rows.push(self.render_entry(ix, cx).into_any_element());
@@ -195,9 +196,9 @@ impl Render for Menu {
                     .p_1()
                     .flex()
                     .flex_col()
-                    .bg(rgb(theme::ELEVATED))
+                    .bg(rgb(theme::colors().elevated))
                     .border_1()
-                    .border_color(rgb(theme::BORDER))
+                    .border_color(rgb(theme::colors().border))
                     .rounded_lg()
                     .shadow_lg()
                     .occlude()

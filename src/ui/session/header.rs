@@ -29,9 +29,9 @@ impl Session {
             .chain(favorites)
             .map(|(key, name, is_current, action)| {
                 let color = if is_current {
-                    theme::TEXT
+                    theme::colors().text
                 } else {
-                    theme::MUTED
+                    theme::colors().muted
                 };
                 div()
                     .id(("favorite", key))
@@ -45,11 +45,15 @@ impl Session {
                     .cursor_pointer()
                     .text_size(theme::scaled(11.))
                     .font_family(theme::MONO)
-                    .hover(|chip| chip.bg(rgb(theme::HOVER)))
+                    .hover(|chip| chip.bg(rgb(theme::colors().hover)))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(action.boxed_clone(), cx);
                     })
-                    .child(div().text_color(rgb(theme::ACCENT)).child(key.to_string()))
+                    .child(
+                        div()
+                            .text_color(rgb(theme::colors().accent))
+                            .child(key.to_string()),
+                    )
                     .child(div().text_color(rgb(color)).child(name))
             });
         div()
@@ -78,8 +82,8 @@ impl Session {
                 .min_w_0()
                 .rounded_md()
                 .cursor_pointer()
-                .hover(|field| field.bg(rgb(theme::HOVER)))
-                .active(|field| field.bg(rgb(theme::BORDER)))
+                .hover(|field| field.bg(rgb(theme::colors().hover)))
+                .active(|field| field.bg(rgb(theme::colors().border)))
                 .tooltip(tooltip(label, keys))
                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
                 .child(icon(glyph, color))
@@ -91,13 +95,13 @@ impl Session {
                         .text_size(theme::scaled(theme::MONO_SIZE))
                         .child(value),
                 )
-                .child(icon(Icon::ChevronDown, theme::MUTED).size(theme::scaled(12.)))
+                .child(icon(Icon::ChevronDown, theme::colors().muted).size(theme::scaled(12.)))
         };
         let toggle = |id: &'static str,
                       glyph: Icon,
                       (label, keys): (&'static str, &'static str),
                       action: Box<dyn Action>| {
-            icon_button(id, glyph, theme::MUTED)
+            icon_button(id, glyph, theme::colors().muted)
                 .tooltip(tooltip(label, keys))
                 .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
         };
@@ -105,10 +109,12 @@ impl Session {
         // Nothing while all is well, which is most of the time.
         let status = match (&self.connection, &self.error) {
             (Connection::Idle | Connection::Connecting, _) => {
-                Some(("connecting", Icon::Loader, theme::YELLOW))
+                Some(("connecting", Icon::Loader, theme::colors().yellow))
             }
-            (Connection::Failed(_), _) | (_, Some(_)) => Some(("error", Icon::Alert, theme::RED)),
-            _ if self.loading => Some(("loading", Icon::Loader, theme::YELLOW)),
+            (Connection::Failed(_), _) | (_, Some(_)) => {
+                Some(("error", Icon::Alert, theme::colors().red))
+            }
+            _ if self.loading => Some(("loading", Icon::Loader, theme::colors().yellow)),
             _ => None,
         };
         div()
@@ -119,9 +125,9 @@ impl Session {
             .flex()
             .items_center()
             .gap_1()
-            .bg(rgb(theme::BACKGROUND))
+            .bg(rgb(theme::colors().background))
             .border_b_1()
-            .border_color(rgb(theme::BORDER))
+            .border_color(rgb(theme::colors().border))
             .child(toggle(
                 "toggle-explorer",
                 Icon::PanelLeft,
@@ -139,7 +145,7 @@ impl Session {
             .child(field(
                 "namespace",
                 Icon::Folder,
-                theme::PINK,
+                theme::colors().pink,
                 namespace.to_string(),
                 ("Switch namespace", "⌘N"),
                 SwitchNamespace.boxed_clone(),
