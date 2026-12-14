@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
-    PathPromptOptions, SharedString, Window, div, prelude::*, rgb, rgba,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
+    MouseButton, PathPromptOptions, SharedString, Window, div, prelude::*, rgb, rgba,
 };
 
 use super::{
@@ -36,27 +36,33 @@ const SUBPAGE_INDENT: f32 = 33.0;
 pub(super) enum Page {
     General,
     Appearance,
-    Layout,
-    Kubeconfig,
+    Clusters,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 4] = [
         Self::General,
         Self::Appearance,
-        Self::Layout,
-        Self::Kubeconfig,
+        Self::Clusters,
         Self::Shortcuts,
     ];
+
+    /// The heading that the page is under in the sidebar.
+    fn section(self) -> &'static str {
+        match self {
+            Self::General | Self::Appearance => "App",
+            Self::Clusters => "Clusters",
+            Self::Shortcuts => "Keyboard",
+        }
+    }
 
     fn label(self) -> &'static str {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
-            Self::Layout => "Layout",
-            Self::Kubeconfig => "Kubeconfig",
-            Self::Shortcuts => "Keyboard shortcuts",
+            Self::Clusters => "Clusters",
+            Self::Shortcuts => "Shortcuts",
         }
     }
 
@@ -64,8 +70,7 @@ impl Page {
         match self {
             Self::General => Icon::Settings,
             Self::Appearance => Icon::Gauge,
-            Self::Layout => Icon::Grid,
-            Self::Kubeconfig => Icon::Config,
+            Self::Clusters => Icon::Wheel,
             Self::Shortcuts => Icon::Keyboard,
         }
     }
@@ -125,7 +130,12 @@ impl Preferences {
     fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let shown_group = self.shortcuts.read(cx).group();
         let mut rows = Vec::new();
+        let mut section = "";
         for page in Page::ALL {
+            if page.section() != section {
+                section = page.section();
+                rows.push(sidebar_heading(section, rows.is_empty()));
+            }
             // A group that is folded away is shown as its page.
             let selected = self.page == page
                 && (page != Page::Shortcuts || shown_group.is_none() || !self.groups_expanded);
@@ -210,14 +220,17 @@ impl Preferences {
                 .into_any_element()
         };
         match self.page {
-            Page::General => settings(vec![
-                self.render_version(cx),
-                self.render_updates(cx),
-                self.render_read_only(cx),
+            Page::General => settings(vec![self.render_version(cx), self.render_updates(cx)]),
+            Page::Appearance => settings(vec![
+                self.render_theme(cx),
+                self.render_zoom(cx),
+                self.render_pane_sizes(cx),
             ]),
-            Page::Appearance => settings(vec![self.render_theme(cx), self.render_zoom(cx)]),
-            Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
-            Page::Kubeconfig => settings(self.render_kubeconfigs(cx)),
+            Page::Clusters => {
+                let mut rows = vec![self.render_read_only(cx), page_heading("Kubeconfig")];
+                rows.extend(self.render_kubeconfigs(cx));
+                settings(rows)
+            }
             Page::Shortcuts => self.shortcuts.clone().into_any_element(),
         }
     }
@@ -508,6 +521,34 @@ fn row(
                 ),
         )
         .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
+/// The name of a group of pages in the sidebar.
+fn sidebar_heading(title: &'static str, is_first: bool) -> AnyElement {
+    div()
+        .px(theme::scaled(theme::GUTTER))
+        .when(!is_first, |heading| heading.pt_3())
+        .pb_1()
+        .text_size(theme::scaled(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::colors().muted))
+        .child(title.to_uppercase())
+        .into_any_element()
+}
+
+/// The name of a part of a page.
+fn page_heading(title: &'static str) -> AnyElement {
+    div()
+        .px(theme::scaled(theme::GUTTER))
+        .pt_4()
+        .pb_1()
+        .border_b_1()
+        .border_color(rgb(theme::colors().border))
+        .text_size(theme::scaled(11.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(rgb(theme::colors().muted))
+        .child(title.to_uppercase())
         .into_any_element()
 }
 
