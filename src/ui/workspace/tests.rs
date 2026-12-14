@@ -300,3 +300,33 @@ fn shortcuts_are_shown_and_hidden(cx: &mut TestAppContext) {
     cx.simulate_keystrokes(":");
     assert!(has_popup(&workspace, cx));
 }
+
+/// The menus dispatch their actions while the window is busy with them, as a click on one does:
+/// what they then do to the window has to wait until it is free.
+#[gpui::test]
+fn menus_act_on_the_window_in_front(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["sail-test-a"], cx);
+    cx.update(|window, cx| {
+        crate::ui::set_menus(cx);
+        // As the window in front.
+        window.activate_window();
+    });
+    assert!(cx.update(|_, cx| cx.active_window().is_some()));
+
+    // Edit acts as its keys do, here in the text of the command palette.
+    cx.simulate_keystrokes("cmd-p");
+    cx.simulate_input("duplicate");
+    cx.dispatch_action(crate::ui::menus::SelectAll);
+    cx.dispatch_action(crate::ui::menus::Cut);
+    cx.run_until_parked();
+    let cut = cx.update(|_, cx| cx.read_from_clipboard().and_then(|it| it.text()));
+    assert_eq!(cut.as_deref(), Some("duplicate"));
+    cx.dispatch_action(crate::ui::menus::Paste);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(tabs(&workspace, cx).0.len(), 2);
+
+    // Checking for updates shows how that goes, in the settings.
+    cx.dispatch_action(crate::ui::menus::CheckForUpdates);
+    cx.run_until_parked();
+    assert!(has_popup(&workspace, cx));
+}

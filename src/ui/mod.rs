@@ -5,7 +5,7 @@ mod components;
 mod detail;
 mod logs;
 mod manifest;
-mod menus;
+pub(crate) mod menus;
 mod resource_style;
 mod session;
 mod terminal;
