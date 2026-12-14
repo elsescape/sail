@@ -3,9 +3,12 @@
 use gpui::{BorrowAppContext, Context, Entity, Global, Subscription, Window, prelude::*};
 
 use super::{Workspace, short_name};
-use crate::ui::{
-    components::dialog::{Dialog, DialogEvent, DialogText},
-    session::Session,
+use crate::{
+    ui::{
+        components::dialog::{Dialog, DialogEvent, DialogText},
+        session::Session,
+    },
+    update,
 };
 
 pub(super) struct QuitQuestion {
@@ -89,6 +92,10 @@ impl Workspace {
             this.quit_question = None;
             this.focus_content(window, cx);
             cx.notify();
+            if let DialogEvent::Dismissed = event {
+                // Not later, when the user quits for another reason.
+                update::restart_on_quit(false, cx);
+            }
             if let DialogEvent::Confirmed(_) = event {
                 match what {
                     Closing::Window => window.remove_window(),

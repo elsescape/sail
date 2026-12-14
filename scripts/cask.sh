@@ -19,6 +19,8 @@ cask "sail" do
   desc "Multi-tab viewer for Kubernetes clusters"
   homepage "https://github.com/elsescape/sail"
 
+  # Sail installs its own updates; Homebrew leaves it to that.
+  auto_updates true
   depends_on macos: :monterey
 
   app "Sail.app"

@@ -1,15 +1,15 @@
 //! What the user can change about Sail, in one place.
 
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Window,
-    div, prelude::*, rgb, rgba,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
+    SharedString, Window, div, prelude::*, rgb, rgba,
 };
 
 use super::{
     Workspace, ZOOM_STEP,
     popups::Popup,
     shortcuts::{Shortcuts, key_cap},
-    zoom_by,
+    status_bar, zoom_by,
 };
 use crate::{
     assets::Icon,
@@ -19,7 +19,7 @@ use crate::{
         components::{icon, icon_button, nav_row, tooltip},
         theme,
     },
-    update,
+    update::{self, Status, VERSION},
 };
 
 const SWITCH_WIDTH: f32 = 30.0;
@@ -203,7 +203,7 @@ impl Preferences {
                 .into_any_element()
         };
         match self.page {
-            Page::General => settings(vec![self.render_updates(cx)]),
+            Page::General => settings(vec![self.render_version(cx), self.render_updates(cx)]),
             Page::Appearance => settings(vec![self.render_theme(cx), self.render_zoom(cx)]),
             Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
             Page::Shortcuts => self.shortcuts.clone().into_any_element(),
@@ -213,8 +213,8 @@ impl Preferences {
     fn render_updates(&self, cx: &mut Context<Self>) -> AnyElement {
         let checks = settings::checks_for_updates(cx);
         row(
-            "Check for updates",
-            "Look for a newer release of Sail on GitHub once a day",
+            "Update automatically",
+            "Look for a newer release once a day, and install it in the background",
             switch("check-for-updates", checks)
                 .on_click(cx.listener(move |_, _, _, cx| {
                     settings::set_checks_for_updates(!checks, cx);
@@ -223,6 +223,41 @@ impl Preferences {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// This release, whether there is a newer one, and a way to look now.
+    fn render_version(&self, cx: &mut Context<Self>) -> AnyElement {
+        let status = update::status(cx);
+        let description = match &status {
+            Status::Idle => "Look for a newer release now".to_string(),
+            Status::Checking => "Looking for a newer release…".into(),
+            Status::UpToDate => "Up to date".into(),
+            Status::Installing(release) => format!("Installing {}…", release.version),
+            Status::Installed(release) => {
+                format!(
+                    "{} is installed, and runs once Sail starts again",
+                    release.version
+                )
+            }
+            Status::Available(release) => format!("{} is out, to download", release.version),
+            Status::Failed(error) => error.clone(),
+        };
+        let control = match status {
+            Status::Installed(_) => button("restart", "Restart")
+                .on_click(|_, window, cx| status_bar::restart(window, cx))
+                .into_any_element(),
+            Status::Available(release) => button("download", "Download")
+                .on_click(move |_, _, cx| cx.open_url(&release.url))
+                .into_any_element(),
+            Status::Checking | Status::Installing(_) => button("check-now", "Check now")
+                .text_color(rgb(theme::colors().faint))
+                .cursor_default()
+                .into_any_element(),
+            _ => button("check-now", "Check now")
+                .on_click(|_, _, cx| update::check_now(cx))
+                .into_any_element(),
+        };
+        row(format!("Sail {VERSION}"), description, control)
     }
 
     fn render_theme(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -330,7 +365,11 @@ impl Preferences {
 }
 
 /// A setting: what it is, what it does, and what changes it.
-fn row(label: &'static str, description: &'static str, control: AnyElement) -> AnyElement {
+fn row(
+    label: impl Into<SharedString>,
+    description: impl Into<SharedString>,
+    control: AnyElement,
+) -> AnyElement {
     div()
         .min_h(theme::scaled(52.))
         .px(theme::scaled(theme::GUTTER))
@@ -347,12 +386,12 @@ fn row(label: &'static str, description: &'static str, control: AnyElement) -> A
                 .flex()
                 .flex_col()
                 .gap_0p5()
-                .child(label)
+                .child(label.into())
                 .child(
                     div()
                         .text_size(theme::scaled(11.))
                         .text_color(rgb(theme::colors().muted))
-                        .child(description),
+                        .child(description.into()),
                 ),
         )
         .child(div().flex_none().child(control))
