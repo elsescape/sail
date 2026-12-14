@@ -15,8 +15,8 @@ use super::{
 };
 use crate::{
     assets::Icon,
-    k8s::kubeconfig,
-    settings::{self, ThemeChoice},
+    k8s::{LogRange, kubeconfig},
+    settings::{self, LogDefaults, ThemeChoice},
     ui::session::set_read_only,
     ui::{
         commands::*,
@@ -37,14 +37,16 @@ const SUBPAGE_INDENT: f32 = 33.0;
 pub(super) enum Page {
     General,
     Appearance,
+    Logs,
     Clusters,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::General,
         Self::Appearance,
+        Self::Logs,
         Self::Clusters,
         Self::Shortcuts,
     ];
@@ -52,7 +54,7 @@ impl Page {
     /// The heading that the page is under in the sidebar.
     fn section(self) -> &'static str {
         match self {
-            Self::General | Self::Appearance => "App",
+            Self::General | Self::Appearance | Self::Logs => "App",
             Self::Clusters => "Clusters",
             Self::Shortcuts => "Keyboard",
         }
@@ -62,6 +64,7 @@ impl Page {
         match self {
             Self::General => "General",
             Self::Appearance => "Appearance",
+            Self::Logs => "Logs",
             Self::Clusters => "Clusters",
             Self::Shortcuts => "Shortcuts",
         }
@@ -71,6 +74,7 @@ impl Page {
         match self {
             Self::General => Icon::Settings,
             Self::Appearance => Icon::Gauge,
+            Self::Logs => Icon::Logs,
             Self::Clusters => Icon::Wheel,
             Self::Shortcuts => Icon::Keyboard,
         }
@@ -230,6 +234,14 @@ impl Preferences {
                 self.render_mono_size(),
                 self.render_mono_font(),
             ]),
+            Page::Logs => {
+                let mut rows = vec![self.render_log_range(cx)];
+                rows.extend(self.render_log_switches(cx));
+                rows.push(note(
+                    "Logs start so in tabs opened from now on; 0–6, t and w change them while you read them",
+                ));
+                settings(rows)
+            }
             Page::Clusters => {
                 let mut rows = vec![self.render_read_only(cx)];
                 rows.extend(self.render_writable(cx));
@@ -417,54 +429,61 @@ impl Preferences {
     }
 
     fn render_theme(&self, cx: &mut Context<Self>) -> AnyElement {
-        let current = settings::theme(cx);
         let choices = [
             (ThemeChoice::System, "System"),
             (ThemeChoice::Light, "Light"),
             (ThemeChoice::Dark, "Dark"),
         ];
-        let segments = choices.into_iter().map(|(choice, label)| {
-            let selected = choice == current;
-            div()
-                .id(label)
-                .h_full()
-                .px_3()
-                .flex()
-                .items_center()
-                .rounded_sm()
-                .cursor_pointer()
-                .map(|segment| {
-                    if selected {
-                        segment
-                            .bg(rgb(theme::colors().selected))
-                            .text_color(rgb(theme::colors().text))
-                    } else {
-                        segment
-                            .text_color(rgb(theme::colors().muted))
-                            .hover(|segment| segment.bg(rgb(theme::colors().hover)))
-                    }
-                })
-                .on_click(cx.listener(move |_, _, _, cx| {
-                    settings::set_theme(choice, cx);
-                    theme::apply(cx);
-                    cx.notify();
-                }))
-                .child(label)
+        let control = segmented(&choices, settings::theme(cx), |choice, cx| {
+            settings::set_theme(choice, cx);
+            theme::apply(cx);
         });
-        let control = div()
-            .h(theme::scaled(26.))
-            .p_0p5()
-            .flex()
-            .gap_0p5()
-            .rounded_md()
-            .border_1()
-            .border_color(rgb(theme::colors().border))
-            .children(segments);
+        row("Theme", "Light or dark, or as the system is", control)
+    }
+
+    fn render_log_range(&self, cx: &mut Context<Self>) -> AnyElement {
+        let labels = LogRange::ALL.map(LogRange::label);
+        let choices: Vec<_> = LogRange::ALL
+            .into_iter()
+            .zip(labels.iter().map(String::as_str))
+            .collect();
+        let control = segmented(&choices, settings::log_defaults(cx).range, |range, cx| {
+            let logs = settings::log_defaults(cx);
+            settings::set_log_defaults(LogDefaults { range, ..logs }, cx);
+        });
         row(
-            "Theme",
-            "Light or dark, or as the system is",
-            control.into_any_element(),
+            "Range",
+            "Which lines logs show at first: the last ones, the first ones, or those of the last minutes",
+            control,
         )
+    }
+
+    fn render_log_switches(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let logs = settings::log_defaults(cx);
+        let set = move |change: fn(&mut LogDefaults)| {
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                let mut logs = settings::log_defaults(cx);
+                change(&mut logs);
+                settings::set_log_defaults(logs, cx);
+                cx.refresh_windows();
+            }
+        };
+        vec![
+            row(
+                "Timestamps",
+                "Show when each line was written",
+                switch("log-timestamps", logs.timestamps)
+                    .on_click(set(|logs| logs.timestamps = !logs.timestamps))
+                    .into_any_element(),
+            ),
+            row(
+                "Wrap long lines",
+                "Rather than scroll sideways to read them",
+                switch("log-wrap", logs.wrap)
+                    .on_click(set(|logs| logs.wrap = !logs.wrap))
+                    .into_any_element(),
+            ),
+        ]
     }
 
     fn render_zoom(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -633,6 +652,62 @@ fn row(
                 ),
         )
         .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
+/// A remark under the settings of a page.
+fn note(text: &'static str) -> AnyElement {
+    div()
+        .px(theme::scaled(theme::GUTTER))
+        .py_2()
+        .text_size(theme::scaled(11.))
+        .text_color(rgb(theme::colors().muted))
+        .child(text)
+        .into_any_element()
+}
+
+/// Buttons side by side, of which one is chosen.
+fn segmented<T: Copy + PartialEq + 'static>(
+    choices: &[(T, &str)],
+    current: T,
+    choose: fn(T, &mut App),
+) -> AnyElement {
+    let segments = choices.iter().enumerate().map(|(ix, &(choice, label))| {
+        let selected = choice == current;
+        div()
+            .id(("segment", ix))
+            .h_full()
+            .px_3()
+            .flex()
+            .items_center()
+            .rounded_sm()
+            .cursor_pointer()
+            .map(|segment| {
+                if selected {
+                    segment
+                        .bg(rgb(theme::colors().selected))
+                        .text_color(rgb(theme::colors().text))
+                } else {
+                    segment
+                        .text_color(rgb(theme::colors().muted))
+                        .hover(|segment| segment.bg(rgb(theme::colors().hover)))
+                }
+            })
+            .on_click(move |_, _, cx| {
+                choose(choice, cx);
+                cx.refresh_windows();
+            })
+            .child(label.to_string())
+    });
+    div()
+        .h(theme::scaled(26.))
+        .p_0p5()
+        .flex()
+        .gap_0p5()
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(theme::colors().border))
+        .children(segments)
         .into_any_element()
 }
 

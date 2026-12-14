@@ -11,7 +11,7 @@ use gpui::{App, Global, Task};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-use crate::k8s::Resource;
+use crate::k8s::{LogRange, Resource};
 
 const MIN_ZOOM: f32 = 0.5;
 const MAX_ZOOM: f32 = 2.0;
@@ -118,6 +118,9 @@ struct Saved {
     /// Files and folders of kubeconfigs, besides those of `KUBECONFIG`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     kubeconfigs: Vec<PathBuf>,
+    /// How logs start, if not as usual.
+    #[serde(default, skip_serializing_if = "LogDefaults::is_usual")]
+    logs: LogDefaults,
     /// Contexts that the user always lets Sail change, even when clusters open read-only.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     writable: BTreeSet<String>,
@@ -193,6 +196,54 @@ pub fn opens_read_only(cx: &App) -> bool {
 pub fn set_opens_read_only(read_only: bool, cx: &mut App) {
     // Only a no is written down, as with updates.
     cx.default_global::<Settings>().saved.open_read_only = (!read_only).then_some(false);
+    save_later(cx);
+}
+
+/// How logs start: what range of them, and whether with timestamps and wrapped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LogDefaults {
+    /// As [`LogRange::label`] has it: tail, head, 5m or 1h.
+    #[serde(with = "log_range", skip_serializing_if = "is_default")]
+    pub range: LogRange,
+    #[serde(skip_serializing_if = "is_default")]
+    pub timestamps: bool,
+    #[serde(skip_serializing_if = "is_default")]
+    pub wrap: bool,
+}
+
+impl LogDefaults {
+    fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+mod log_range {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    use crate::k8s::LogRange;
+
+    pub fn serialize<S: Serializer>(range: &LogRange, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&range.label())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<LogRange, D::Error> {
+        let label = String::deserialize(deserializer)?;
+        Ok(LogRange::ALL
+            .into_iter()
+            .find(|range| range.label() == label)
+            .unwrap_or_default())
+    }
+}
+
+pub fn log_defaults(cx: &App) -> LogDefaults {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.logs)
+        .unwrap_or_default()
+}
+
+pub fn set_log_defaults(logs: LogDefaults, cx: &mut App) {
+    cx.default_global::<Settings>().saved.logs = logs;
     save_later(cx);
 }
 
@@ -363,6 +414,7 @@ fn load(path: &Path) -> Saved {
         open_read_only: saved["open_read_only"].as_bool(),
         kubeconfigs: part(&saved["kubeconfigs"]).unwrap_or_default(),
         writable: part(&saved["writable"]).unwrap_or_default(),
+        logs: part(&saved["logs"]).unwrap_or_default(),
     }
 }
 
@@ -448,6 +500,14 @@ mod tests {
             set_kubeconfigs(vec!["/clusters".into()], cx);
             set_always_writable("dev", true, cx);
             set_mono_font(Some("SF Mono".into()), Some(13.), cx);
+            set_log_defaults(
+                LogDefaults {
+                    range: LogRange::Minutes(5),
+                    timestamps: true,
+                    wrap: false,
+                },
+                cx,
+            );
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -461,6 +521,8 @@ mod tests {
         assert!(saved.writable.contains("dev"));
         assert_eq!(saved.mono_font.as_deref(), Some("SF Mono"));
         assert_eq!(saved.mono_size, Some(13.));
+        assert_eq!(saved.logs.range, LogRange::Minutes(5));
+        assert!(saved.logs.timestamps && !saved.logs.wrap);
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

@@ -8,7 +8,10 @@ use super::{
     text_view::{DEBOUNCE, Syntax, TextView},
     theme,
 };
-use crate::k8s::{Cluster, LogEvent, LogOptions, LogRange, ObjectRef};
+use crate::{
+    k8s::{Cluster, LogEvent, LogOptions, LogRange, ObjectRef},
+    settings,
+};
 
 /// How often new lines are shown.
 const INTERVAL: Duration = Duration::from_millis(100);
@@ -34,11 +37,25 @@ pub struct Logs {
 }
 
 impl Logs {
+    /// Logs as the settings say that they start.
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let usual = settings::log_defaults(cx);
+        let text = cx.new(|cx| {
+            let mut text = TextView::new(Syntax::Logs);
+            if usual.wrap {
+                text.toggle_wrap(cx);
+            }
+            text.set_reads_from_top(usual.range == LogRange::Head);
+            text
+        });
         Self {
             target: None,
-            text: cx.new(|_| TextView::new(Syntax::Logs)),
-            options: LogOptions::default(),
+            text,
+            options: LogOptions {
+                range: usual.range,
+                timestamps: usual.timestamps,
+                ..LogOptions::default()
+            },
             state: State::Ended,
             reading: None,
             waiting: None,
@@ -203,5 +220,36 @@ impl Logs {
 impl Render for Logs {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div().size_full().child(self.text.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::TestAppContext;
+
+    #[gpui::test]
+    fn start_as_the_settings_say(cx: &mut TestAppContext) {
+        let usual = cx.new(Logs::new);
+        usual.read_with(cx, |logs, cx| {
+            assert_eq!(logs.options(), LogOptions::default());
+            assert!(!logs.text().read(cx).wraps());
+        });
+
+        cx.update(|cx| {
+            let logs = settings::LogDefaults {
+                range: LogRange::Minutes(15),
+                timestamps: true,
+                wrap: true,
+            };
+            settings::set_log_defaults(logs, cx);
+        });
+        let chosen = cx.new(Logs::new);
+        chosen.read_with(cx, |logs, cx| {
+            let options = logs.options();
+            assert_eq!(options.range, LogRange::Minutes(15));
+            assert!(options.timestamps && !options.previous);
+            assert!(logs.text().read(cx).wraps());
+        });
     }
 }
