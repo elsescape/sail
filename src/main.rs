@@ -2,7 +2,7 @@ use gpui::{App, Menu, MenuItem, QuitMode};
 use gpui_platform::application;
 use sail::{
     assets::Assets,
-    settings,
+    k8s, settings,
     ui::{self, Quit, ShowPreferences},
     update,
 };
@@ -22,6 +22,7 @@ fn main() {
         .with_quit_mode(QuitMode::LastWindowClosed)
         .run(|cx: &mut App| {
             settings::init(cx);
+            k8s::kubeconfig::set_added(settings::kubeconfigs(cx));
             ui::apply_theme(cx);
             update::init(cx);
             ui::bind_keys(cx);

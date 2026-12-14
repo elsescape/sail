@@ -161,7 +161,8 @@ impl Forward {
         let (report, statuses) = unbounded_channel();
         let child = SharedChild::default();
         let shared = child.clone();
-        let work = RUNTIME.spawn(async move { run(&args, &shared, &report).await });
+        let context = context.to_string();
+        let work = RUNTIME.spawn(async move { run(&context, &args, &shared, &report).await });
         (Self { child, work }, statuses)
     }
 }
@@ -187,11 +188,16 @@ fn kubectl_args(context: &str, object: &ObjectRef, ports: PortPair) -> Vec<Strin
 }
 
 /// Forwards until it fails, or fails too often after it worked.
-async fn run(args: &[String], child: &SharedChild, report: &UnboundedSender<ForwardStatus>) {
+async fn run(
+    context: &str,
+    args: &[String],
+    child: &SharedChild,
+    report: &UnboundedSender<ForwardStatus>,
+) {
     let mut has_worked = false;
     let mut retries = 0;
     loop {
-        let (worked, error) = match forward_once(args, child, report).await {
+        let (worked, error) = match forward_once(context, args, child, report).await {
             Ok(ended) => ended,
             Err(error) => (false, format!("{error:#}")),
         };
@@ -217,11 +223,12 @@ async fn run(args: &[String], child: &SharedChild, report: &UnboundedSender<Forw
 
 /// Runs `kubectl` until it ends. Returns whether it ever worked, and what it said last.
 async fn forward_once(
+    context: &str,
     args: &[String],
     child: &SharedChild,
     report: &UnboundedSender<ForwardStatus>,
 ) -> Result<(bool, String)> {
-    let (output, errors) = child.start(args)?;
+    let (output, errors) = child.start(context, args)?;
     let mut worked = false;
     let mut error = String::new();
     let (mut output, mut errors) = (Lines::of(output), Lines::of(errors));

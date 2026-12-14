@@ -109,6 +109,9 @@ struct Saved {
     /// Whether clusters may only be changed once the user allows it; yes unless it says no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     open_read_only: Option<bool>,
+    /// Files and folders of kubeconfigs, besides those of `KUBECONFIG`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    kubeconfigs: Vec<PathBuf>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -181,6 +184,18 @@ pub fn opens_read_only(cx: &App) -> bool {
 pub fn set_opens_read_only(read_only: bool, cx: &mut App) {
     // Only a no is written down, as with updates.
     cx.default_global::<Settings>().saved.open_read_only = (!read_only).then_some(false);
+    save_later(cx);
+}
+
+/// The files and folders of kubeconfigs that the user added.
+pub fn kubeconfigs(cx: &App) -> Vec<PathBuf> {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.kubeconfigs.clone())
+        .unwrap_or_default()
+}
+
+pub fn set_kubeconfigs(kubeconfigs: Vec<PathBuf>, cx: &mut App) {
+    cx.default_global::<Settings>().saved.kubeconfigs = kubeconfigs;
     save_later(cx);
 }
 
@@ -293,6 +308,7 @@ fn load(path: &Path) -> Saved {
         check_for_updates: saved["check_for_updates"].as_bool(),
         theme: part(&saved["theme"]).unwrap_or_default(),
         open_read_only: saved["open_read_only"].as_bool(),
+        kubeconfigs: part(&saved["kubeconfigs"]).unwrap_or_default(),
     }
 }
 
@@ -375,6 +391,7 @@ mod tests {
             set_theme(ThemeChoice::Light, cx);
             assert!(opens_read_only(cx));
             set_opens_read_only(false, cx);
+            set_kubeconfigs(vec!["/clusters".into()], cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -384,6 +401,7 @@ mod tests {
         assert_eq!(saved.check_for_updates, Some(false));
         assert_eq!(saved.theme, ThemeChoice::Light);
         assert_eq!(saved.open_read_only, Some(false));
+        assert_eq!(saved.kubeconfigs, [PathBuf::from("/clusters")]);
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

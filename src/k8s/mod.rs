@@ -12,6 +12,7 @@ mod edit;
 mod event;
 mod forward;
 mod helm;
+pub mod kubeconfig;
 mod kubectl;
 mod logs;
 mod owner;

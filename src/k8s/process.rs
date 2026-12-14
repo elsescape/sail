@@ -11,7 +11,7 @@ use tokio::{
     process::{Child, ChildStderr, ChildStdout, Command},
 };
 
-use super::kubectl::kubectl;
+use super::{kubeconfig, kubectl::kubectl};
 
 /// Every program that may be running.
 static CHILDREN: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new());
@@ -33,9 +33,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub(super) struct SharedChild(Arc<Mutex<Option<Child>>>);
 
 impl SharedChild {
-    /// Starts `kubectl`, and returns what it has to say.
-    pub(super) fn start(&self, args: &[String]) -> Result<(ChildStdout, ChildStderr)> {
+    /// Starts `kubectl` for `context`, and returns what it has to say.
+    pub(super) fn start(
+        &self,
+        context: &str,
+        args: &[String],
+    ) -> Result<(ChildStdout, ChildStderr)> {
         let mut child = Command::new(kubectl())
+            .env("KUBECONFIG", kubeconfig::files().variable(context))
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

@@ -226,7 +226,7 @@ impl Reader {
             self.options,
             since,
         );
-        let (output, errors) = self.child.start(&args)?;
+        let (output, errors) = self.child.start(self.cluster.context(), &args)?;
         let mut error = String::new();
         let mut is_new = since.is_none();
         let (mut output, mut errors) = (Lines::of(output), Lines::of(errors));

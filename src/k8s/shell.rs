@@ -1,4 +1,4 @@
-use super::{ObjectRef, Resource, kubectl::kubectl};
+use super::{ObjectRef, Resource, kubeconfig, kubectl::kubectl};
 
 /// Starts the best shell there is.
 const SCRIPT: &str = "export TERM=xterm-256color; \
@@ -9,6 +9,8 @@ const SCRIPT: &str = "export TERM=xterm-256color; \
 pub struct ShellCommand {
     pub program: String,
     pub args: Vec<String>,
+    /// Variables to set for it.
+    pub env: Vec<(String, String)>,
 }
 
 impl ShellCommand {
@@ -29,9 +31,14 @@ impl ShellCommand {
         args.extend(pod.container_flag());
         args.push(pod.slash_name());
         args.extend(command.iter().map(ToString::to_string));
+        let kubeconfig = kubeconfig::files().variable(context);
         Self {
             program: kubectl().to_string_lossy().into_owned(),
             args,
+            env: vec![(
+                "KUBECONFIG".into(),
+                kubeconfig.to_string_lossy().into_owned(),
+            )],
         }
     }
 }

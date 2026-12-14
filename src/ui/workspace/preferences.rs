@@ -1,8 +1,10 @@
 //! What the user can change about Sail, in one place.
 
+use std::path::{Path, PathBuf};
+
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
-    SharedString, Window, div, prelude::*, rgb, rgba,
+    PathPromptOptions, SharedString, Window, div, prelude::*, rgb, rgba,
 };
 
 use super::{
@@ -13,6 +15,7 @@ use super::{
 };
 use crate::{
     assets::Icon,
+    k8s::kubeconfig,
     settings::{self, ThemeChoice},
     ui::{
         commands::*,
@@ -34,14 +37,16 @@ pub(super) enum Page {
     General,
     Appearance,
     Layout,
+    Kubeconfig,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Self; 4] = [
+    const ALL: [Self; 5] = [
         Self::General,
         Self::Appearance,
         Self::Layout,
+        Self::Kubeconfig,
         Self::Shortcuts,
     ];
 
@@ -50,6 +55,7 @@ impl Page {
             Self::General => "General",
             Self::Appearance => "Appearance",
             Self::Layout => "Layout",
+            Self::Kubeconfig => "Kubeconfig",
             Self::Shortcuts => "Keyboard shortcuts",
         }
     }
@@ -59,6 +65,7 @@ impl Page {
             Self::General => Icon::Settings,
             Self::Appearance => Icon::Gauge,
             Self::Layout => Icon::Grid,
+            Self::Kubeconfig => Icon::Config,
             Self::Shortcuts => Icon::Keyboard,
         }
     }
@@ -210,6 +217,7 @@ impl Preferences {
             ]),
             Page::Appearance => settings(vec![self.render_theme(cx), self.render_zoom(cx)]),
             Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
+            Page::Kubeconfig => settings(self.render_kubeconfigs(cx)),
             Page::Shortcuts => self.shortcuts.clone().into_any_element(),
         }
     }
@@ -227,6 +235,92 @@ impl Preferences {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// The kubeconfig files that Sail reads, and the files and folders that the user added.
+    fn render_kubeconfigs(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let files = kubeconfig::files();
+        let count = |entry: &Path| match files.context_count(entry) {
+            0 if !entry.exists() => "Missing".to_string(),
+            0 => "No contexts".into(),
+            1 => "1 context".into(),
+            count => format!("{count} contexts"),
+        };
+        let origin = if kubeconfig::uses_variable() {
+            "From KUBECONFIG"
+        } else {
+            "Where kubectl looks"
+        };
+        let mut rows: Vec<AnyElement> = kubeconfig::base()
+            .into_iter()
+            .map(|path| {
+                let description = format!("{origin} · {}", count(&path));
+                row(
+                    mono(display_path(&path)),
+                    description,
+                    div().into_any_element(),
+                )
+            })
+            .collect();
+        for (ix, entry) in settings::kubeconfigs(cx).into_iter().enumerate() {
+            let kind = if entry.is_dir() { "Folder" } else { "File" };
+            let description = format!("{kind} · {}", count(&entry));
+            let remove = icon_button(
+                ("remove-kubeconfig", ix),
+                Icon::Close,
+                theme::colors().muted,
+            )
+            .tooltip(tooltip("Stop reading it", ""))
+            .on_click(cx.listener(move |_, _, _, cx| {
+                let mut entries = settings::kubeconfigs(cx);
+                if ix < entries.len() {
+                    entries.remove(ix);
+                }
+                set_kubeconfigs(entries, cx);
+            }));
+            rows.push(row(
+                mono(display_path(&entry)),
+                description,
+                remove.into_any_element(),
+            ));
+        }
+        if let Some(error) = files.error() {
+            rows.push(row(
+                "A file could not be read",
+                error.to_string(),
+                div().into_any_element(),
+            ));
+        }
+        let add = button("add-kubeconfig", "Add…").on_click(cx.listener(|_, _, _, cx| {
+            let picked = cx.prompt_for_paths(PathPromptOptions {
+                files: true,
+                directories: true,
+                multiple: true,
+                prompt: Some("Add".into()),
+            });
+            cx.spawn(async move |this, cx| {
+                let Ok(Ok(Some(picked))) = picked.await else {
+                    return;
+                };
+                this.update(cx, |_, cx| {
+                    let mut entries = settings::kubeconfigs(cx);
+                    for path in picked {
+                        if !entries.contains(&path) {
+                            entries.push(path);
+                        }
+                    }
+                    set_kubeconfigs(entries, cx);
+                })
+                .ok();
+            })
+            .detach();
+        }));
+        rows.push(row(
+            "Add files or folders",
+            "Every kubeconfig right in a folder is read; contexts from all of them are listed together",
+            add.into_any_element(),
+        ));
+        rows
     }
 
     fn render_read_only(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -385,7 +479,7 @@ impl Preferences {
 
 /// A setting: what it is, what it does, and what changes it.
 fn row(
-    label: impl Into<SharedString>,
+    label: impl IntoElement,
     description: impl Into<SharedString>,
     control: AnyElement,
 ) -> AnyElement {
@@ -405,7 +499,7 @@ fn row(
                 .flex()
                 .flex_col()
                 .gap_0p5()
-                .child(label.into())
+                .child(label)
                 .child(
                     div()
                         .text_size(theme::scaled(11.))
@@ -414,6 +508,34 @@ fn row(
                 ),
         )
         .child(div().flex_none().child(control))
+        .into_any_element()
+}
+
+/// Uses the files and folders of kubeconfigs from now on, and remembers them.
+fn set_kubeconfigs(entries: Vec<PathBuf>, cx: &mut App) {
+    kubeconfig::set_added(entries.clone());
+    settings::set_kubeconfigs(entries, cx);
+    cx.refresh_windows();
+}
+
+/// A path as people write it, with `~` for the home folder.
+fn display_path(path: &Path) -> String {
+    let home = std::env::home_dir();
+    match home
+        .as_deref()
+        .and_then(|home| path.strip_prefix(home).ok())
+    {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
+}
+
+/// Text in the font of data, for a row's label.
+fn mono(text: String) -> AnyElement {
+    div()
+        .font_family(theme::MONO)
+        .truncate()
+        .child(text)
         .into_any_element()
 }
 

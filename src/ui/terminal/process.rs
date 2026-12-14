@@ -77,7 +77,12 @@ impl Process {
             shell: Some(tty::Shell::new(command.program, command.args)),
             // Otherwise the last thing a failing program says could be lost.
             drain_on_exit: true,
-            env: HashMap::from([("TERM".into(), "xterm-256color".into())]),
+            env: HashMap::from_iter(
+                command
+                    .env
+                    .into_iter()
+                    .chain([("TERM".into(), "xterm-256color".into())]),
+            ),
             ..Default::default()
         };
         let pty = tty::new(&options, size.window_size(), 0)?;

@@ -1,5 +1,6 @@
 use anyhow::{Context as _, Result};
-use kube::config::Kubeconfig;
+
+use super::kubeconfig;
 
 /// A context from the user's kubeconfig.
 #[derive(Clone, Debug)]
@@ -11,7 +12,10 @@ pub struct ContextEntry {
 
 /// Reads the available contexts, with the current one first.
 pub fn load_contexts() -> Result<Vec<ContextEntry>> {
-    let config = Kubeconfig::read().context("cannot read kubeconfig")?;
+    // Files may have been added, changed or removed since.
+    let config = kubeconfig::reload()
+        .merged()
+        .context("cannot read kubeconfig")?;
     let current = config.current_context.unwrap_or_default();
     let mut contexts: Vec<_> = config
         .contexts

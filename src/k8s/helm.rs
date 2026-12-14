@@ -10,6 +10,7 @@ use tokio::process::Command;
 use super::{
     Change, Cluster, ListQuery, ObjectRef, Resource,
     age::age,
+    kubeconfig,
     kubectl::helm,
     table::{Column, Row, Table},
 };
@@ -153,6 +154,7 @@ impl Cluster {
     async fn helm(&self, namespace: Option<&str>, args: &[&str]) -> Result<String> {
         let mut command = Command::new(helm());
         command
+            .env("KUBECONFIG", kubeconfig::files().variable(self.context()))
             .args(args)
             .arg(format!("--kube-context={}", self.context()))
             .args(namespace.map(|namespace| format!("--namespace={namespace}")))

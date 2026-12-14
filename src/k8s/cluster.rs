@@ -16,6 +16,7 @@ use super::{
     container::container_table,
     event::{names_of, parse_events},
     forward::parse_ports,
+    kubeconfig,
     kubectl::kubectl,
     owner::parse_owner,
     resource::parse_discovery,
@@ -49,7 +50,8 @@ impl Cluster {
             context: Some(context.clone()),
             ..Default::default()
         };
-        let config = Config::from_kubeconfig(&options)
+        let kubeconfig = kubeconfig::files().for_context(&context)?;
+        let config = Config::from_custom_kubeconfig(kubeconfig, &options)
             .await
             .context("cannot load kubeconfig context")?;
         let default_namespace = config.default_namespace.clone();
@@ -403,6 +405,7 @@ impl Cluster {
     ) -> Result<String> {
         let mut command = Command::new(kubectl());
         command
+            .env("KUBECONFIG", kubeconfig::files().variable(&self.context))
             .args(flags)
             .arg(format!("--context={}", self.context))
             .args(
