@@ -7,7 +7,8 @@ mod style;
 use std::ops::Range;
 
 use gpui::{
-    Context, Div, MouseButton, MouseDownEvent, SharedString, div, prelude::*, rgb, uniform_list,
+    Action, Context, Div, MouseButton, MouseDownEvent, SharedString, div, prelude::*, rgb,
+    uniform_list,
 };
 
 use self::style::{cell_color, row_color};
@@ -16,6 +17,7 @@ use super::{Connection, Pane, Session, View};
 use crate::{
     assets::Icon,
     ui::{
+        commands::{OpenTerminal, Refresh},
         components::{icon, zoom_button},
         resource_style::resource_icon,
         theme,
@@ -183,6 +185,42 @@ impl Session {
             )
     }
 
+    /// What to do when the cluster cannot be reached: often, log in again.
+    fn render_recovery() -> impl IntoElement {
+        let button = |id: &'static str, glyph: Icon, label: &'static str, keys: &'static str| {
+            div()
+                .id(id)
+                .h(theme::scaled(28.))
+                .px_3()
+                .flex()
+                .items_center()
+                .gap_2()
+                .rounded_md()
+                .border_1()
+                .border_color(rgb(theme::colors().border))
+                .text_color(rgb(theme::colors().text))
+                .cursor_pointer()
+                .hover(|button| button.bg(rgb(theme::colors().hover)))
+                .active(|button| button.bg(rgb(theme::colors().border)))
+                .child(icon(glyph, theme::colors().muted))
+                .child(label)
+                .child(div().text_color(rgb(theme::colors().muted)).child(keys))
+        };
+        div()
+            .px(theme::scaled(theme::GUTTER))
+            .flex()
+            .gap_2()
+            .child(
+                button("open-terminal", Icon::Terminal, "Open terminal", "⌃~").on_click(
+                    |_, window, cx| window.dispatch_action(OpenTerminal.boxed_clone(), cx),
+                ),
+            )
+            .child(
+                button("retry", Icon::Refresh, "Retry", "⌘R")
+                    .on_click(|_, window, cx| window.dispatch_action(Refresh.boxed_clone(), cx)),
+            )
+    }
+
     fn render_body(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let message = |text: SharedString, color: u32| {
             div()
@@ -210,11 +248,17 @@ impl Session {
                 );
             }
             Connection::Failed(error) => {
-                return message(
-                    format!("{error}\n\nPress ⌘R to retry, or ⌃~ to log in again in a terminal.")
-                        .into(),
-                    theme::colors().red,
-                );
+                return div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .flex_none()
+                            .child(message(error.clone(), theme::colors().red)),
+                    )
+                    .child(Self::render_recovery())
+                    .into_any_element();
             }
             Connection::Ready(_) => {}
         }
