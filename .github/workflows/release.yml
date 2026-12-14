@@ -21,6 +21,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The tags, for the notes of the release.
+          fetch-depth: 0
       - name: Take the version from the tag
         if: github.ref_type == 'tag'
         run: |
@@ -68,12 +71,13 @@ jobs:
         run: |
           flags=()
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          scripts/release-notes.sh "$TAG" "$GITHUB_REPOSITORY" > target/macos/notes.md
           cd target/macos
           shasum -a 256 "Sail-$VERSION.dmg" > "Sail-$VERSION.dmg.sha256"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "sha256=$(cut -d' ' -f1 "Sail-$VERSION.dmg.sha256")" >> "$GITHUB_OUTPUT"
           gh release create "$TAG" "Sail-$VERSION.dmg" "Sail-$VERSION.dmg.sha256" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sail $VERSION" --generate-notes \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Sail $VERSION" --notes-file notes.md \
             ${flags[@]+"${flags[@]}"}
 
   homebrew:
