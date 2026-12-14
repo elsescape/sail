@@ -75,6 +75,7 @@ impl Process {
         };
         let options = tty::Options {
             shell: Some(tty::Shell::new(command.program, command.args)),
+            working_directory: command.directory,
             // Otherwise the last thing a failing program says could be lost.
             drain_on_exit: true,
             env: HashMap::from_iter(
@@ -83,7 +84,6 @@ impl Process {
                     .into_iter()
                     .chain([("TERM".into(), "xterm-256color".into())]),
             ),
-            ..Default::default()
         };
         let pty = tty::new(&options, size.window_size(), 0)?;
         let config = Config {

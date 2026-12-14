@@ -211,7 +211,8 @@ impl Session {
             }
             Connection::Failed(error) => {
                 return message(
-                    format!("{error}\n\nPress ⌘R to retry.").into(),
+                    format!("{error}\n\nPress ⌘R to retry, or ⌃~ to log in again in a terminal.")
+                        .into(),
                     theme::colors().red,
                 );
             }

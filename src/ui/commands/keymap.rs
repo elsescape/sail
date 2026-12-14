@@ -174,7 +174,7 @@ mod tests {
         ] {
             assert!(!is_bound(keys, cx), "{keys}");
         }
-        for keys in ["cmd-w", "cmd-p", "cmd-v", "ctrl-tab", "ctrl-`"] {
+        for keys in ["cmd-w", "cmd-p", "cmd-v", "ctrl-tab", "ctrl-`", "ctrl-~"] {
             assert!(is_bound(keys, cx), "{keys}");
         }
     }

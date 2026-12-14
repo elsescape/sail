@@ -2,7 +2,7 @@
 
 use gpui::{ClickEvent, Context, SharedString, div, prelude::*, rgb};
 
-use super::{Session, bottom::BottomTab};
+use super::{Session, bottom::BottomTab, shells::Target};
 use crate::{
     assets::Icon,
     ui::{
@@ -63,26 +63,35 @@ impl Session {
             .collect();
         let shells = self.shells.iter().map(|shell| {
             let id = shell.terminal.entity_id();
-            let name = SharedString::from(shell.object.short_name().to_string());
-            let namespace = shell.object.namespace.as_deref().unwrap_or_default();
-            let pod = &shell.object.name;
-            let what = if shell.is_attached {
-                "Attached to"
-            } else {
-                "Shell in"
-            };
-            let title = match &shell.object.container {
-                Some(container) => format!("{what} {namespace}/{pod}/{container}"),
-                None => format!("{what} {namespace}/{pod}"),
+            let (glyph, name, title) = match &shell.target {
+                Target::Pod { object, attached } => {
+                    let namespace = object.namespace.as_deref().unwrap_or_default();
+                    let pod = &object.name;
+                    let what = if *attached { "Attached to" } else { "Shell in" };
+                    let title = match &object.container {
+                        Some(container) => format!("{what} {namespace}/{pod}/{container}"),
+                        None => format!("{what} {namespace}/{pod}"),
+                    };
+                    let glyph = if *attached {
+                        Icon::Play
+                    } else {
+                        Icon::Terminal
+                    };
+                    (glyph, object.short_name().to_string(), title)
+                }
+                Target::Local => (
+                    Icon::Terminal,
+                    "Terminal".into(),
+                    format!(
+                        "Your shell, where kubectl uses {}. Read-only mode does not limit it.",
+                        self.context
+                    ),
+                ),
             };
             tab(
                 ("shell-tab", id),
-                if shell.is_attached {
-                    Icon::Play
-                } else {
-                    Icon::Terminal
-                },
-                name,
+                glyph,
+                SharedString::from(name),
                 visible == Some(BottomTab::Shell(id)),
             )
             .tooltip(tooltip(title, ""))
@@ -133,6 +142,14 @@ impl Session {
             .children(manifests)
             .children(shells)
             .children(forwards);
+        // Always there, as it is what to reach for once the cluster asks to log in again.
+        let terminal = icon_button("open-terminal", Icon::Terminal, theme::colors().muted)
+            .tooltip(tooltip("Open terminal", "⌃~"))
+            .on_click(cx.listener(|this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_local_terminal(window, cx);
+                this.pin_bottom();
+            }));
         let Some(visible) = visible else {
             return bar
                 .border_t_1()
@@ -140,6 +157,7 @@ impl Session {
                 .hover(|bar| bar.bg(rgb(theme::colors().hover)))
                 .on_click(cx.listener(|this, _, window, cx| this.reopen_bottom(window, cx)))
                 .child(div().flex_1())
+                .child(terminal)
                 .child(icon(Icon::ChevronUp, theme::colors().muted).mr_1());
         };
         let title = match visible {
@@ -188,6 +206,7 @@ impl Session {
             .children(buttons)
             .children(fold)
             .children(copy)
+            .child(terminal)
             .child(zoom_button(self.has_zoomed_bottom()).on_click(cx.listener(
                 |this, _, window, cx| {
                     cx.stop_propagation();

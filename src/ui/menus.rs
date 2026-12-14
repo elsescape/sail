@@ -5,10 +5,10 @@ use gpui::{App, KeyBinding, Keystroke, Menu, MenuItem, OsAction, SystemMenuType,
 use crate::{
     ui::commands::{
         AttachTab, CloseTab, CopyDetail, CopyName, CopyNamespace, DetachTab, DuplicateTab, Find,
-        FindNext, FindPrevious, MergeWindows, NewTab, NextTab, PreviousTab, Quit, Refresh,
-        ResetZoom, ShowCommands, ShowForwards, ShowPreferences, ShowShortcuts, StartFilter,
-        SwitchContext, SwitchNamespace, ToggleBottom, ToggleDetail, ToggleExplorer, ToggleReadOnly,
-        ZoomIn, ZoomOut,
+        FindNext, FindPrevious, MergeWindows, NewTab, NextTab, OpenTerminal, PreviousTab, Quit,
+        Refresh, ResetZoom, ShowCommands, ShowForwards, ShowPreferences, ShowShortcuts,
+        StartFilter, SwitchContext, SwitchNamespace, ToggleBottom, ToggleDetail, ToggleExplorer,
+        ToggleReadOnly, ZoomIn, ZoomOut,
     },
     update,
 };
@@ -159,6 +159,7 @@ pub fn set_menus(cx: &mut App) {
                 MenuItem::action("Switch Namespace…", SwitchNamespace),
                 MenuItem::separator(),
                 MenuItem::action("Forwarded Ports", ForwardedPorts),
+                MenuItem::action("Open Terminal", OpenTerminal),
                 MenuItem::separator(),
                 MenuItem::action("Allow or Block Changes", ToggleReadOnly),
             ],

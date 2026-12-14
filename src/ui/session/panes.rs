@@ -83,6 +83,8 @@ pub(super) fn fit(layout: Layout, available: Size<f32>) -> Layout {
 
 impl Session {
     pub(super) fn focus_pane(&mut self, pane: Pane, cx: &mut Context<Self>) {
+        let leaves_terminal =
+            self.pane == Pane::Bottom && pane != Pane::Bottom && self.shows_local_terminal();
         let maximized = self.maximized();
         // A pane that is collapsed is shown only while it has the focus.
         self.set_peeking_detail(
@@ -101,6 +103,9 @@ impl Session {
             self.set_maximized(pane, cx);
         }
         self.pane = pane;
+        if leaves_terminal {
+            self.retry_after_login(cx);
+        }
         cx.notify();
     }
 

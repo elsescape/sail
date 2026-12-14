@@ -76,6 +76,7 @@ actions!(
         ToggleLogs,
         ZoomPane,
         OpenShell,
+        OpenTerminal,
         ForwardPort,
         SwitchToShell,
         Delete,

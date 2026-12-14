@@ -264,6 +264,7 @@ pub fn commands() -> Vec<Command> {
             session("Open shell", &["s"], OpenShell),
             session("Attach to container", &["a"], Attach),
             session("Switch between table and shell", &["ctrl-`"], SwitchToShell),
+            session("Open terminal", &["ctrl-~"], OpenTerminal),
             session("Forward port…", &["shift-f"], ForwardPort),
             session("Restart…", &["r"], Restart),
             session("Scale…", &["s"], Scale),

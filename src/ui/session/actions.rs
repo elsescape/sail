@@ -95,6 +95,9 @@ impl Session {
                 this.toggle_zoomed_pane(window, cx);
             }))
             .on_action(cx.listener(Self::open_shell))
+            .on_action(cx.listener(|this, _: &OpenTerminal, window, cx| {
+                this.open_local_terminal(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &SwitchToShell, window, cx| {
                 this.switch_to_shell(window, cx);
             }))
