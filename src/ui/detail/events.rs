@@ -16,7 +16,9 @@ use crate::{
     },
 };
 
-pub(super) const LINE_HEIGHT: f32 = 18.0;
+pub(super) fn line_height() -> f32 {
+    18.0 * theme::mono_scale()
+}
 /// About how high an event is, until it has been drawn.
 const EVENT_HEIGHT: Pixels = px(80.);
 /// How far beyond the edges of the pane events are drawn.
@@ -57,8 +59,8 @@ impl Detail {
                 // What went wrong, in the words of the cluster.
                 .when(color == theme::colors().red, |message| {
                     message
-                        .font_family(theme::MONO)
-                        .text_size(theme::scaled(theme::MONO_SIZE))
+                        .font_family(theme::mono())
+                        .text_size(theme::scaled(theme::mono_size()))
                 })
                 .text_color(rgb(color))
                 .child(text)
@@ -144,9 +146,9 @@ fn render_event(event: &Event) -> impl IntoElement + use<> {
         .gap_1()
         .border_b_1()
         .border_color(rgb(theme::colors().border))
-        .line_height(theme::scaled(LINE_HEIGHT))
-        .font_family(theme::MONO)
-        .text_size(theme::scaled(theme::MONO_SIZE))
+        .line_height(theme::scaled(line_height()))
+        .font_family(theme::mono())
+        .text_size(theme::scaled(theme::mono_size()))
         .child(title)
         .child(
             div()

@@ -15,5 +15,5 @@ mod workspace;
 
 pub use commands::{Quit, bind_keys};
 pub use menus::set_menus;
-pub use theme::apply as apply_theme;
+pub use theme::{apply as apply_theme, apply_mono, load_fonts};
 pub use workspace::{Workspace, ask_before_quitting, open_window, restore_windows, titlebar};

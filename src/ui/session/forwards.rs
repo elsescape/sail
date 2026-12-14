@@ -214,8 +214,8 @@ impl Session {
             .size_full()
             .overflow_y_scroll()
             .py_1()
-            .font_family(theme::MONO)
-            .text_size(theme::scaled(theme::MONO_SIZE))
+            .font_family(theme::mono())
+            .text_size(theme::scaled(theme::mono_size()))
             .children(
                 self.forwards
                     .list

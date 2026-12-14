@@ -234,8 +234,8 @@ impl Dialog {
                 .border_1()
                 .border_color(rgb(theme::colors().border))
                 .bg(rgb(theme::colors().background))
-                .font_family(theme::MONO)
-                .text_size(theme::scaled(theme::MONO_SIZE))
+                .font_family(theme::mono())
+                .text_size(theme::scaled(theme::mono_size()))
                 .children(lines),
         )
     }
@@ -321,8 +321,8 @@ impl Render for Dialog {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .font_family(theme::MONO)
-                        .text_size(theme::scaled(theme::MONO_SIZE))
+                        .font_family(theme::mono())
+                        .text_size(theme::scaled(theme::mono_size()))
                         .child(value.clone()),
                 )
         });

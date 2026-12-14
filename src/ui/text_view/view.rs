@@ -5,7 +5,7 @@ use gpui::{
     Window, canvas, div, prelude::*, rgb, uniform_list,
 };
 
-use super::{Content, EDITOR_CONTEXT, TextView, line::LINE_HEIGHT};
+use super::{Content, EDITOR_CONTEXT, TextView, line::line_height};
 use crate::{
     assets::Icon,
     settings,
@@ -69,9 +69,9 @@ impl TextView {
         .with_width_from_item(Some(self.longest))
         .size_full()
         .py_1()
-        .font_family(theme::MONO)
-        .text_size(theme::scaled(theme::MONO_SIZE))
-        .line_height(theme::scaled(LINE_HEIGHT))
+        .font_family(theme::mono())
+        .text_size(theme::scaled(theme::mono_size()))
+        .line_height(theme::scaled(line_height()))
     }
 }
 
@@ -91,8 +91,8 @@ impl Render for TextView {
                     } else {
                         // What went wrong, in the words of the cluster.
                         message
-                            .font_family(theme::MONO)
-                            .text_size(theme::scaled(theme::MONO_SIZE))
+                            .font_family(theme::mono())
+                            .text_size(theme::scaled(theme::mono_size()))
                     }
                 })
                 .text_color(rgb(color))

@@ -226,6 +226,9 @@ impl Preferences {
                 self.render_theme(cx),
                 self.render_zoom(cx),
                 self.render_pane_sizes(cx),
+                page_heading("Font of data"),
+                self.render_mono_size(),
+                self.render_mono_font(),
             ]),
             Page::Clusters => {
                 let mut rows = vec![self.render_read_only(cx)];
@@ -480,7 +483,7 @@ impl Preferences {
                     .w(theme::scaled(48.))
                     .flex()
                     .justify_center()
-                    .font_family(theme::MONO)
+                    .font_family(theme::mono())
                     .child(format!("{:.0}%", zoom * 100.)),
             )
             .child(
@@ -501,6 +504,88 @@ impl Preferences {
             "How large to draw everything, in every window",
             stepper.into_any_element(),
         )
+    }
+
+    fn render_mono_size(&self) -> AnyElement {
+        let size = theme::mono_size();
+        let (smallest, largest) = (*theme::MONO_SIZES.start(), *theme::MONO_SIZES.end());
+        let resize = move |by: f32| {
+            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
+                let size = (theme::mono_size() + by).clamp(smallest, largest);
+                set_mono(settings::mono_font(cx), size, cx);
+            }
+        };
+        let stepper = div()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(button("smaller-mono", "−").on_click(resize(-1.)))
+            .child(
+                div()
+                    .w(theme::scaled(48.))
+                    .flex()
+                    .justify_center()
+                    .font_family(theme::mono())
+                    .child(format!("{size:.0}")),
+            )
+            .child(button("larger-mono", "+").on_click(resize(1.)))
+            .child(button("reset-mono", "Reset").on_click(|_, _, cx| {
+                set_mono(None, theme::MONO_SIZE, cx);
+            }));
+        row(
+            "Size",
+            "For names, values, YAML, logs and shells; the zoom makes it larger too",
+            stepper.into_any_element(),
+        )
+    }
+
+    /// The fonts of data, each shown in itself.
+    fn render_mono_font(&self) -> AnyElement {
+        let current = theme::mono();
+        let fonts = theme::MONO_FONTS.iter().enumerate().map(|(ix, font)| {
+            let selected = font.family == &*current;
+            let family = font.family;
+            nav_row(("mono-font", ix), selected)
+                .font_family(family)
+                .text_size(theme::scaled(theme::MONO_SIZE + 1.))
+                .on_click(move |_, _, cx| {
+                    // The usual font is no choice of the user.
+                    let font = (family != theme::MONO).then(|| family.to_string());
+                    set_mono(font, theme::mono_size(), cx);
+                })
+                .child(div().flex_1().min_w_0().truncate().child(font.label))
+                .child(
+                    div()
+                        .text_color(rgb(theme::colors().muted))
+                        .child("0O 1lI {} => kube-system"),
+                )
+                .when(selected, |row| {
+                    row.child(icon(Icon::Check, theme::colors().accent))
+                })
+        });
+        div()
+            .px(theme::scaled(theme::GUTTER))
+            .py_2()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child("Font")
+            .child(
+                div()
+                    .text_size(theme::scaled(11.))
+                    .text_color(rgb(theme::colors().muted))
+                    .child("JetBrains Mono and Source Code Pro come with Sail"),
+            )
+            .child(
+                div()
+                    .py_1()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(rgb(theme::colors().border))
+                    .bg(rgb(theme::colors().background))
+                    .children(fonts),
+            )
+            .into_any_element()
     }
 
     fn render_pane_sizes(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -579,6 +664,13 @@ fn page_heading(title: &'static str) -> AnyElement {
         .into_any_element()
 }
 
+/// Uses this font of data and size from now on, and remembers them.
+fn set_mono(font: Option<String>, size: f32, cx: &mut App) {
+    let size = (size != theme::MONO_SIZE).then_some(size);
+    settings::set_mono_font(font, size, cx);
+    theme::apply_mono(cx);
+}
+
 /// Uses the files and folders of kubeconfigs from now on, and remembers them.
 fn set_kubeconfigs(entries: Vec<PathBuf>, cx: &mut App) {
     kubeconfig::set_added(entries.clone());
@@ -601,7 +693,7 @@ fn display_path(path: &Path) -> String {
 /// Text in the font of data, for a row's label.
 fn mono(text: String) -> AnyElement {
     div()
-        .font_family(theme::MONO)
+        .font_family(theme::mono())
         .truncate()
         .child(text)
         .into_any_element()

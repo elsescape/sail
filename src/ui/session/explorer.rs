@@ -55,7 +55,7 @@ impl Session {
                     .child(
                         div()
                             .flex_none()
-                            .font_family(theme::MONO)
+                            .font_family(theme::mono())
                             .text_size(theme::scaled(11.))
                             .text_color(rgb(theme::colors().muted))
                             .child(format!(":{}", entry.alias)),

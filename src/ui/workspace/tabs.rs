@@ -365,8 +365,8 @@ impl Workspace {
                 div()
                     .min_w_0()
                     .truncate()
-                    .font_family(theme::MONO)
-                    .text_size(theme::scaled(theme::MONO_SIZE))
+                    .font_family(theme::mono())
+                    .text_size(theme::scaled(theme::mono_size()))
                     .child(title),
             )
             .children(status.map(|color| {

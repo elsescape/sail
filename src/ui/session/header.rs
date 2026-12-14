@@ -44,7 +44,7 @@ impl Session {
                     .rounded_md()
                     .cursor_pointer()
                     .text_size(theme::scaled(11.))
-                    .font_family(theme::MONO)
+                    .font_family(theme::mono())
                     .hover(|chip| chip.bg(rgb(theme::colors().hover)))
                     .on_click(move |_, window, cx| {
                         window.dispatch_action(action.boxed_clone(), cx);
@@ -135,8 +135,8 @@ impl Session {
                     div()
                         .min_w_0()
                         .truncate()
-                        .font_family(theme::MONO)
-                        .text_size(theme::scaled(theme::MONO_SIZE))
+                        .font_family(theme::mono())
+                        .text_size(theme::scaled(theme::mono_size()))
                         .child(value),
                 )
                 .child(icon(Icon::ChevronDown, theme::colors().muted).size(theme::scaled(12.)))

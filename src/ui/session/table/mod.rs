@@ -22,7 +22,9 @@ use crate::{
     },
 };
 
-const ROW_HEIGHT: f32 = 24.0;
+fn row_height() -> f32 {
+    24.0 * theme::mono_scale()
+}
 
 /// A message above the rows.
 fn banner(glyph: Icon, color: u32, text: SharedString) -> Div {
@@ -39,8 +41,8 @@ fn banner(glyph: Icon, color: u32, text: SharedString) -> Div {
         .child(
             div()
                 .min_w_0()
-                .font_family(theme::MONO)
-                .text_size(theme::scaled(theme::MONO_SIZE))
+                .font_family(theme::mono())
+                .text_size(theme::scaled(theme::mono_size()))
                 .child(text),
         )
 }
@@ -80,7 +82,7 @@ impl Session {
                             div()
                                 .flex_1()
                                 .min_w_0()
-                                .text_size(theme::scaled(theme::MONO_SIZE))
+                                .text_size(theme::scaled(theme::mono_size()))
                                 .child(self.filter.clone()),
                         ),
                 )
@@ -129,8 +131,8 @@ impl Session {
             .gap_2()
             .border_b_1()
             .border_color(rgb(theme::colors().border))
-            .font_family(theme::MONO)
-            .text_size(theme::scaled(theme::MONO_SIZE))
+            .font_family(theme::mono())
+            .text_size(theme::scaled(theme::mono_size()))
             .child(icon(glyph, color))
             .child(
                 div()
@@ -192,8 +194,8 @@ impl Session {
                     } else {
                         // What went wrong, in the words of the cluster.
                         message
-                            .font_family(theme::MONO)
-                            .text_size(theme::scaled(theme::MONO_SIZE))
+                            .font_family(theme::mono())
+                            .text_size(theme::scaled(theme::mono_size()))
                     }
                 })
                 .text_color(rgb(color))
@@ -253,8 +255,8 @@ impl Session {
             .size_full()
             .overflow_x_scroll()
             .restrict_scroll_to_axis()
-            .font_family(theme::MONO)
-            .text_size(theme::scaled(theme::MONO_SIZE))
+            .font_family(theme::mono())
+            .text_size(theme::scaled(theme::mono_size()))
             .child(
                 div()
                     .h_full()
@@ -281,7 +283,7 @@ impl Session {
     ) -> impl IntoElement + use<> {
         div()
             .flex_none()
-            .h(theme::scaled(ROW_HEIGHT))
+            .h(theme::scaled(row_height()))
             .px(theme::scaled(theme::GUTTER))
             .flex()
             .items_center()
@@ -323,7 +325,7 @@ impl Session {
         div()
             .id(position)
             .relative()
-            .h(theme::scaled(ROW_HEIGHT))
+            .h(theme::scaled(row_height()))
             .w_full()
             .px(theme::scaled(theme::GUTTER))
             .flex()

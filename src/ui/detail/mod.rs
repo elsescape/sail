@@ -245,7 +245,7 @@ impl Detail {
         match self.mode {
             Mode::Describe => self.text.read(cx).scroll_by(lines, cx),
             Mode::Events => {
-                let distance = events::LINE_HEIGHT * settings::layout(cx).zoom * lines as f32;
+                let distance = events::line_height() * settings::layout(cx).zoom * lines as f32;
                 self.events_list.scroll_by(px(distance));
                 cx.notify();
             }

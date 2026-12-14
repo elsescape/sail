@@ -203,8 +203,8 @@ impl Picker {
                     .gap_3()
                     .when(item.is_name, |names| {
                         names
-                            .font_family(theme::MONO)
-                            .text_size(theme::scaled(theme::MONO_SIZE))
+                            .font_family(theme::mono())
+                            .text_size(theme::scaled(theme::mono_size()))
                     })
                     .child(div().min_w_0().truncate().child(item.title.clone()))
                     .child(
@@ -219,7 +219,7 @@ impl Picker {
             .child(
                 div()
                     .flex_none()
-                    .font_family(theme::MONO)
+                    .font_family(theme::mono())
                     .text_size(theme::scaled(11.))
                     .text_color(rgb(theme::colors().muted))
                     .child(item.keys.clone()),

@@ -68,8 +68,8 @@ impl Editor {
                 .px(theme::scaled(theme::GUTTER))
                 .py_1()
                 .bg(rgb(theme::colors().elevated))
-                .font_family(theme::MONO)
-                .text_size(theme::scaled(theme::MONO_SIZE))
+                .font_family(theme::mono())
+                .text_size(theme::scaled(theme::mono_size()))
                 .text_color(rgb(theme::colors().red))
                 .child(error),
         )

@@ -1,8 +1,14 @@
 //! Colors, fonts and sizes.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    ops::RangeInclusive,
+    sync::{
+        PoisonError, RwLock, RwLockReadGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
-use gpui::{App, Rems, WindowAppearance, rems};
+use gpui::{App, Rems, SharedString, WindowAppearance, px, rems};
 
 use crate::settings::{self, ThemeChoice};
 
@@ -182,16 +188,115 @@ pub fn load_color(used: f64, limit: f64) -> Option<u32> {
     }
 }
 
+/// The usual size of the font of data, at a zoom of 1.
 pub const MONO_SIZE: f32 = 12.0;
-/// The advance of one character of the monospace font at [`MONO_SIZE`].
-pub const MONO_ADVANCE: f32 = 7.25;
+/// The sizes it may have.
+pub const MONO_SIZES: RangeInclusive<f32> = 10.0..=18.0;
 
-#[cfg(target_os = "macos")]
-pub const MONO: &str = "Menlo";
-#[cfg(target_os = "windows")]
-pub const MONO: &str = "Consolas";
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub const MONO: &str = "DejaVu Sans Mono";
+/// A font of data to choose from.
+pub struct MonoFont {
+    /// As people know it.
+    pub label: &'static str,
+    /// As its files name it.
+    pub family: &'static str,
+}
+
+/// The fonts of data: those that come with Sail, the same everywhere, then the one of the system.
+pub const MONO_FONTS: &[MonoFont] = &[
+    MonoFont {
+        // Without ligatures, which would join characters of names and values.
+        label: "JetBrains Mono",
+        family: "JetBrains Mono NL",
+    },
+    MonoFont {
+        label: "Source Code Pro",
+        family: "Source Code Pro",
+    },
+    #[cfg(target_os = "macos")]
+    MonoFont {
+        label: "Menlo",
+        family: "Menlo",
+    },
+    #[cfg(target_os = "windows")]
+    MonoFont {
+        label: "Consolas",
+        family: "Consolas",
+    },
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    MonoFont {
+        label: "DejaVu Sans Mono",
+        family: "DejaVu Sans Mono",
+    },
+];
+
+/// The usual font of data.
+pub const MONO: &str = MONO_FONTS[0].family;
+
+/// Makes the fonts that come with Sail available.
+pub fn load_fonts(cx: &mut App) {
+    if let Err(error) = cx.text_system().add_fonts(crate::assets::fonts()) {
+        eprintln!("cannot load the fonts of Sail: {error}");
+    }
+}
+
+/// The font of data in use, its size and the advance of one of its characters.
+struct Mono {
+    font: SharedString,
+    size: f32,
+    advance: f32,
+}
+
+static MONO_IN_USE: RwLock<Mono> = RwLock::new(Mono {
+    font: SharedString::new_static(MONO),
+    size: MONO_SIZE,
+    advance: 7.25,
+});
+
+fn mono_in_use() -> RwLockReadGuard<'static, Mono> {
+    MONO_IN_USE.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The font of everything but the chrome of the interface: names, values, YAML, logs and shells.
+pub fn mono() -> SharedString {
+    mono_in_use().font.clone()
+}
+
+/// The size of [`mono`], at a zoom of 1.
+pub fn mono_size() -> f32 {
+    mono_in_use().size
+}
+
+/// The advance of one character of [`mono`], at a zoom of 1.
+pub fn mono_advance() -> f32 {
+    mono_in_use().advance
+}
+
+/// How much bigger lines of [`mono`] are than at its usual size.
+pub fn mono_scale() -> f32 {
+    mono_size() / MONO_SIZE
+}
+
+/// Uses the font of data that the settings say.
+pub fn apply_mono(cx: &mut App) {
+    let size = settings::mono_size(cx)
+        .unwrap_or(MONO_SIZE)
+        .clamp(*MONO_SIZES.start(), *MONO_SIZES.end());
+    let chosen = settings::mono_font(cx);
+    let known = MONO_FONTS
+        .iter()
+        .find(|it| chosen.as_deref() == Some(it.family));
+    let font = SharedString::new_static(known.map_or(MONO, |it| it.family));
+    let text = cx.text_system();
+    let id = text.resolve_font(&gpui::font(font.clone()));
+    let advance = text.ch_advance(id, px(size)).map_or(size * 0.6, f32::from);
+    let mono = Mono {
+        font,
+        size,
+        advance,
+    };
+    *MONO_IN_USE.write().unwrap_or_else(PoisonError::into_inner) = mono;
+    cx.refresh_windows();
+}
 
 #[cfg(test)]
 mod tests {

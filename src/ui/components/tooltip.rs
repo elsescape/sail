@@ -41,7 +41,7 @@ impl Render for Tooltip {
                 .when(!self.keys.is_empty(), |tooltip| {
                     tooltip.child(
                         div()
-                            .font_family(theme::MONO)
+                            .font_family(theme::mono())
                             .text_color(rgb(theme::colors().muted))
                             .child(self.keys.clone()),
                     )

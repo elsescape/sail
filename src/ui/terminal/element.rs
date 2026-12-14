@@ -217,7 +217,7 @@ fn cell_size(window: &Window) -> Size<Pixels> {
     let font = text.resolve_font(&style.font());
     let width = text
         .ch_advance(font, font_size)
-        .unwrap_or(font_size * (theme::MONO_ADVANCE / theme::MONO_SIZE));
+        .unwrap_or(font_size * (theme::mono_advance() / theme::mono_size()));
     // Whole pixels, so that there are no gaps between the backgrounds of lines.
     size(width, window.line_height().round())
 }

@@ -6,6 +6,25 @@ use gpui::{AssetSource, Result, SharedString};
 
 pub struct Assets;
 
+/// The fonts that come with Sail, in every style that it draws text in.
+pub fn fonts() -> Vec<Cow<'static, [u8]>> {
+    macro_rules! fonts {
+        ($($file:literal)*) => {
+            vec![$(Cow::Borrowed(&include_bytes!(concat!("../assets/fonts/", $file))[..]),)*]
+        };
+    }
+    fonts! {
+        "JetBrainsMonoNL-Regular.ttf"
+        "JetBrainsMonoNL-Bold.ttf"
+        "JetBrainsMonoNL-Italic.ttf"
+        "JetBrainsMonoNL-BoldItalic.ttf"
+        "SourceCodePro-Regular.ttf"
+        "SourceCodePro-Bold.ttf"
+        "SourceCodePro-It.ttf"
+        "SourceCodePro-BoldIt.ttf"
+    }
+}
+
 macro_rules! icons {
     ($($variant:ident $name:literal)*) => {
         /// An icon from [Lucide](https://lucide.dev).

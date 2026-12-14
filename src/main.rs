@@ -24,6 +24,8 @@ fn main() {
             settings::init(cx);
             k8s::kubeconfig::set_added(settings::kubeconfigs(cx));
             ui::apply_theme(cx);
+            ui::load_fonts(cx);
+            ui::apply_mono(cx);
             update::init(cx);
             ui::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());

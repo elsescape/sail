@@ -248,7 +248,7 @@ pub(super) fn key_cap(label: String) -> impl IntoElement {
         .rounded_sm()
         .bg(rgb(theme::colors().border))
         .text_color(rgb(theme::colors().text))
-        .font_family(theme::MONO)
+        .font_family(theme::mono())
         .child(label)
 }
 

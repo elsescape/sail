@@ -34,7 +34,9 @@ use super::{
 };
 
 pub const KEY_CONTEXT: &str = "Terminal";
-const LINE_HEIGHT: f32 = 16.0;
+fn line_height() -> f32 {
+    16.0 * theme::mono_scale()
+}
 /// A shell that ends this soon after the user types something was most likely told to.
 const EXIT_TIME: Duration = Duration::from_secs(2);
 
@@ -302,9 +304,9 @@ impl Render for Terminal {
             .flex()
             .flex_col()
             .cursor_text()
-            .font_family(theme::MONO)
-            .text_size(theme::scaled(theme::MONO_SIZE))
-            .line_height(theme::scaled(LINE_HEIGHT))
+            .font_family(theme::mono())
+            .text_size(theme::scaled(theme::mono_size()))
+            .line_height(theme::scaled(line_height()))
             .on_key_down(cx.listener(Self::key_down))
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))

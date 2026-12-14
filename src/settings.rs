@@ -106,6 +106,12 @@ struct Saved {
     check_for_updates: Option<bool>,
     #[serde(default, skip_serializing_if = "is_default")]
     theme: ThemeChoice,
+    /// The font of data, if not the usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mono_font: Option<String>,
+    /// Its size at a zoom of 1, if not the usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mono_size: Option<f32>,
     /// Whether clusters may only be changed once the user allows it; yes unless it says no.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     open_read_only: Option<bool>,
@@ -224,6 +230,26 @@ pub fn set_kubeconfigs(kubeconfigs: Vec<PathBuf>, cx: &mut App) {
     save_later(cx);
 }
 
+/// The font of data that the user chose, if any.
+pub fn mono_font(cx: &App) -> Option<String> {
+    cx.try_global::<Settings>()
+        .and_then(|settings| settings.saved.mono_font.clone())
+}
+
+/// Its size that the user chose, if any.
+pub fn mono_size(cx: &App) -> Option<f32> {
+    cx.try_global::<Settings>()
+        .and_then(|settings| settings.saved.mono_size)
+}
+
+/// Chooses the font of data and its size; `None` for the usual ones.
+pub fn set_mono_font(font: Option<String>, size: Option<f32>, cx: &mut App) {
+    let saved = &mut cx.default_global::<Settings>().saved;
+    saved.mono_font = font;
+    saved.mono_size = size;
+    save_later(cx);
+}
+
 pub fn theme(cx: &App) -> ThemeChoice {
     cx.try_global::<Settings>()
         .map(|settings| settings.saved.theme)
@@ -332,6 +358,8 @@ fn load(path: &Path) -> Saved {
         windows: windows.filter_map(part).collect(),
         check_for_updates: saved["check_for_updates"].as_bool(),
         theme: part(&saved["theme"]).unwrap_or_default(),
+        mono_font: part(&saved["mono_font"]),
+        mono_size: part(&saved["mono_size"]),
         open_read_only: saved["open_read_only"].as_bool(),
         kubeconfigs: part(&saved["kubeconfigs"]).unwrap_or_default(),
         writable: part(&saved["writable"]).unwrap_or_default(),
@@ -419,6 +447,7 @@ mod tests {
             set_opens_read_only(false, cx);
             set_kubeconfigs(vec!["/clusters".into()], cx);
             set_always_writable("dev", true, cx);
+            set_mono_font(Some("SF Mono".into()), Some(13.), cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -430,6 +459,8 @@ mod tests {
         assert_eq!(saved.open_read_only, Some(false));
         assert_eq!(saved.kubeconfigs, [PathBuf::from("/clusters")]);
         assert!(saved.writable.contains("dev"));
+        assert_eq!(saved.mono_font.as_deref(), Some("SF Mono"));
+        assert_eq!(saved.mono_size, Some(13.));
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

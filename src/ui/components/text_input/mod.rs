@@ -201,7 +201,7 @@ impl Render for TextInput {
             .cursor(CursorStyle::IBeam)
             .w_full()
             // What is typed is mostly names, selectors and text from logs.
-            .font_family(theme::MONO)
+            .font_family(theme::mono())
             .on_action(cx.listener(Self::backspace))
             .on_action(cx.listener(Self::delete))
             .on_action(cx.listener(Self::delete_word))

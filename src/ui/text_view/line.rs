@@ -17,7 +17,9 @@ use crate::{
     ui::{components::icon, theme},
 };
 
-pub const LINE_HEIGHT: f32 = 18.0;
+pub fn line_height() -> f32 {
+    18.0 * theme::mono_scale()
+}
 /// How many digits of line numbers there is always room for.
 const MIN_DIGITS: u32 = 2;
 /// Longer lines are cut when shown, as shaping them would stall the frame.
@@ -153,7 +155,7 @@ impl TextView {
         div()
             .id(row_ix)
             .relative()
-            .h(theme::scaled(LINE_HEIGHT))
+            .h(theme::scaled(line_height()))
             .min_w_full()
             .pl(theme::scaled(self.gutter()))
             .pr(theme::scaled(theme::GUTTER))
@@ -210,7 +212,7 @@ impl TextView {
             return theme::GUTTER;
         }
         let digits = (self.lines.len().max(1).ilog10() + 1).max(MIN_DIGITS);
-        theme::GUTTER + digits as f32 * theme::MONO_ADVANCE + theme::GUTTER
+        theme::GUTTER + digits as f32 * theme::mono_advance() + theme::GUTTER
     }
 
     /// What is before a line: its number, and the arrow that folds it.

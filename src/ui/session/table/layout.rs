@@ -22,7 +22,7 @@ pub fn column_widths(table: &Table) -> Vec<f32> {
             let chars = widest
                 .max(column.name.chars().count() + SORT_ARROW_CHARS)
                 .min(MAX_COLUMN_CHARS);
-            chars as f32 * theme::MONO_ADVANCE + CELL_PADDING
+            chars as f32 * theme::mono_advance() + CELL_PADDING
         })
         .collect()
 }

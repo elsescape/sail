@@ -7,7 +7,7 @@ use gpui::{
     Subscription, Window, div, point, prelude::*, px, rgb,
 };
 
-use super::{Syntax, TextView, line::LINE_HEIGHT};
+use super::{Syntax, TextView, line::line_height};
 use crate::{
     assets::Icon,
     settings,
@@ -207,7 +207,7 @@ impl TextView {
         let zoom = settings::layout(cx).zoom;
         let x = |offset: usize| {
             let columns = self.lines[line][..offset].chars().count();
-            (columns as f32 * theme::MONO_ADVANCE + self.gutter()) * zoom
+            (columns as f32 * theme::mono_advance() + self.gutter()) * zoom
         };
         // What covers the start of the lines.
         let covered = if self.numbered {
@@ -244,7 +244,7 @@ impl TextView {
     /// The row at the top of the screen.
     pub(super) fn first_on_screen(&self, cx: &gpui::App) -> usize {
         let scrolled = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
-        (scrolled / (LINE_HEIGHT * settings::layout(cx).zoom)) as usize
+        (scrolled / (line_height() * settings::layout(cx).zoom)) as usize
     }
 
     pub(super) fn render_search(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {

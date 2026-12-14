@@ -47,8 +47,8 @@ impl Detail {
                 .gap_2()
                 .border_t_1()
                 .border_color(rgb(theme::colors().border))
-                .font_family(theme::MONO)
-                .text_size(theme::scaled(theme::MONO_SIZE))
+                .font_family(theme::mono())
+                .text_size(theme::scaled(theme::mono_size()))
                 .child(
                     div()
                         .flex()

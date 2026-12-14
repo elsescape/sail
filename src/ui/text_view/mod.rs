@@ -19,7 +19,7 @@ use gpui::{
 use self::{
     editing::Editing,
     folds::Folds,
-    line::{LINE_HEIGHT, display_line, wrap},
+    line::{display_line, line_height, wrap},
     search::Search,
     selection::{Position, Selection},
 };
@@ -199,7 +199,7 @@ impl TextView {
     pub fn is_at_end(&self) -> bool {
         let list = &self.scroll.0.borrow().base_handle;
         let below = list.max_offset().y + list.offset().y;
-        !self.selecting && (self.going_to_end || below <= px(LINE_HEIGHT))
+        !self.selecting && (self.going_to_end || below <= px(line_height()))
     }
 
     /// Returns how many lines were dropped.
@@ -350,7 +350,7 @@ impl TextView {
 
     fn columns_in(&self, width: Pixels) -> usize {
         let room = f32::from(width) - self.gutter() - theme::GUTTER;
-        (room / theme::MONO_ADVANCE).floor().max(1.) as usize
+        (room / theme::mono_advance()).floor().max(1.) as usize
     }
 
     /// The row that a place in the text is in.
@@ -421,7 +421,7 @@ impl TextView {
     pub fn scroll_by(&self, lines: isize, cx: &App) {
         let list = &self.scroll.0.borrow().base_handle;
         let mut offset = list.offset();
-        let distance = LINE_HEIGHT * settings::layout(cx).zoom * lines as f32;
+        let distance = line_height() * settings::layout(cx).zoom * lines as f32;
         offset.y = (offset.y - px(distance)).clamp(-list.max_offset().y, px(0.));
         list.set_offset(offset);
     }
@@ -572,7 +572,7 @@ mod tests {
             view.start(cx);
             view.append("abcdef\nxy\n", cx);
             // Room for four characters.
-            let width = theme::GUTTER * 2. + theme::MONO_ADVANCE * 4.5;
+            let width = theme::GUTTER * 2. + theme::mono_advance() * 4.5;
             view.fit_to(px(width), cx);
             assert_eq!(view.rows.len(), 2);
 
