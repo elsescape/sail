@@ -94,8 +94,8 @@ impl Session {
             title: "Allow changes to this cluster?".into(),
             facts: vec![("Cluster", self.context.clone().into())],
             warning: Some(
-                "It is read-only. Allowed, every tab of it can change it, until Sail quits or \
-                 always."
+                "It is read-only. Once allowed, every tab of it can change it: until Sail quits, \
+                 or from now on."
                     .into(),
             ),
             confirm: "Allow until Sail quits".into(),
