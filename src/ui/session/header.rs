@@ -7,8 +7,8 @@ use crate::{
     assets::Icon,
     ui::{
         commands::{
-            AllNamespaces, OpenFavoriteNamespace, SwitchContext, SwitchNamespace, ToggleDetail,
-            ToggleExplorer, ToggleReadOnly,
+            AllNamespaces, OpenFavoriteNamespace, OpenTerminal, SwitchContext, SwitchNamespace,
+            ToggleDetail, ToggleExplorer, ToggleReadOnly,
         },
         components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
@@ -207,6 +207,13 @@ impl Session {
                     .child(status)
             }))
             .child(self.render_access(cx))
+            // Beside what says the cluster failed, as logging in again is what it is most for.
+            .child(toggle(
+                "open-terminal",
+                Icon::Terminal,
+                ("Open terminal", "⌃~"),
+                OpenTerminal.boxed_clone(),
+            ))
             .child(toggle(
                 "toggle-detail",
                 Icon::PanelRight,

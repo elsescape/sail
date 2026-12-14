@@ -142,14 +142,6 @@ impl Session {
             .children(manifests)
             .children(shells)
             .children(forwards);
-        // Always there, as it is what to reach for once the cluster asks to log in again.
-        let terminal = icon_button("open-terminal", Icon::Terminal, theme::colors().muted)
-            .tooltip(tooltip("Open terminal", "⌃~"))
-            .on_click(cx.listener(|this, _, window, cx| {
-                cx.stop_propagation();
-                this.open_local_terminal(window, cx);
-                this.pin_bottom();
-            }));
         let Some(visible) = visible else {
             return bar
                 .border_t_1()
@@ -157,7 +149,6 @@ impl Session {
                 .hover(|bar| bar.bg(rgb(theme::colors().hover)))
                 .on_click(cx.listener(|this, _, window, cx| this.reopen_bottom(window, cx)))
                 .child(div().flex_1())
-                .child(terminal)
                 .child(icon(Icon::ChevronUp, theme::colors().muted).mr_1());
         };
         let title = match visible {
@@ -206,7 +197,6 @@ impl Session {
             .children(buttons)
             .children(fold)
             .children(copy)
-            .child(terminal)
             .child(zoom_button(self.has_zoomed_bottom()).on_click(cx.listener(
                 |this, _, window, cx| {
                     cx.stop_propagation();
