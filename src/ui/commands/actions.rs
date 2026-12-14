@@ -8,6 +8,7 @@ actions!(
         Quit,
         ShowCommands,
         ShowShortcuts,
+        ShowPreferences,
         NewTab,
         DuplicateTab,
         CloseTab,

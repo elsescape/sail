@@ -146,6 +146,22 @@ pub fn checks_for_updates(cx: &App) -> bool {
         .is_none_or(|settings| settings.saved.check_for_updates != Some(false))
 }
 
+pub fn set_checks_for_updates(checks: bool, cx: &mut App) {
+    // Only a no is written down, so that the default can still change.
+    cx.default_global::<Settings>().saved.check_for_updates = (!checks).then_some(false);
+    save_later(cx);
+}
+
+/// Gives the panes the sizes they had at first, at the same zoom.
+pub fn reset_pane_sizes(cx: &mut App) {
+    update_layout(cx, |layout| {
+        *layout = Layout {
+            zoom: layout.zoom,
+            ..Layout::default()
+        };
+    });
+}
+
 /// The namespaces that were used before in a context.
 pub fn namespaces(context: &str, cx: &App) -> Vec<String> {
     cx.try_global::<Settings>()
@@ -307,17 +323,34 @@ mod tests {
                 remember_window(id, window, cx);
             }
             forget_window(3, cx);
+            assert!(checks_for_updates(cx));
+            set_checks_for_updates(false, cx);
+            assert!(!checks_for_updates(cx));
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
         let saved = load(&path);
         assert_eq!(saved.layout, layout);
         assert_eq!(saved.namespaces["dev"], ["web"]);
+        assert_eq!(saved.check_for_updates, Some(false));
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);
         let view = saved.windows[0].tabs[0].view.as_ref().unwrap();
         assert_eq!(view.resource, crate::k8s::CATALOG[1].resource());
+
+        cx.update(|cx| {
+            set_checks_for_updates(true, cx);
+            reset_pane_sizes(cx);
+            let reset = Layout {
+                zoom: 1.2,
+                ..Layout::default()
+            };
+            assert_eq!(super::layout(cx), reset);
+        });
+        cx.executor().advance_clock(SAVE_DELAY);
+        cx.run_until_parked();
+        assert_eq!(load(&path).check_for_updates, None);
 
         fs::write(&path, r#"{"right_width": 640.0, "zoom": 0, "unknown": 1}"#).unwrap();
         assert_eq!(load(&path).layout.right_width, 640.0);

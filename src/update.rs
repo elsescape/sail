@@ -3,7 +3,7 @@
 use std::{process::Stdio, time::Duration};
 
 use anyhow::{Context as _, Result, bail};
-use gpui::{App, Global};
+use gpui::{App, Global, Task};
 use serde::Deserialize;
 use tokio::process::Command;
 
@@ -32,6 +32,8 @@ pub struct Release {
 #[derive(Default)]
 struct Update {
     newer: Option<Release>,
+    /// Looks now and then, while it is there.
+    _checking: Option<Task<()>>,
 }
 
 impl Global for Update {}
@@ -39,10 +41,23 @@ impl Global for Update {}
 /// Looks for a newer release now and then, unless the settings say not to.
 pub fn init(cx: &mut App) {
     cx.set_global(Update::default());
-    if RELEASE.is_none() || !settings::checks_for_updates(cx) {
+    follow_settings(cx);
+}
+
+/// Starts or stops looking for newer releases, as the settings now say.
+pub fn follow_settings(cx: &mut App) {
+    let checks = RELEASE.is_some() && settings::checks_for_updates(cx);
+    let update = cx.default_global::<Update>();
+    if checks == update._checking.is_some() {
         return;
     }
-    cx.spawn(async move |cx| {
+    if !checks {
+        // Dropping the task stops it.
+        *update = Update::default();
+        cx.refresh_windows();
+        return;
+    }
+    let checking = cx.spawn(async move |cx| {
         let mut delay = FIRST_CHECK;
         loop {
             cx.background_executor().timer(delay).await;
@@ -58,8 +73,8 @@ pub fn init(cx: &mut App) {
                 });
             }
         }
-    })
-    .detach();
+    });
+    cx.default_global::<Update>()._checking = Some(checking);
 }
 
 /// The release that is newer than this one, once one is known.

@@ -15,6 +15,8 @@ pub const WORKSPACE_CONTEXT: &str = "Workspace";
 pub const SESSION_CONTEXT: &str = "Session";
 /// Added while the details or the bottom pane are focused, where some keys mean something else.
 pub const TEXT_CONTEXT: &str = "TextPane";
+/// The preferences panel.
+pub const PREFERENCES_CONTEXT: &str = "Preferences";
 /// Added while the logs are focused.
 pub const LOGS_CONTEXT: &str = "LogsPane";
 
@@ -142,6 +144,7 @@ pub fn commands() -> Vec<Command> {
             app("Show keyboard shortcuts", &["cmd-/"], ShowShortcuts),
             // Only where it is not typed.
             unlisted(session("Show keyboard shortcuts", &["?"], ShowShortcuts)),
+            app("Settings…", &["cmd-,"], ShowPreferences),
             app("New tab…", &["cmd-t"], NewTab),
             session("Duplicate tab", &["cmd-d"], DuplicateTab),
             session("Close tab", &["cmd-w"], CloseTab),

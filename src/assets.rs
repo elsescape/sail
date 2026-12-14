@@ -81,6 +81,7 @@ icons! {
     Sailboat "sailboat"
     Search "search"
     Server "server"
+    Settings "settings"
     Split "split"
     Terminal "terminal"
     Trash "trash-2"

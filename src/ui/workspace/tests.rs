@@ -59,6 +59,15 @@ fn popups_open_run_commands_and_return_focus(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn preferences_open_and_close(cx: &mut TestAppContext) {
+    let (workspace, cx) = open(&["sail-test-a"], cx);
+    cx.simulate_keystrokes("cmd-,");
+    assert!(has_popup(&workspace, cx));
+    cx.simulate_keystrokes("escape");
+    assert!(!has_popup(&workspace, cx));
+}
+
+#[gpui::test]
 fn modified_shortcuts_work_while_filtering(cx: &mut TestAppContext) {
     let (workspace, cx) = open(&["sail-test-a", "sail-test-b"], cx);
     cx.simulate_keystrokes("/");

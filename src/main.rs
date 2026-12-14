@@ -3,7 +3,7 @@ use gpui_platform::application;
 use sail::{
     assets::Assets,
     settings,
-    ui::{self, Quit},
+    ui::{self, Quit, ShowPreferences},
     update,
 };
 
@@ -27,7 +27,12 @@ fn main() {
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.set_menus([Menu {
                 name: "Sail".into(),
-                items: vec![MenuItem::action("Quit Sail", Quit)],
+                items: vec![
+                    // macOS calls it Settings… whatever it is named here.
+                    MenuItem::action("Settings…", ShowPreferences),
+                    MenuItem::separator(),
+                    MenuItem::action("Quit Sail", Quit),
+                ],
                 disabled: false,
             }]);
 

@@ -12,5 +12,5 @@ mod text_view;
 mod theme;
 mod workspace;
 
-pub use commands::{Quit, bind_keys};
+pub use commands::{Quit, ShowPreferences, bind_keys};
 pub use workspace::{Workspace, ask_before_quitting, open_window, restore_windows, titlebar};

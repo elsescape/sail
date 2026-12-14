@@ -62,6 +62,7 @@ pub fn bind_keys(cx: &mut App) {
 
     cx.bind_keys([
         KeyBinding::new("escape", Cancel, Some(text_view::EDITOR_CONTEXT)),
+        KeyBinding::new("escape", Cancel, Some(PREFERENCES_CONTEXT)),
         KeyBinding::new("shift-enter", FindPrevious, Some(text_view::SEARCH_CONTEXT)),
     ]);
 }

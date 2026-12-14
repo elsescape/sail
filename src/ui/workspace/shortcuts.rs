@@ -259,7 +259,7 @@ impl Shortcuts {
     }
 }
 
-fn key_cap(label: String) -> impl IntoElement {
+pub(super) fn key_cap(label: String) -> impl IntoElement {
     div()
         .h(theme::scaled(20.))
         .min_w(theme::scaled(20.))

@@ -3,6 +3,7 @@
 mod displays;
 mod menus;
 mod popups;
+mod preferences;
 mod quitting;
 mod restoring;
 mod shortcuts;
@@ -129,6 +130,9 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| {
                 this.show_shortcuts(window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &ShowPreferences, window, cx| {
+                this.show_preferences(window, cx);
             }))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| {
                 this.pick_context(true, window, cx);
