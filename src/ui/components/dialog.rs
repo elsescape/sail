@@ -12,7 +12,7 @@ use super::{
 };
 use crate::{assets::Icon, diff::DiffLine, ui::theme};
 
-actions!(dialog, [NextButton]);
+actions!(dialog, [NextButton, PreviousButton]);
 
 const KEY_CONTEXT: &str = "Dialog";
 
@@ -22,8 +22,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("enter", Confirm, context),
         KeyBinding::new("escape", Cancel, context),
         KeyBinding::new("tab", NextButton, context),
-        KeyBinding::new("shift-tab", NextButton, context),
-        KeyBinding::new("left", NextButton, context),
+        KeyBinding::new("shift-tab", PreviousButton, context),
+        KeyBinding::new("left", PreviousButton, context),
         KeyBinding::new("right", NextButton, context),
     ]);
 }
@@ -40,15 +40,27 @@ pub struct DialogText {
 pub enum DialogEvent {
     /// The user agreed, having typed this if the dialog has an input.
     Confirmed(String),
+    /// The user chose the other way to agree.
+    ConfirmedAlternative,
     Dismissed,
+}
+
+/// The buttons, in their order.
+#[derive(Clone, Copy, PartialEq)]
+enum Choice {
+    Cancel,
+    Confirm,
+    Alternative,
 }
 
 pub struct Dialog {
     focus_handle: FocusHandle,
     text: DialogText,
     input: Option<Entity<TextInput>>,
-    /// Whether enter agrees instead of cancelling.
-    confirm_selected: bool,
+    /// What enter chooses.
+    selected: Choice,
+    /// Another way to agree, on a button of its own.
+    alternative: Option<SharedString>,
     /// What sets the tone: red unless the question is harmless.
     look: (Icon, u32),
     /// How some text would change.
@@ -64,7 +76,8 @@ impl Dialog {
             focus_handle: cx.focus_handle(),
             text,
             input: None,
-            confirm_selected: false,
+            selected: Choice::Cancel,
+            alternative: None,
             look: (Icon::Alert, theme::colors().red),
             diff: Vec::new(),
         };
@@ -83,14 +96,21 @@ impl Dialog {
         let input = cx.new(|cx| TextInput::new(placeholder, cx));
         window.focus(&input.focus_handle(cx), cx);
         self.input = Some(input);
-        self.confirm_selected = true;
+        self.selected = Choice::Confirm;
         self
     }
 
     /// Makes enter agree, for what the user just asked for in so many words.
     #[must_use]
     pub fn with_confirm_selected(mut self) -> Self {
-        self.confirm_selected = true;
+        self.selected = Choice::Confirm;
+        self
+    }
+
+    /// Offers another way to agree, after the usual one.
+    #[must_use]
+    pub fn with_alternative(mut self, label: impl Into<SharedString>) -> Self {
+        self.alternative = Some(label.into());
         self
     }
 
@@ -133,10 +153,10 @@ impl Dialog {
     }
 
     fn confirm(&mut self, _: &Confirm, _: &mut Window, cx: &mut Context<Self>) {
-        if self.confirm_selected {
-            self.agree(cx);
-        } else {
-            cx.emit(DialogEvent::Dismissed);
+        match self.selected {
+            Choice::Cancel => cx.emit(DialogEvent::Dismissed),
+            Choice::Confirm => self.agree(cx),
+            Choice::Alternative => cx.emit(DialogEvent::ConfirmedAlternative),
         }
     }
 
@@ -144,9 +164,26 @@ impl Dialog {
         cx.emit(DialogEvent::Dismissed);
     }
 
-    fn next_button(&mut self, _: &NextButton, _: &mut Window, cx: &mut Context<Self>) {
-        self.confirm_selected = !self.confirm_selected;
+    fn choices(&self) -> Vec<Choice> {
+        let mut choices = vec![Choice::Cancel, Choice::Confirm];
+        choices.extend(self.alternative.as_ref().map(|_| Choice::Alternative));
+        choices
+    }
+
+    fn move_selection(&mut self, by: usize, cx: &mut Context<Self>) {
+        let choices = self.choices();
+        let at = choices.iter().position(|it| *it == self.selected);
+        let at = at.unwrap_or_default();
+        self.selected = choices[(at + by) % choices.len()];
         cx.notify();
+    }
+
+    fn next_button(&mut self, _: &NextButton, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_selection(1, cx);
+    }
+
+    fn previous_button(&mut self, _: &PreviousButton, _: &mut Window, cx: &mut Context<Self>) {
+        self.move_selection(self.choices().len() - 1, cx);
     }
 
     fn render_diff(&self) -> Option<impl IntoElement + use<>> {
@@ -232,7 +269,7 @@ impl Dialog {
                 button(
                     "cancel",
                     "Cancel".into(),
-                    !self.confirm_selected,
+                    self.selected == Choice::Cancel,
                     theme::colors().text,
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismissed))),
@@ -241,11 +278,20 @@ impl Dialog {
                 button(
                     "confirm",
                     self.text.confirm.clone(),
-                    self.confirm_selected,
+                    self.selected == Choice::Confirm,
                     self.look.1,
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.agree(cx))),
             )
+            .children(self.alternative.clone().map(|label| {
+                button(
+                    "alternative",
+                    label,
+                    self.selected == Choice::Alternative,
+                    self.look.1,
+                )
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::ConfirmedAlternative)))
+            }))
     }
 }
 
@@ -339,6 +385,7 @@ impl Render for Dialog {
             .pt(theme::scaled(120.))
             .on_action(cx.listener(Self::confirm))
             .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::previous_button))
             .on_action(cx.listener(Self::next_button))
             // Not any click outside the panel, as that could be in a popup above the dialog.
             .on_mouse_down(
@@ -362,6 +409,7 @@ mod tests {
     /// Opens a dialog, and collects what the user typed or `None` if they cancelled.
     fn open(
         with_input: bool,
+        alternative: bool,
         cx: &mut TestAppContext,
     ) -> (Rc<RefCell<Vec<Option<String>>>>, &mut VisualTestContext) {
         cx.update(|cx| {
@@ -376,7 +424,10 @@ mod tests {
                 warning: None,
                 confirm: "Yes".into(),
             };
-            let dialog = Dialog::new(text, window, cx);
+            let mut dialog = Dialog::new(text, window, cx);
+            if alternative {
+                dialog = dialog.with_alternative("Always");
+            }
             if with_input {
                 dialog.with_input("", window, cx)
             } else {
@@ -389,6 +440,7 @@ mod tests {
             cx.subscribe(&dialog, move |_, event, _| {
                 log.borrow_mut().push(match event {
                     DialogEvent::Confirmed(typed) => Some(typed.clone()),
+                    DialogEvent::ConfirmedAlternative => Some("always".into()),
                     DialogEvent::Dismissed => None,
                 });
             })
@@ -399,16 +451,25 @@ mod tests {
 
     #[gpui::test]
     fn enter_cancels_unless_the_other_button_is_chosen(cx: &mut TestAppContext) {
-        let (answers, cx) = open(false, cx);
+        let (answers, cx) = open(false, false, cx);
         cx.simulate_keystrokes("enter escape tab enter tab enter");
         assert_eq!(*answers.borrow(), [None, None, Some(String::new()), None]);
     }
 
     #[gpui::test]
     fn enter_confirms_what_was_typed(cx: &mut TestAppContext) {
-        let (answers, cx) = open(true, cx);
+        let (answers, cx) = open(true, false, cx);
         cx.simulate_input("3");
         cx.simulate_keystrokes("enter escape tab enter");
         assert_eq!(*answers.borrow(), [Some("3".to_string()), None, None]);
+    }
+
+    #[gpui::test]
+    fn arrows_reach_the_alternative(cx: &mut TestAppContext) {
+        let (answers, cx) = open(false, true, cx);
+        // Left of cancel is the last button, and right of it the first again.
+        cx.simulate_keystrokes("enter left enter right enter right enter");
+        let always = Some("always".to_string());
+        assert_eq!(*answers.borrow(), [None, always, None, Some(String::new())]);
     }
 }

@@ -294,7 +294,9 @@ impl Session {
         }
         let subject = self.question.take().map(|question| question.subject);
         window.focus(&self.focus_handle(cx), cx);
-        if let (DialogEvent::Confirmed(_), Some(subject)) = (event, subject) {
+        let always = matches!(event, DialogEvent::ConfirmedAlternative);
+        let agreed = always || matches!(event, DialogEvent::Confirmed(_));
+        if let (true, Some(subject)) = (agreed, subject) {
             match subject {
                 Subject::Change {
                     cluster,
@@ -307,7 +309,7 @@ impl Session {
                         self.forward(&cluster, &object, ports, cx);
                     }
                 }
-                Subject::AllowChanges(write) => self.allow_changes(write, window, cx),
+                Subject::AllowChanges(write) => self.allow_changes(write, always, window, cx),
                 Subject::Discard => self.close_editor(window, cx),
                 Subject::Close => cx.emit(CloseConfirmed),
             }

@@ -25,6 +25,7 @@ mod table;
 
 #[cfg(test)]
 pub(crate) use access::is_read_only;
+pub(crate) use access::set_read_only;
 
 pub use self::{closing::CloseConfirmed, hints::Hint};
 

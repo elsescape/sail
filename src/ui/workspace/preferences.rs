@@ -17,6 +17,7 @@ use crate::{
     assets::Icon,
     k8s::kubeconfig,
     settings::{self, ThemeChoice},
+    ui::session::set_read_only,
     ui::{
         commands::*,
         components::{icon, icon_button, nav_row, tooltip},
@@ -227,7 +228,9 @@ impl Preferences {
                 self.render_pane_sizes(cx),
             ]),
             Page::Clusters => {
-                let mut rows = vec![self.render_read_only(cx), page_heading("Kubeconfig")];
+                let mut rows = vec![self.render_read_only(cx)];
+                rows.extend(self.render_writable(cx));
+                rows.push(page_heading("Kubeconfig"));
                 rows.extend(self.render_kubeconfigs(cx));
                 settings(rows)
             }
@@ -333,6 +336,30 @@ impl Preferences {
             "Every kubeconfig right in a folder is read; contexts from all of them are listed together",
             add.into_any_element(),
         ));
+        rows
+    }
+
+    /// The clusters that the user always lets Sail change.
+    fn render_writable(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let contexts = settings::writable_contexts(cx);
+        if contexts.is_empty() || !settings::opens_read_only(cx) {
+            return Vec::new();
+        }
+        let mut rows = vec![page_heading("Always allowed")];
+        for (ix, context) in contexts.into_iter().enumerate() {
+            let forget = context.clone();
+            let remove = icon_button(("forget-writable", ix), Icon::Close, theme::colors().muted)
+                .tooltip(tooltip("Make it read-only, and ask before changing it", ""))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    settings::set_always_writable(&forget, false, cx);
+                    set_read_only(&forget, true, cx);
+                }));
+            rows.push(row(
+                mono(context),
+                "Opens with changes allowed",
+                remove.into_any_element(),
+            ));
+        }
         rows
     }
 

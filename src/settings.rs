@@ -1,7 +1,7 @@
 //! What Sail remembers between launches.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     env, fs, io,
     path::{Path, PathBuf},
     time::Duration,
@@ -112,6 +112,9 @@ struct Saved {
     /// Files and folders of kubeconfigs, besides those of `KUBECONFIG`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     kubeconfigs: Vec<PathBuf>,
+    /// Contexts that the user always lets Sail change, even when clusters open read-only.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    writable: BTreeSet<String>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -184,6 +187,28 @@ pub fn opens_read_only(cx: &App) -> bool {
 pub fn set_opens_read_only(read_only: bool, cx: &mut App) {
     // Only a no is written down, as with updates.
     cx.default_global::<Settings>().saved.open_read_only = (!read_only).then_some(false);
+    save_later(cx);
+}
+
+/// The contexts that the user always lets Sail change.
+pub fn writable_contexts(cx: &App) -> BTreeSet<String> {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.writable.clone())
+        .unwrap_or_default()
+}
+
+pub fn is_always_writable(context: &str, cx: &App) -> bool {
+    cx.try_global::<Settings>()
+        .is_some_and(|settings| settings.saved.writable.contains(context))
+}
+
+pub fn set_always_writable(context: &str, writable: bool, cx: &mut App) {
+    let contexts = &mut cx.default_global::<Settings>().saved.writable;
+    if writable {
+        contexts.insert(context.to_string());
+    } else {
+        contexts.remove(context);
+    }
     save_later(cx);
 }
 
@@ -309,6 +334,7 @@ fn load(path: &Path) -> Saved {
         theme: part(&saved["theme"]).unwrap_or_default(),
         open_read_only: saved["open_read_only"].as_bool(),
         kubeconfigs: part(&saved["kubeconfigs"]).unwrap_or_default(),
+        writable: part(&saved["writable"]).unwrap_or_default(),
     }
 }
 
@@ -392,6 +418,7 @@ mod tests {
             assert!(opens_read_only(cx));
             set_opens_read_only(false, cx);
             set_kubeconfigs(vec!["/clusters".into()], cx);
+            set_always_writable("dev", true, cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -402,6 +429,7 @@ mod tests {
         assert_eq!(saved.theme, ThemeChoice::Light);
         assert_eq!(saved.open_read_only, Some(false));
         assert_eq!(saved.kubeconfigs, [PathBuf::from("/clusters")]);
+        assert!(saved.writable.contains("dev"));
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// What the user chose for each context, until Sail quits; other contexts are as the settings
-/// say.
+/// say: those the user always allows may be changed, and others as clusters open.
 #[derive(Default)]
 struct ReadOnly(HashMap<String, bool>);
 
@@ -39,12 +39,12 @@ pub(super) enum Write {
 /// Whether `context` may not be changed now.
 pub fn is_read_only(context: &str, cx: &App) -> bool {
     let chosen = cx.try_global::<ReadOnly>().and_then(|it| it.0.get(context));
-    chosen
-        .copied()
-        .unwrap_or_else(|| settings::opens_read_only(cx))
+    chosen.copied().unwrap_or_else(|| {
+        settings::opens_read_only(cx) && !settings::is_always_writable(context, cx)
+    })
 }
 
-fn set_read_only(context: &str, read_only: bool, cx: &mut App) {
+pub fn set_read_only(context: &str, read_only: bool, cx: &mut App) {
     cx.default_global::<ReadOnly>()
         .0
         .insert(context.into(), read_only);
@@ -94,24 +94,32 @@ impl Session {
             title: "Allow changes to this cluster?".into(),
             facts: vec![("Cluster", self.context.clone().into())],
             warning: Some(
-                "It is read-only. Once allowed, every tab of it can change it until Sail quits."
+                "It is read-only. Allowed, every tab of it can change it, until Sail quits or \
+                 always."
                     .into(),
             ),
-            confirm: "Allow changes".into(),
+            confirm: "Allow until Sail quits".into(),
         };
         let dialog = |window: &mut Window, cx: &mut Context<Dialog>| {
-            Dialog::new(text, window, cx).with_look(Icon::LockOpen, theme::colors().orange)
+            Dialog::new(text, window, cx)
+                .with_look(Icon::LockOpen, theme::colors().orange)
+                .with_alternative("Always allow")
         };
         self.ask(Subject::AllowChanges(write), dialog, window, cx);
     }
 
-    /// Lets the cluster be changed, and goes on with what the user was about to do.
+    /// Lets the cluster be changed, from now on too if `always`, and goes on with what the user
+    /// was about to do.
     pub(super) fn allow_changes(
         &mut self,
         write: Option<Write>,
+        always: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if always {
+            settings::set_always_writable(&self.context, true, cx);
+        }
         set_read_only(&self.context, false, cx);
         match write {
             Some(Write::Change(change)) => self.ask_to_change(change, window, cx),
@@ -137,6 +145,12 @@ mod tests {
             assert!(is_read_only("prod", cx));
             set_read_only("dev", true, cx);
             assert!(is_read_only("dev", cx));
+            set_read_only("dev", false, cx);
+            settings::set_always_writable("dev", true, cx);
+            // Until Sail quits, then always.
+            cx.remove_global::<ReadOnly>();
+            assert!(!is_read_only("dev", cx));
+            assert!(is_read_only("prod", cx));
         });
     }
 }
