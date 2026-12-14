@@ -6,6 +6,7 @@ use gpui::{
 
 use super::{
     Pane, Session,
+    access::Write,
     bottom::{BottomSize, BottomState, BottomTab},
 };
 use crate::{
@@ -56,8 +57,14 @@ impl Session {
         }
     }
 
-    fn open_terminal(&mut self, is_attached: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let (Some(cluster), Some(object)) = (self.cluster(), self.selected_object()) else {
+    pub(super) fn open_terminal(
+        &mut self,
+        is_attached: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(cluster), Some(object)) = (self.cluster().cloned(), self.selected_object())
+        else {
             return;
         };
         let open = self.shells.iter().find(|shell| {
@@ -67,6 +74,12 @@ impl Session {
         });
         if let Some(shell) = open {
             self.show_shell(shell.terminal.entity_id(), window, cx);
+            return;
+        }
+        let write = Write::Shell {
+            attached: is_attached,
+        };
+        if !self.may_write(write, window, cx) {
             return;
         }
         let command = if is_attached {

@@ -1,5 +1,6 @@
 //! One tab: a connection to a cluster and what is being looked at.
 
+mod access;
 mod actions;
 mod bottom;
 mod bottom_bar;
@@ -21,6 +22,9 @@ mod rows;
 mod search;
 mod shells;
 mod table;
+
+#[cfg(test)]
+pub(crate) use access::is_read_only;
 
 pub use self::{closing::CloseConfirmed, hints::Hint};
 
@@ -276,7 +280,7 @@ impl Render for Session {
             .flex()
             .flex_col();
         Self::register_actions(root, cx)
-            .child(self.render_header())
+            .child(self.render_header(cx))
             .child(self.render_panes(filtering, window, cx))
             .children(
                 self.question

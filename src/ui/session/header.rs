@@ -1,6 +1,6 @@
 //! The line above the panes: which cluster and namespace are shown.
 
-use gpui::{Action, div, prelude::*, rgb};
+use gpui::{Action, App, div, prelude::*, rgb};
 
 use super::{Connection, Session};
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
     ui::{
         commands::{
             AllNamespaces, OpenFavoriteNamespace, SwitchContext, SwitchNamespace, ToggleDetail,
-            ToggleExplorer,
+            ToggleExplorer, ToggleReadOnly,
         },
         components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
@@ -65,7 +65,51 @@ impl Session {
             .when(self.view.resource.namespaced, |list| list.children(chips))
     }
 
-    pub(super) fn render_header(&self) -> impl IntoElement + use<> {
+    /// Whether the cluster may be changed, which also switches it.
+    fn render_access(&self, cx: &App) -> impl IntoElement + use<> {
+        let read_only = self.is_read_only(cx);
+        let (glyph, label, color, tip) = if read_only {
+            (
+                Icon::Lock,
+                "Read-only",
+                theme::colors().muted,
+                "Changes are blocked; click to allow them",
+            )
+        } else {
+            (
+                Icon::LockOpen,
+                "Read-write",
+                theme::colors().orange,
+                "Changes are allowed; click to block them",
+            )
+        };
+        div()
+            .id("access")
+            .flex_none()
+            .h(theme::scaled(22.))
+            .px_2()
+            .mr_1()
+            .flex()
+            .items_center()
+            .gap_1()
+            .rounded_md()
+            .border_1()
+            .border_color(rgb(if read_only {
+                theme::colors().border
+            } else {
+                theme::colors().orange
+            }))
+            .cursor_pointer()
+            .text_size(theme::scaled(11.))
+            .text_color(rgb(color))
+            .hover(|badge| badge.bg(rgb(theme::colors().hover)))
+            .tooltip(tooltip(tip, ""))
+            .on_click(|_, window, cx| window.dispatch_action(ToggleReadOnly.boxed_clone(), cx))
+            .child(icon(glyph, color))
+            .child(label)
+    }
+
+    pub(super) fn render_header(&self, cx: &App) -> impl IntoElement + use<> {
         let field = |id: &'static str,
                      glyph: Icon,
                      color: u32,
@@ -162,6 +206,7 @@ impl Session {
                     .child(icon(status_icon, color))
                     .child(status)
             }))
+            .child(self.render_access(cx))
             .child(toggle(
                 "toggle-detail",
                 Icon::PanelRight,

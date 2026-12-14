@@ -81,6 +81,9 @@ impl Session {
                 this.warp_to_namespace(cx);
             }))
             .on_action(cx.listener(|this, _: &UseNamespace, _, cx| this.use_namespace(cx)))
+            .on_action(cx.listener(|this, _: &ToggleReadOnly, window, cx| {
+                this.toggle_read_only(window, cx);
+            }))
             .on_action(
                 cx.listener(|this, favorite: &OpenFavoriteNamespace, _, cx| {
                     this.open_favorite_namespace(favorite.0, cx);

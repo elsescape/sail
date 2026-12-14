@@ -106,6 +106,9 @@ struct Saved {
     check_for_updates: Option<bool>,
     #[serde(default, skip_serializing_if = "is_default")]
     theme: ThemeChoice,
+    /// Whether clusters may only be changed once the user allows it; yes unless it says no.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    open_read_only: Option<bool>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -166,6 +169,18 @@ pub fn checks_for_updates(cx: &App) -> bool {
 pub fn set_checks_for_updates(checks: bool, cx: &mut App) {
     // Only a no is written down, so that the default can still change.
     cx.default_global::<Settings>().saved.check_for_updates = (!checks).then_some(false);
+    save_later(cx);
+}
+
+/// Whether clusters may only be changed once the user allows it.
+pub fn opens_read_only(cx: &App) -> bool {
+    cx.try_global::<Settings>()
+        .is_none_or(|settings| settings.saved.open_read_only != Some(false))
+}
+
+pub fn set_opens_read_only(read_only: bool, cx: &mut App) {
+    // Only a no is written down, as with updates.
+    cx.default_global::<Settings>().saved.open_read_only = (!read_only).then_some(false);
     save_later(cx);
 }
 
@@ -277,6 +292,7 @@ fn load(path: &Path) -> Saved {
         windows: windows.filter_map(part).collect(),
         check_for_updates: saved["check_for_updates"].as_bool(),
         theme: part(&saved["theme"]).unwrap_or_default(),
+        open_read_only: saved["open_read_only"].as_bool(),
     }
 }
 
@@ -357,6 +373,8 @@ mod tests {
             assert!(!checks_for_updates(cx));
             assert_eq!(theme(cx), ThemeChoice::System);
             set_theme(ThemeChoice::Light, cx);
+            assert!(opens_read_only(cx));
+            set_opens_read_only(false, cx);
         });
         cx.executor().advance_clock(SAVE_DELAY);
         cx.run_until_parked();
@@ -365,6 +383,7 @@ mod tests {
         assert_eq!(saved.namespaces["dev"], ["web"]);
         assert_eq!(saved.check_for_updates, Some(false));
         assert_eq!(saved.theme, ThemeChoice::Light);
+        assert_eq!(saved.open_read_only, Some(false));
         let tabs = saved.windows.iter().map(|window| &window.tabs[0]);
         let contexts: Vec<_> = tabs.map(|tab| tab.context.as_str()).collect();
         assert_eq!(contexts, ["prod", "dev"]);

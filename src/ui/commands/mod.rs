@@ -191,6 +191,11 @@ pub fn commands() -> Vec<Command> {
             session("Show all namespaces", &["0"], AllNamespaces),
             session("Filter by namespace", &["w"], WarpToNamespace),
             session("Use namespace", &["u"], UseNamespace),
+            session(
+                "Allow or block changes to this cluster",
+                &[],
+                ToggleReadOnly,
+            ),
         ],
     ));
     commands.extend(group(

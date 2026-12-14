@@ -74,6 +74,25 @@ fn preferences_open_and_close(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn clusters_are_read_only_until_the_user_allows_changes(cx: &mut TestAppContext) {
+    let (_, cx) = open(&["sail-test-a"], cx);
+    let read_only = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| crate::ui::session::is_read_only("sail-test-a", cx))
+    };
+    assert!(read_only(cx));
+    // Asks first, and enter does not agree.
+    cx.dispatch_action(ToggleReadOnly);
+    cx.simulate_keystrokes("enter");
+    assert!(read_only(cx));
+    cx.dispatch_action(ToggleReadOnly);
+    cx.simulate_keystrokes("tab enter");
+    assert!(!read_only(cx));
+    // Blocking changes again needs no asking.
+    cx.dispatch_action(ToggleReadOnly);
+    assert!(read_only(cx));
+}
+
+#[gpui::test]
 fn modified_shortcuts_work_while_filtering(cx: &mut TestAppContext) {
     let (workspace, cx) = open(&["sail-test-a", "sail-test-b"], cx);
     cx.simulate_keystrokes("/");

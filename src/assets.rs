@@ -65,6 +65,8 @@ icons! {
     Grid "layout-grid"
     Layers "layers"
     Loader "loader-circle"
+    Lock "lock"
+    LockOpen "lock-open"
     Logs "scroll-text"
     Maximize "maximize-2"
     Minimize "minimize-2"

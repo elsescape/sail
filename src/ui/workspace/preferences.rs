@@ -203,7 +203,11 @@ impl Preferences {
                 .into_any_element()
         };
         match self.page {
-            Page::General => settings(vec![self.render_version(cx), self.render_updates(cx)]),
+            Page::General => settings(vec![
+                self.render_version(cx),
+                self.render_updates(cx),
+                self.render_read_only(cx),
+            ]),
             Page::Appearance => settings(vec![self.render_theme(cx), self.render_zoom(cx)]),
             Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
             Page::Shortcuts => self.shortcuts.clone().into_any_element(),
@@ -220,6 +224,21 @@ impl Preferences {
                     settings::set_checks_for_updates(!checks, cx);
                     update::follow_settings(cx);
                     cx.notify();
+                }))
+                .into_any_element(),
+        )
+    }
+
+    fn render_read_only(&self, cx: &mut Context<Self>) -> AnyElement {
+        let read_only = settings::opens_read_only(cx);
+        row(
+            "Open clusters read-only",
+            "Ask before the first change to a cluster, such as deleting or editing",
+            switch("open-read-only", read_only)
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    settings::set_opens_read_only(!read_only, cx);
+                    // Tabs that the user has not switched follow at once.
+                    cx.refresh_windows();
                 }))
                 .into_any_element(),
         )

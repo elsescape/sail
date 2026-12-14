@@ -54,6 +54,7 @@ actions!(
         ShowReplicaSets,
         WarpToNamespace,
         UseNamespace,
+        ToggleReadOnly,
         ShowForwards,
         ToggleTimestamps,
         ToggleWrap,

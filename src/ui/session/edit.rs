@@ -2,7 +2,7 @@
 
 use gpui::{App, Context, FocusHandle, Window};
 
-use super::{Pane, Session, bottom::BottomTab, changes::Subject};
+use super::{Pane, Session, access::Write, bottom::BottomTab, changes::Subject};
 use crate::{
     k8s::{self, Edit, ObjectRef},
     ui::{
@@ -37,6 +37,9 @@ impl Session {
             ..object
         };
         if !self.manifest.read(cx).is_editing() {
+            if !self.may_write(Write::Edit, window, cx) {
+                return;
+            }
             self.before_edit = Some((self.preferred_tab, self.bottom_size));
         }
         self.manifest
@@ -69,6 +72,11 @@ impl Session {
         if self.question.is_some() || !manifest.is_editing() || manifest.is_saving() {
             return;
         }
+        // The cluster may have been made read-only while editing.
+        if !self.may_write(Write::Save, window, cx) {
+            return;
+        }
+        let manifest = self.manifest.read(cx);
         match manifest.changes(cx) {
             Ok(Some(edit)) => self.ask_to_save(edit, window, cx),
             Ok(None) => {

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{Context, Entity, Focusable, SharedString, Subscription, Task, Window, prelude::*};
 
-use super::{CloseConfirmed, Pane, Session};
+use super::{CloseConfirmed, Pane, Session, access::Write};
 use crate::{
     k8s::{self, Change, Cluster, Edit, ObjectRef, PortPair, Resource},
     ui::{
@@ -41,6 +41,8 @@ pub(super) enum Subject {
         cluster: Cluster,
         object: ObjectRef,
     },
+    /// Letting a read-only cluster be changed, to go on with this.
+    AllowChanges(Option<Write>),
     /// Losing what was edited.
     Discard,
     /// Closing the tab.
@@ -78,6 +80,9 @@ impl Session {
         let Some(cluster) = self.cluster().filter(|_| !objects.is_empty()).cloned() else {
             return;
         };
+        if !self.may_write(Write::Change(change), window, cx) {
+            return;
+        }
         // Show what is selected, and later how it went.
         self.focus_pane(Pane::Table, cx);
         let text = self.question_text(change, &objects);
@@ -302,6 +307,7 @@ impl Session {
                         self.forward(&cluster, &object, ports, cx);
                     }
                 }
+                Subject::AllowChanges(write) => self.allow_changes(write, window, cx),
                 Subject::Discard => self.close_editor(window, cx),
                 Subject::Close => cx.emit(CloseConfirmed),
             }
