@@ -1,9 +1,9 @@
-use gpui::{App, Menu, MenuItem, QuitMode};
+use gpui::{App, QuitMode};
 use gpui_platform::application;
 use sail::{
     assets::Assets,
     k8s, settings,
-    ui::{self, Quit, ShowPreferences},
+    ui::{self, Quit},
     update,
 };
 
@@ -27,16 +27,7 @@ fn main() {
             update::init(cx);
             ui::bind_keys(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.set_menus([Menu {
-                name: "Sail".into(),
-                items: vec![
-                    // macOS calls it Settings… whatever it is named here.
-                    MenuItem::action("Settings…", ShowPreferences),
-                    MenuItem::separator(),
-                    MenuItem::action("Quit Sail", Quit),
-                ],
-                disabled: false,
-            }]);
+            ui::set_menus(cx);
 
             ui::ask_before_quitting(cx);
             if contexts.is_empty() {
