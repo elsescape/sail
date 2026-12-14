@@ -65,6 +65,12 @@ fn preferences_open_and_close(cx: &mut TestAppContext) {
     assert!(has_popup(&workspace, cx));
     cx.simulate_keystrokes("escape");
     assert!(!has_popup(&workspace, cx));
+
+    // The shortcuts are a page of them.
+    cx.simulate_keystrokes("cmd-/");
+    assert!(has_popup(&workspace, cx));
+    cx.simulate_keystrokes("escape");
+    assert!(!has_popup(&workspace, cx));
 }
 
 #[gpui::test]

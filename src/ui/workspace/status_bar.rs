@@ -2,7 +2,7 @@
 
 use gpui::{Context, div, prelude::*, rgb};
 
-use super::Workspace;
+use super::{Workspace, preferences::Page};
 use crate::{
     assets::Icon,
     settings,
@@ -55,7 +55,9 @@ impl Workspace {
             .child(
                 icon_button("shortcuts", Icon::Keyboard, theme::MUTED)
                     .tooltip(tooltip("Keyboard shortcuts", shortcut(&ShowShortcuts)))
-                    .on_click(cx.listener(|this, _, window, cx| this.show_shortcuts(window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_preferences(Page::Shortcuts, window, cx)
+                    })),
             )
             .child(
                 div()

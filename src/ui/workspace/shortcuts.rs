@@ -1,19 +1,18 @@
-//! The list of all shortcuts.
+//! The list of all shortcuts, a page of the settings.
 
 use std::ops::Range;
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, ScrollStrategy,
-    SharedString, UniformListScrollHandle, Window, div, prelude::*, rgb, rgba, uniform_list,
+    App, Context, Entity, FocusHandle, Focusable, ScrollStrategy, SharedString,
+    UniformListScrollHandle, Window, div, prelude::*, rgb, uniform_list,
 };
 
-use super::{Workspace, popups::Popup};
 use crate::{
     assets::Icon,
     ui::{
         commands::*,
         components::{
-            icon, nav_row,
+            icon,
             text_input::{self, TextInput},
         },
         theme,
@@ -91,8 +90,7 @@ enum Row {
     Shortcut(usize),
 }
 
-pub(super) struct Dismissed;
-
+/// The shortcuts, searchable, as a page of the settings.
 pub(super) struct Shortcuts {
     input: Entity<TextInput>,
     shortcuts: Vec<Shortcut>,
@@ -102,12 +100,9 @@ pub(super) struct Shortcuts {
     scroll: UniformListScrollHandle,
 }
 
-impl EventEmitter<Dismissed> for Shortcuts {}
-
 impl Shortcuts {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextInput::new("Search actions or keys", cx));
-        window.focus(&input.focus_handle(cx), cx);
         cx.subscribe(&input, |this, _, _: &text_input::Changed, cx| {
             // What is searched for may be in any group.
             this.show(None, cx);
@@ -124,7 +119,12 @@ impl Shortcuts {
         this
     }
 
-    fn show(&mut self, group: Option<Group>, cx: &mut Context<Self>) {
+    /// The group that is shown; `None` is all of them.
+    pub(super) fn group(&self) -> Option<Group> {
+        self.group
+    }
+
+    pub(super) fn show(&mut self, group: Option<Group>, cx: &mut Context<Self>) {
         self.group = group;
         let query = self.input.read(cx).text();
         self.rows.clear();
@@ -145,33 +145,11 @@ impl Shortcuts {
     }
 
     /// Shows the group that is `step` after this one.
-    fn cycle_group(&mut self, step: usize, cx: &mut Context<Self>) {
+    pub(super) fn cycle_group(&mut self, step: usize, cx: &mut Context<Self>) {
         let position = Group::ALL.iter().position(|it| Some(*it) == self.group);
         // All groups come first.
         let next = (position.map_or(0, |at| at + 1) + step) % (Group::ALL.len() + 1);
         self.show(next.checked_sub(1).map(|at| Group::ALL[at]), cx);
-    }
-
-    fn render_groups(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let groups = std::iter::once(None).chain(Group::ALL.map(Some));
-        let rows = groups.enumerate().map(|(ix, group)| {
-            let selected = group == self.group;
-            nav_row(ix, selected)
-                .when(!selected, |row| row.text_color(rgb(theme::MUTED)))
-                .on_click(cx.listener(move |this, _, _, cx| this.show(group, cx)))
-                .child(group.map_or("All shortcuts", Group::label))
-        });
-        div()
-            .id("groups")
-            .flex_none()
-            .w(theme::scaled(190.))
-            .py_2()
-            .flex()
-            .flex_col()
-            .overflow_y_scroll()
-            .border_r_1()
-            .border_color(rgb(theme::BORDER))
-            .children(rows)
     }
 
     fn render_row(&self, ix: usize) -> impl IntoElement + use<> {
@@ -300,108 +278,13 @@ impl Render for Shortcuts {
             .size_full()
             .into_any_element()
         };
-        let panel = div()
-            .w(theme::scaled(820.))
-            .max_w_full()
-            .h(theme::scaled(580.))
-            .max_h_full()
+        div()
+            .size_full()
+            .pt_3()
             .flex()
             .flex_col()
-            .bg(rgb(theme::ELEVATED))
-            .border_1()
-            .border_color(rgb(theme::BORDER))
-            .rounded_lg()
-            .shadow_lg()
-            .overflow_hidden()
-            .occlude()
-            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Dismissed)))
-            .child(
-                div()
-                    .flex_none()
-                    .h(theme::scaled(42.))
-                    .px(theme::scaled(theme::GUTTER))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .text_size(theme::scaled(15.))
-                    .child(icon(Icon::Keyboard, theme::ACCENT))
-                    .child("Keyboard shortcuts"),
-            )
             .child(self.render_search())
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .child(self.render_groups(cx))
-                    .child(div().flex_1().min_w_0().h_full().child(list)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .p_2()
-                    .flex()
-                    .justify_end()
-                    .border_t_1()
-                    .border_color(rgb(theme::BORDER))
-                    .child(
-                        div()
-                            .id("close")
-                            .h(theme::scaled(28.))
-                            .pl_3()
-                            .pr_1()
-                            .flex()
-                            .items_center()
-                            .gap_2()
-                            .rounded_md()
-                            .border_1()
-                            .border_color(rgb(theme::BORDER))
-                            .cursor_pointer()
-                            .hover(|button| button.bg(rgb(theme::HOVER)))
-                            .on_click(cx.listener(|_, _, _, cx| cx.emit(Dismissed)))
-                            .child("Close")
-                            .child(
-                                div()
-                                    .text_size(theme::scaled(11.))
-                                    .child(key_cap("esc".into())),
-                            ),
-                    ),
-            );
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
-            .bg(rgba(0x0000_0066))
-            .p(theme::scaled(16.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.cycle_group(1, cx)))
-            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
-                this.cycle_group(Group::ALL.len(), cx);
-            }))
-            .on_action(cx.listener(|_, _: &Cancel, _, cx| cx.emit(Dismissed)))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(panel)
-    }
-}
-
-impl Workspace {
-    pub(super) fn show_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.menu = None;
-        let view = cx.new(|cx| Shortcuts::new(window, cx));
-        let subscription = cx.subscribe_in(&view, window, |this, _, _: &Dismissed, window, cx| {
-            this.popup = None;
-            this.focus_content(window, cx);
-            cx.notify();
-        });
-        self.popup = Some(Popup {
-            view: view.into(),
-            choices: Vec::new(),
-            _loading: None,
-            _subscription: subscription,
-        });
-        cx.notify();
+            .child(div().flex_1().min_h_0().child(list))
     }
 }
 

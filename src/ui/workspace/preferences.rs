@@ -1,17 +1,22 @@
 //! What the user can change about Sail, in one place.
 
 use gpui::{
-    AnyElement, App, Context, EventEmitter, FocusHandle, Focusable, MouseButton, Window, div,
-    prelude::*, rgb, rgba,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, Window,
+    div, prelude::*, rgb, rgba,
 };
 
-use super::{Workspace, ZOOM_STEP, popups::Popup, shortcuts::key_cap, zoom_by};
+use super::{
+    Workspace, ZOOM_STEP,
+    popups::Popup,
+    shortcuts::{Shortcuts, key_cap},
+    zoom_by,
+};
 use crate::{
     assets::Icon,
     settings,
     ui::{
         commands::*,
-        components::{icon, tooltip},
+        components::{icon, icon_button, nav_row, tooltip},
         theme,
     },
     update,
@@ -20,25 +25,194 @@ use crate::{
 const SWITCH_WIDTH: f32 = 30.0;
 const SWITCH_HEIGHT: f32 = 18.0;
 const KNOB_SIZE: f32 = 14.0;
+/// How far the groups of shortcuts are in from their page.
+const SUBPAGE_INDENT: f32 = 33.0;
+
+/// What the settings show, picked in their sidebar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Page {
+    General,
+    Appearance,
+    Layout,
+    Shortcuts,
+}
+
+impl Page {
+    const ALL: [Self; 4] = [
+        Self::General,
+        Self::Appearance,
+        Self::Layout,
+        Self::Shortcuts,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::General => "General",
+            Self::Appearance => "Appearance",
+            Self::Layout => "Layout",
+            Self::Shortcuts => "Keyboard shortcuts",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::General => Icon::Settings,
+            Self::Appearance => Icon::Gauge,
+            Self::Layout => Icon::Grid,
+            Self::Shortcuts => Icon::Keyboard,
+        }
+    }
+}
 
 pub(super) struct Dismissed;
 
 pub(super) struct Preferences {
     focus_handle: FocusHandle,
+    page: Page,
+    shortcuts: Entity<Shortcuts>,
+    /// Whether the sidebar lists the groups of shortcuts.
+    groups_expanded: bool,
 }
 
 impl EventEmitter<Dismissed> for Preferences {}
 
 impl Preferences {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let focus_handle = cx.focus_handle();
-        window.focus(&focus_handle, cx);
-        Self { focus_handle }
+    fn new(page: Page, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            focus_handle: cx.focus_handle(),
+            page,
+            shortcuts: cx.new(Shortcuts::new),
+            groups_expanded: page == Page::Shortcuts,
+        };
+        this.open(page, window, cx);
+        this
     }
 
-    fn render_general(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn open(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = page;
+        if page == Page::Shortcuts {
+            self.groups_expanded = true;
+        }
+        // Searching the shortcuts takes typing right away.
+        let focus = match page {
+            Page::Shortcuts => self.shortcuts.focus_handle(cx),
+            _ => self.focus_handle.clone(),
+        };
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    fn open_group(&mut self, group: Option<Group>, window: &mut Window, cx: &mut Context<Self>) {
+        self.shortcuts
+            .update(cx, |shortcuts, cx| shortcuts.show(group, cx));
+        self.open(Page::Shortcuts, window, cx);
+    }
+
+    fn cycle_group(&mut self, step: usize, cx: &mut Context<Self>) {
+        if self.page == Page::Shortcuts {
+            self.shortcuts
+                .update(cx, |shortcuts, cx| shortcuts.cycle_group(step, cx));
+        }
+    }
+
+    fn render_sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let shown_group = self.shortcuts.read(cx).group();
+        let mut rows = Vec::new();
+        for page in Page::ALL {
+            // A group that is folded away is shown as its page.
+            let selected = self.page == page
+                && (page != Page::Shortcuts || shown_group.is_none() || !self.groups_expanded);
+            rows.push(
+                nav_row(page.label(), selected)
+                    .when(!selected, |row| row.text_color(rgb(theme::MUTED)))
+                    .on_click(cx.listener(move |this, _, window, cx| match page {
+                        Page::Shortcuts => this.open_group(None, window, cx),
+                        page => this.open(page, window, cx),
+                    }))
+                    .child(icon(
+                        page.icon(),
+                        if selected {
+                            theme::ACCENT
+                        } else {
+                            theme::MUTED
+                        },
+                    ))
+                    .child(div().flex_1().min_w_0().truncate().child(page.label()))
+                    .when(page == Page::Shortcuts, |row| {
+                        row.child(self.render_expander(cx))
+                    })
+                    .into_any_element(),
+            );
+        }
+        // The groups of shortcuts, under their page.
+        let groups = if self.groups_expanded {
+            &Group::ALL[..]
+        } else {
+            &[]
+        };
+        for &group in groups {
+            let selected = self.page == Page::Shortcuts && shown_group == Some(group);
+            rows.push(
+                nav_row(group.label(), selected)
+                    .pl(theme::scaled(SUBPAGE_INDENT))
+                    .when(!selected, |row| row.text_color(rgb(theme::MUTED)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_group(Some(group), window, cx);
+                    }))
+                    .child(group.label())
+                    .into_any_element(),
+            );
+        }
+        div()
+            .id("pages")
+            .flex_none()
+            .w(theme::scaled(210.))
+            .py_2()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll()
+            .border_r_1()
+            .border_color(rgb(theme::BORDER))
+            .children(rows)
+    }
+
+    /// Folds the groups of shortcuts away, or lists them again.
+    fn render_expander(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let glyph = if self.groups_expanded {
+            Icon::ChevronDown
+        } else {
+            Icon::ChevronRight
+        };
+        icon_button("expand-groups", glyph, theme::MUTED)
+            .size(theme::scaled(18.))
+            .on_click(cx.listener(|this, _, _, cx| {
+                // Not also a click on the page.
+                cx.stop_propagation();
+                this.groups_expanded = !this.groups_expanded;
+                cx.notify();
+            }))
+    }
+
+    fn render_page(&self, cx: &mut Context<Self>) -> AnyElement {
+        let settings = |rows: Vec<AnyElement>| {
+            div()
+                .id("settings")
+                .size_full()
+                .overflow_y_scroll()
+                .children(rows)
+                .into_any_element()
+        };
+        match self.page {
+            Page::General => settings(vec![self.render_updates(cx)]),
+            Page::Appearance => settings(vec![self.render_zoom(cx)]),
+            Page::Layout => settings(vec![self.render_pane_sizes(cx)]),
+            Page::Shortcuts => self.shortcuts.clone().into_any_element(),
+        }
+    }
+
+    fn render_updates(&self, cx: &mut Context<Self>) -> AnyElement {
         let checks = settings::checks_for_updates(cx);
-        section("General").child(row(
+        row(
             "Check for updates",
             "Look for a newer release of Sail on GitHub once a day",
             switch("check-for-updates", checks)
@@ -48,10 +222,10 @@ impl Preferences {
                     cx.notify();
                 }))
                 .into_any_element(),
-        ))
+        )
     }
 
-    fn render_appearance(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_zoom(&self, cx: &mut Context<Self>) -> AnyElement {
         let zoom = settings::layout(cx).zoom;
         let stepper = div()
             .flex()
@@ -83,15 +257,15 @@ impl Preferences {
                         cx.refresh_windows();
                     })),
             );
-        section("Appearance").child(row(
+        row(
             "Zoom",
             "How large to draw everything, in every window",
             stepper.into_any_element(),
-        ))
+        )
     }
 
-    fn render_layout(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        section("Layout").child(row(
+    fn render_pane_sizes(&self, cx: &mut Context<Self>) -> AnyElement {
+        row(
             "Pane sizes",
             "Give the explorer, details and bottom pane their first sizes again",
             button("reset-panes", "Reset")
@@ -100,26 +274,12 @@ impl Preferences {
                     cx.refresh_windows();
                 }))
                 .into_any_element(),
-        ))
+        )
     }
 }
 
-fn section(title: &'static str) -> gpui::Div {
-    div().flex().flex_col().child(
-        div()
-            .h(theme::scaled(32.))
-            .px(theme::scaled(theme::GUTTER))
-            .flex()
-            .items_end()
-            .pb_1()
-            .text_size(theme::scaled(11.))
-            .text_color(rgb(theme::ACCENT))
-            .child(title),
-    )
-}
-
 /// A setting: what it is, what it does, and what changes it.
-fn row(label: &'static str, description: &'static str, control: AnyElement) -> impl IntoElement {
+fn row(label: &'static str, description: &'static str, control: AnyElement) -> AnyElement {
     div()
         .min_h(theme::scaled(52.))
         .px(theme::scaled(theme::GUTTER))
@@ -127,7 +287,7 @@ fn row(label: &'static str, description: &'static str, control: AnyElement) -> i
         .flex()
         .items_center()
         .gap_4()
-        .border_t_1()
+        .border_b_1()
         .border_color(rgb(theme::BORDER))
         .child(
             div()
@@ -145,6 +305,7 @@ fn row(label: &'static str, description: &'static str, control: AnyElement) -> i
                 ),
         )
         .child(div().flex_none().child(control))
+        .into_any_element()
 }
 
 fn switch(id: &'static str, on: bool) -> gpui::Stateful<gpui::Div> {
@@ -192,8 +353,9 @@ impl Focusable for Preferences {
 impl Render for Preferences {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let panel = div()
-            .w(theme::scaled(560.))
+            .w(theme::scaled(860.))
             .max_w_full()
+            .h(theme::scaled(580.))
             .max_h_full()
             .flex()
             .flex_col()
@@ -214,19 +376,24 @@ impl Render for Preferences {
                     .items_center()
                     .gap_2()
                     .text_size(theme::scaled(15.))
+                    .border_b_1()
+                    .border_color(rgb(theme::BORDER))
                     .child(icon(Icon::Settings, theme::ACCENT))
                     .child("Settings"),
             )
             .child(
                 div()
-                    .id("settings")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
-                    .pb_2()
-                    .child(self.render_general(cx))
-                    .child(self.render_appearance(cx))
-                    .child(self.render_layout(cx)),
+                    .flex()
+                    .child(self.render_sidebar(cx))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .child(self.render_page(cx)),
+                    ),
             )
             .child(
                 div()
@@ -271,15 +438,24 @@ impl Render for Preferences {
             .items_center()
             .justify_center()
             .on_action(cx.listener(|_, _: &Cancel, _, cx| cx.emit(Dismissed)))
+            .on_action(cx.listener(|this, _: &SelectNext, _, cx| this.cycle_group(1, cx)))
+            .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
+                this.cycle_group(Group::ALL.len(), cx);
+            }))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(panel)
     }
 }
 
 impl Workspace {
-    pub(super) fn show_preferences(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn show_preferences(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu = None;
-        let view = cx.new(|cx| Preferences::new(window, cx));
+        let view = cx.new(|cx| Preferences::new(page, window, cx));
         let subscription = cx.subscribe_in(&view, window, |this, _, _: &Dismissed, window, cx| {
             this.popup = None;
             this.focus_content(window, cx);

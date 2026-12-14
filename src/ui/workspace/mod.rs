@@ -24,7 +24,7 @@ use gpui::{
     rgb,
 };
 
-use self::{menus::OpenMenu, popups::Popup, quitting::QuitQuestion};
+use self::{menus::OpenMenu, popups::Popup, preferences::Page, quitting::QuitQuestion};
 use super::{commands::*, components::icon, session::Session, theme};
 use crate::{assets::Icon, settings};
 
@@ -129,10 +129,10 @@ impl Render for Workspace {
                 this.pick_command(window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| {
-                this.show_shortcuts(window, cx);
+                this.show_preferences(Page::Shortcuts, window, cx);
             }))
             .on_action(cx.listener(|this, _: &ShowPreferences, window, cx| {
-                this.show_preferences(window, cx);
+                this.show_preferences(Page::General, window, cx);
             }))
             .on_action(cx.listener(|this, _: &NewTab, window, cx| {
                 this.pick_context(true, window, cx);
