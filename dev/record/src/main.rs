@@ -305,7 +305,14 @@ fn millis(ms: u64) -> Duration {
 fn render(window: &mut gpui::Window, cx: &mut App) -> gpui::Result<RgbaImage> {
     window.refresh();
     window.draw(cx).clear(cx);
-    window.render_to_image()
+    let image = window.render_to_image()?;
+    let size = image.size();
+    let mut pixels = image.into_bytes();
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, pixels)
+        .ok_or_else(|| gpui::private::anyhow::anyhow!("the frame is not the size it says"))
 }
 
 fn spawn_encoder(image: &RgbaImage, video: &Path) -> Child {
