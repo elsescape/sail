@@ -22,6 +22,7 @@ use super::{
     resource::parse_discovery,
     secret::decode_secret,
     selector::parse_pod_selector,
+    tunnel,
     usage::{
         Metrics, Pod, UsageByName, add_allocatable, has_metrics_server, node_usage, parse_pod,
         parse_pods, parse_usage, pod_usage,
@@ -42,6 +43,8 @@ pub struct Cluster {
     context: String,
     client: Client,
     default_namespace: String,
+    /// The SSH host it was reached through, if any.
+    jump_host: Option<String>,
 }
 
 impl Cluster {
@@ -54,17 +57,28 @@ impl Cluster {
         let config = Config::from_custom_kubeconfig(kubeconfig, &options)
             .await
             .context("cannot load kubeconfig context")?;
+        let mut config = config;
+        let jump_host = tunnel::host(&context);
+        if let Some(proxy) = tunnel::open(&context).await? {
+            config.proxy_url = Some(proxy.parse().context("cannot use the tunnel's proxy")?);
+        }
         let default_namespace = config.default_namespace.clone();
         let client = Client::try_from(config).map_err(describe_error)?;
         Ok(Self {
             context,
             client,
             default_namespace,
+            jump_host,
         })
     }
 
     pub(super) fn context(&self) -> &str {
         &self.context
+    }
+
+    /// Whether it was reached otherwise than the user now wants it reached.
+    pub fn is_reached_otherwise(&self) -> bool {
+        self.jump_host != tunnel::host(&self.context)
     }
 
     pub fn default_namespace(&self) -> &str {

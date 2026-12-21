@@ -188,6 +188,7 @@ pub fn commands() -> Vec<Command> {
         vec![
             session("Switch cluster in this tab…", &[], SwitchContext),
             session("Switch namespace…", &["cmd-n"], SwitchNamespace),
+            session("Connect through SSH host…", &[], ConnectThrough),
             session("Show all namespaces", &["0"], AllNamespaces),
             session("Filter by namespace", &["w"], WarpToNamespace),
             session("Use namespace", &["u"], UseNamespace),

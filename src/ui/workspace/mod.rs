@@ -149,6 +149,9 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SwitchNamespace, window, cx| {
                 this.pick_namespace(window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ConnectThrough, window, cx| {
+                this.pick_jump_host(window, cx);
+            }))
             .on_action(cx.listener(|this, _: &Quit, window, cx| this.quit(window, cx)))
             .on_action(cx.listener(|this, _: &DetachTab, window, cx| {
                 this.detach_tab(this.active, None, window, cx);

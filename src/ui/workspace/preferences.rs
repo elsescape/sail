@@ -15,7 +15,7 @@ use super::{
 };
 use crate::{
     assets::Icon,
-    k8s::{LogRange, kubeconfig},
+    k8s::{LogRange, kubeconfig, tunnel},
     settings::{self, LogDefaults, ThemeChoice},
     ui::session::set_read_only,
     ui::{
@@ -245,6 +245,7 @@ impl Preferences {
             Page::Clusters => {
                 let mut rows = vec![self.render_read_only(cx)];
                 rows.extend(self.render_writable(cx));
+                rows.extend(self.render_jump_hosts(cx));
                 rows.push(page_heading("Kubeconfig"));
                 rows.extend(self.render_kubeconfigs(cx));
                 settings(rows)
@@ -375,6 +376,34 @@ impl Preferences {
                 remove.into_any_element(),
             ));
         }
+        rows
+    }
+
+    /// The clusters that are reached through an SSH host.
+    fn render_jump_hosts(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let hosts = settings::jump_hosts(cx);
+        if hosts.is_empty() {
+            return Vec::new();
+        }
+        let mut rows = vec![page_heading("Through SSH")];
+        for (ix, (context, host)) in hosts.into_iter().enumerate() {
+            let forget = context.clone();
+            let remove = icon_button(("forget-jump-host", ix), Icon::Close, theme::colors().muted)
+                .tooltip(tooltip("Reach it directly", ""))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    settings::set_jump_host(&forget, None, cx);
+                    tunnel::set_hosts(settings::jump_hosts(cx));
+                    cx.refresh_windows();
+                }));
+            rows.push(row(
+                mono(context),
+                format!("Reached through {host}"),
+                remove.into_any_element(),
+            ));
+        }
+        rows.push(note(
+            "Change it from the Cluster menu; ssh logs in with your keys or agent, without asking",
+        ));
         rows
     }
 

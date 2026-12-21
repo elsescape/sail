@@ -54,7 +54,12 @@ pub enum PickerEvent {
         argument: Option<String>,
     },
     Dismissed,
+    /// What was typed was chosen, rather than an item.
+    Typed(String),
 }
+
+/// Where a row of what was typed is among the matches.
+const TYPED: usize = usize::MAX;
 
 pub struct Picker {
     input: Entity<TextInput>,
@@ -62,6 +67,8 @@ pub struct Picker {
     matches: Vec<usize>,
     selected: usize,
     takes_argument: bool,
+    /// The detail of a last row of what was typed, if it can be chosen as it is.
+    typed: Option<SharedString>,
     status: SharedString,
     scroll: UniformListScrollHandle,
 }
@@ -87,6 +94,7 @@ impl Picker {
             items,
             selected: 0,
             takes_argument: false,
+            typed: None,
             status: "No matches".into(),
             scroll: UniformListScrollHandle::new(),
         }
@@ -97,6 +105,12 @@ impl Picker {
     pub fn with_argument(mut self) -> Self {
         self.takes_argument = true;
         self
+    }
+
+    /// Lets what is typed be chosen as it is, from a last row with this detail.
+    pub fn set_typed(&mut self, detail: impl Into<SharedString>, cx: &mut Context<Self>) {
+        self.typed = Some(detail.into());
+        self.update_matches(cx);
     }
 
     /// Replaces the choices, keeping what the user has typed.
@@ -131,6 +145,13 @@ impl Picker {
             .collect();
         scored.sort_unstable();
         self.matches = scored.into_iter().map(|(_, ix)| ix).collect();
+        let typed = text.trim();
+        if self.typed.is_some()
+            && !typed.is_empty()
+            && !self.items.iter().any(|item| item.title == typed)
+        {
+            self.matches.push(TYPED);
+        }
         self.select(0, cx);
     }
 
@@ -162,6 +183,11 @@ impl Picker {
         let Some(&ix) = self.matches.get(position) else {
             return;
         };
+        if ix == TYPED {
+            let typed = self.input.read(cx).text().trim().to_string();
+            cx.emit(PickerEvent::Typed(typed));
+            return;
+        }
         let argument = self
             .input
             .read(cx)
@@ -174,7 +200,20 @@ impl Picker {
     }
 
     fn render_row(&self, position: usize, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let item = &self.items[self.matches[position]];
+        let typed;
+        let item = match self.matches[position] {
+            TYPED => {
+                typed = PickerItem {
+                    icon: Some((Icon::Plus, theme::colors().muted)),
+                    title: self.input.read(cx).text().trim().to_string().into(),
+                    detail: self.typed.clone().unwrap_or_default(),
+                    is_name: true,
+                    ..Default::default()
+                };
+                &typed
+            }
+            ix => &self.items[ix],
+        };
         div()
             .id(position)
             .h(theme::scaled(ROW_HEIGHT))
@@ -342,5 +381,41 @@ mod tests {
             *confirmed.borrow(),
             [(1, Some("web".to_string())), (1, None)]
         );
+    }
+
+    #[gpui::test]
+    fn chooses_what_was_typed(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            text_input::bind_keys(cx);
+            bind_keys(cx);
+        });
+        let (picker, cx) = cx.add_window_view(|window, cx| {
+            let items = vec![item("bastion", "jump")];
+            let mut picker = Picker::new("", items, window, cx);
+            picker.set_typed("Connect through it", cx);
+            picker
+        });
+        let chosen = Rc::new(RefCell::new(Vec::new()));
+        let log = chosen.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&picker, move |_, event, _| match event {
+                PickerEvent::Confirmed { ix, .. } => log.borrow_mut().push(ix.to_string()),
+                PickerEvent::Typed(text) => log.borrow_mut().push(text.clone()),
+                PickerEvent::Dismissed => {}
+            })
+            .detach();
+        });
+
+        // A match comes first, and what was typed after it.
+        cx.simulate_input("bast");
+        cx.simulate_keystrokes("enter down enter");
+        cx.simulate_keystrokes("ctrl-u");
+        cx.simulate_input("me@10.0.0.5");
+        cx.simulate_keystrokes("enter");
+        // What is already listed is not listed twice.
+        cx.simulate_keystrokes("ctrl-u");
+        cx.simulate_input("bastion");
+        cx.simulate_keystrokes("down enter");
+        assert_eq!(*chosen.borrow(), ["0", "bast", "me@10.0.0.5", "0"]);
     }
 }

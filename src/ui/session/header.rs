@@ -5,10 +5,11 @@ use gpui::{Action, App, div, prelude::*, rgb};
 use super::{Connection, Session};
 use crate::{
     assets::Icon,
+    k8s,
     ui::{
         commands::{
-            AllNamespaces, OpenFavoriteNamespace, OpenTerminal, SwitchContext, SwitchNamespace,
-            ToggleDetail, ToggleExplorer, ToggleReadOnly,
+            AllNamespaces, ConnectThrough, OpenFavoriteNamespace, OpenTerminal, SwitchContext,
+            SwitchNamespace, ToggleDetail, ToggleExplorer, ToggleReadOnly,
         },
         components::{icon, icon_button, tooltip},
         resource_style::cluster_color,
@@ -63,6 +64,40 @@ impl Session {
             .items_center()
             .overflow_hidden()
             .when(self.view.resource.namespaced, |list| list.children(chips))
+    }
+
+    /// The SSH host that the cluster is reached through, if any, which also changes it.
+    fn render_jump_host(&self) -> Option<impl IntoElement + use<>> {
+        let host = k8s::tunnel::host(&self.context)?;
+        let color = theme::colors().muted;
+        Some(
+            div()
+                .id("jump-host")
+                .flex_none()
+                .h(theme::scaled(22.))
+                .px_2()
+                .flex()
+                .items_center()
+                .gap_1()
+                .rounded_md()
+                .cursor_pointer()
+                .text_size(theme::scaled(11.))
+                .text_color(rgb(color))
+                .hover(|chip| chip.bg(rgb(theme::colors().hover)))
+                .tooltip(tooltip(
+                    "Reached through this SSH host; click to change",
+                    "",
+                ))
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(ConnectThrough.boxed_clone(), cx);
+                })
+                .child(icon(Icon::Cable, color))
+                .child(
+                    div()
+                        .font_family(theme::mono())
+                        .child(format!("via {host}")),
+                ),
+        )
     }
 
     /// Whether the cluster may be changed, which also switches it.
@@ -186,6 +221,7 @@ impl Session {
                 ("Switch cluster", ":ctx"),
                 SwitchContext.boxed_clone(),
             ))
+            .children(self.render_jump_host())
             .child(field(
                 "namespace",
                 Icon::Folder,

@@ -17,6 +17,7 @@ actions!(
         SwitchContext,
         SwitchResource,
         SwitchNamespace,
+        ConnectThrough,
         ZoomIn,
         ZoomOut,
         ResetZoom,

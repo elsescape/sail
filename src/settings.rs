@@ -124,6 +124,9 @@ struct Saved {
     /// Contexts that the user always lets Sail change, even when clusters open read-only.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     writable: BTreeSet<String>,
+    /// The SSH host that each context is reached through, if not directly.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    jump_hosts: BTreeMap<String, String>,
 }
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
@@ -266,6 +269,23 @@ pub fn set_always_writable(context: &str, writable: bool, cx: &mut App) {
     } else {
         contexts.remove(context);
     }
+    save_later(cx);
+}
+
+/// The SSH host of each context that is reached through one.
+pub fn jump_hosts(cx: &App) -> BTreeMap<String, String> {
+    cx.try_global::<Settings>()
+        .map(|settings| settings.saved.jump_hosts.clone())
+        .unwrap_or_default()
+}
+
+/// Reaches `context` through `host`, or directly. Takes effect when it connects next.
+pub fn set_jump_host(context: &str, host: Option<String>, cx: &mut App) {
+    let hosts = &mut cx.default_global::<Settings>().saved.jump_hosts;
+    match host {
+        Some(host) => hosts.insert(context.to_string(), host),
+        None => hosts.remove(context),
+    };
     save_later(cx);
 }
 
@@ -415,6 +435,7 @@ fn load(path: &Path) -> Saved {
         kubeconfigs: part(&saved["kubeconfigs"]).unwrap_or_default(),
         writable: part(&saved["writable"]).unwrap_or_default(),
         logs: part(&saved["logs"]).unwrap_or_default(),
+        jump_hosts: part(&saved["jump_hosts"]).unwrap_or_default(),
     }
 }
 
@@ -499,6 +520,9 @@ mod tests {
             set_opens_read_only(false, cx);
             set_kubeconfigs(vec!["/clusters".into()], cx);
             set_always_writable("dev", true, cx);
+            set_jump_host("prod", Some("bastion".into()), cx);
+            set_jump_host("dev", Some("other".into()), cx);
+            set_jump_host("dev", None, cx);
             set_mono_font(Some("SF Mono".into()), Some(13.), cx);
             set_log_defaults(
                 LogDefaults {
@@ -519,6 +543,10 @@ mod tests {
         assert_eq!(saved.open_read_only, Some(false));
         assert_eq!(saved.kubeconfigs, [PathBuf::from("/clusters")]);
         assert!(saved.writable.contains("dev"));
+        assert_eq!(
+            saved.jump_hosts,
+            BTreeMap::from([("prod".to_string(), "bastion".to_string())])
+        );
         assert_eq!(saved.mono_font.as_deref(), Some("SF Mono"));
         assert_eq!(saved.mono_size, Some(13.));
         assert_eq!(saved.logs.range, LogRange::Minutes(5));
