@@ -26,6 +26,7 @@ mod selector;
 mod shell;
 mod table;
 mod table_watch;
+pub mod tunnel;
 mod usage;
 
 pub use argo::ERRORS as ARGO_ERRORS;

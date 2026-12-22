@@ -4,11 +4,11 @@ use gpui::{App, KeyBinding, Keystroke, Menu, MenuItem, OsAction, SystemMenuType,
 
 use crate::{
     ui::commands::{
-        AttachTab, CloseTab, CopyDetail, CopyName, CopyNamespace, DetachTab, DuplicateTab, Find,
-        FindNext, FindPrevious, MergeWindows, NewTab, NextTab, OpenTerminal, PreviousTab, Quit,
-        Refresh, ResetZoom, ShowCommands, ShowForwards, ShowPreferences, ShowShortcuts,
-        StartFilter, SwitchContext, SwitchNamespace, ToggleBottom, ToggleDetail, ToggleExplorer,
-        ToggleReadOnly, ZoomIn, ZoomOut,
+        AttachTab, CloseTab, ConnectThrough, CopyDetail, CopyName, CopyNamespace, DetachTab,
+        DuplicateTab, Find, FindNext, FindPrevious, MergeWindows, NewTab, NextTab, OpenTerminal,
+        PreviousTab, Quit, Refresh, ResetZoom, ShowCommands, ShowForwards, ShowPreferences,
+        ShowShortcuts, StartFilter, SwitchContext, SwitchNamespace, ToggleBottom, ToggleDetail,
+        ToggleExplorer, ToggleReadOnly, ZoomIn, ZoomOut,
     },
     update,
 };
@@ -157,6 +157,7 @@ pub fn set_menus(cx: &mut App) {
             items: vec![
                 MenuItem::action("Switch Cluster…", SwitchContext),
                 MenuItem::action("Switch Namespace…", SwitchNamespace),
+                MenuItem::action("Connect Through SSH Host…", ConnectThrough),
                 MenuItem::separator(),
                 MenuItem::action("Forwarded Ports", ForwardedPorts),
                 MenuItem::action("Open Terminal", OpenTerminal),

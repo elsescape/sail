@@ -4,6 +4,7 @@ use super::{Workspace, short_name};
 use crate::{
     assets::Icon,
     k8s::{self, CATALOG, Resource},
+    settings,
     ui::{
         commands::*,
         components::picker::{Picker, PickerEvent, PickerItem},
@@ -22,6 +23,8 @@ pub(super) enum Choice {
     Resource(Resource),
     /// `None` is all namespaces.
     Namespace(Option<String>),
+    /// Reaches the cluster of the tab through an SSH host, or directly.
+    JumpHost(Option<String>),
     Command(Box<dyn Action>),
 }
 
@@ -178,6 +181,54 @@ impl Workspace {
         }
     }
 
+    pub(super) fn pick_jump_host(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.session() else {
+            return;
+        };
+        let current = k8s::tunnel::host(session.read(cx).context());
+        let item = |host: &str, detail: &str| PickerItem {
+            icon: Some((Icon::Cable, theme::colors().muted)),
+            title: host.to_string().into(),
+            detail: detail.to_string().into(),
+            keys: if current.as_deref() == Some(host) {
+                "current"
+            } else {
+                ""
+            }
+            .into(),
+            is_name: true,
+            ..Default::default()
+        };
+        let mut items = Vec::new();
+        if current.is_some() {
+            let direct = PickerItem {
+                icon: Some((Icon::Globe, theme::colors().muted)),
+                title: "Directly".into(),
+                detail: "without a jump host".into(),
+                ..Default::default()
+            };
+            items.push((direct, Choice::JumpHost(None)));
+        }
+        let mut hosts = k8s::tunnel::configured_hosts();
+        // One that was typed before, and is not in the SSH config.
+        if let Some(current) = &current
+            && !hosts.contains(current)
+        {
+            hosts.insert(0, current.clone());
+        }
+        for host in hosts {
+            items.push((
+                item(&host, "from ~/.ssh/config"),
+                Choice::JumpHost(Some(host)),
+            ));
+        }
+        let picker = self.show_popup("Connect through an SSH host", items, false, window, cx);
+        picker.update(cx, |picker, cx| {
+            picker.set_typed("connect through this host", cx);
+            picker.set_status("Type a host, such as user@bastion", cx);
+        });
+    }
+
     pub(super) fn pick_command(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let has_session = self.session().is_some();
         let items = commands()
@@ -237,11 +288,16 @@ impl Workspace {
         };
         self.focus_content(window, cx);
         cx.notify();
-        if let PickerEvent::Confirmed { ix, argument } = event
-            && *ix < popup.choices.len()
-        {
-            let choice = popup.choices.swap_remove(*ix);
-            self.apply(choice, argument.clone(), window, cx);
+        match event {
+            PickerEvent::Confirmed { ix, argument } if *ix < popup.choices.len() => {
+                let choice = popup.choices.swap_remove(*ix);
+                self.apply(choice, argument.clone(), window, cx);
+            }
+            // Only pickers of jump hosts take what is typed.
+            PickerEvent::Typed(host) => {
+                self.apply(Choice::JumpHost(Some(host.clone())), None, window, cx);
+            }
+            _ => {}
         }
     }
 
@@ -270,6 +326,22 @@ impl Workspace {
             Choice::Namespace(namespace) => {
                 if let Some(session) = self.session() {
                     session.update(cx, |session, cx| session.set_namespace(namespace, cx));
+                }
+            }
+            Choice::JumpHost(host) => {
+                let Some(session) = self.session() else {
+                    return;
+                };
+                let context = session.read(cx).context().to_string();
+                settings::set_jump_host(&context, host, cx);
+                k8s::tunnel::set_hosts(settings::jump_hosts(cx));
+                // Every tab of the cluster here, so none is left on the old way.
+                for tab in &self.tabs {
+                    tab.update(cx, |session, cx| {
+                        if session.context() == context {
+                            session.reconnect(cx);
+                        }
+                    });
                 }
             }
             Choice::Command(action) => window.dispatch_action(action, cx),

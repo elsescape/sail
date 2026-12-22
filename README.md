@@ -18,6 +18,7 @@ A multi-tab desktop viewer for Kubernetes clusters, in the spirit of [k9s](https
 - **Pods inside out**: open a deployment to see its pods, and a pod to see its containers.
 - **Logs and shells** of a pod or of one of its containers, in the pane below. Logs are followed until you scroll up, also after a container restarts. Those of a workload or service are of all its pods together, each line marked with its pod, and new pods join in.
 - **Port forwarding** that reconnects when a pod is replaced.
+- **Through a jump host**: reach a cluster through an SSH host of your `~/.ssh/config`, or any `user@host`, from the Cluster menu. Sail runs the tunnel (`ssh -D`) itself, and kubectl, helm, port forwards and the terminal go through it too. SSH has to log in with your keys or agent. A `socks5://` `proxy-url` in a kubeconfig works as well.
 - **Trouble stands out**: rows are colored by health.
 - **Changes**: edit YAML, and secrets as plain text; scale, restart, delete and kill, one or all that are marked; drain nodes; run cron jobs. All after a confirmation.
 - **Helm releases** with `:helm`: their status, history and values, and rolling back or uninstalling them (needs `helm`); open one for its revisions, to roll back to any of them.

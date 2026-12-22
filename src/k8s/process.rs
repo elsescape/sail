@@ -18,6 +18,7 @@ static CHILDREN: Mutex<Vec<Weak<Mutex<Option<Child>>>>> = Mutex::new(Vec::new())
 
 /// Ends all programs, which would otherwise go on after the app has quit.
 pub fn kill_all() {
+    super::tunnel::stop_all();
     let children = std::mem::take(&mut *lock(&CHILDREN));
     for child in children.iter().filter_map(Weak::upgrade) {
         SharedChild(child).kill();

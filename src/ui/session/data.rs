@@ -52,6 +52,12 @@ impl Session {
         cx.notify();
     }
 
+    /// Connects again, as the way to the cluster changed.
+    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
+        self.connection = Connection::Idle;
+        self.connect(cx);
+    }
+
     /// Lists the current view now, and keeps it up to date while the tab is on screen.
     pub(super) fn reload(&mut self, cx: &mut Context<Self>) {
         cx.notify();
@@ -59,6 +65,11 @@ impl Session {
         let Some(cluster) = self.cluster().filter(|_| self.active).cloned() else {
             return;
         };
+        // Its jump host was changed elsewhere, such as in the settings.
+        if cluster.is_reached_otherwise() {
+            self.reconnect(cx);
+            return;
+        }
         let View {
             resource, query, ..
         } = self.view.clone();

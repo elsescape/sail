@@ -23,6 +23,7 @@ fn main() {
         .run(|cx: &mut App| {
             settings::init(cx);
             k8s::kubeconfig::set_added(settings::kubeconfigs(cx));
+            k8s::tunnel::set_hosts(settings::jump_hosts(cx));
             ui::apply_theme(cx);
             ui::load_fonts(cx);
             ui::apply_mono(cx);

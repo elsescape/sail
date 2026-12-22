@@ -5,12 +5,16 @@ use std::{
     env,
     ffi::OsString,
     fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    io::Write as _,
     path::{Path, PathBuf},
     sync::{Arc, LazyLock, PoisonError, RwLock},
 };
 
 use anyhow::{Context as _, Result, anyhow};
 use kube::config::Kubeconfig;
+
+use super::tunnel;
 
 /// The files and folders that the user added.
 static ADDED: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
@@ -135,8 +139,31 @@ impl Files {
 
     /// The value of `KUBECONFIG` for kubectl and helm to use `context` as Sail does.
     pub fn variable(&self, context: &str) -> OsString {
-        let paths = self.ordered(context).map(|(path, _)| path);
-        env::join_paths(paths).unwrap_or_default()
+        let proxied = tunnel::proxy(context).and_then(|proxy| self.proxied(context, &proxy).ok());
+        let paths = self.ordered(context).map(|(path, _)| path.clone());
+        env::join_paths(proxied.into_iter().chain(paths)).unwrap_or_default()
+    }
+
+    /// A file of the cluster of `context` only, as it is but reached through `proxy`. It comes
+    /// first, so its cluster is the one that counts, without changing the user's files.
+    fn proxied(&self, context: &str, proxy: &str) -> Result<PathBuf> {
+        let config = self.for_context(context)?;
+        let mut proxied = with_proxy(&config, context, proxy)?;
+        proxied.api_version = Some("v1".into());
+        proxied.kind = Some("Config".into());
+        let folder = env::temp_dir().join(format!("sail-tunnel-{}", std::process::id()));
+        fs::create_dir_all(&folder)?;
+        let mut hasher = DefaultHasher::new();
+        context.hash(&mut hasher);
+        let path = folder.join(format!("{:016x}.json", hasher.finish()));
+        // JSON is YAML too, and has no surprises.
+        let mut file = fs::OpenOptions::new();
+        file.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
+        file.open(&path)?
+            .write_all(&serde_json::to_vec_pretty(&proxied)?)?;
+        Ok(path)
     }
 
     fn ordered(&self, context: &str) -> impl Iterator<Item = &(PathBuf, Kubeconfig)> {
@@ -174,6 +201,28 @@ fn read(path: &Path) -> Result<Option<Kubeconfig>, String> {
     // Other YAML in a folder of kubeconfigs reads as an empty one.
     let is_kubeconfig = !config.contexts.is_empty() || !config.clusters.is_empty();
     Ok(is_kubeconfig.then_some(config))
+}
+
+/// The cluster of `context` in `config`, reached through `proxy`.
+fn with_proxy(config: &Kubeconfig, context: &str, proxy: &str) -> Result<Kubeconfig> {
+    let named = config.contexts.iter().find(|it| it.name == context);
+    let cluster = named
+        .and_then(|it| it.context.as_ref())
+        .map(|it| it.cluster.as_str())
+        .with_context(|| format!("no context {context}"))?;
+    let mut cluster = config
+        .clusters
+        .iter()
+        .find(|it| it.name == cluster)
+        .cloned()
+        .with_context(|| format!("no cluster {cluster}"))?;
+    if let Some(cluster) = &mut cluster.cluster {
+        cluster.proxy_url = Some(proxy.to_string());
+    }
+    Ok(Kubeconfig {
+        clusters: vec![cluster],
+        ..Default::default()
+    })
 }
 
 fn merge(configs: impl Iterator<Item = Kubeconfig>) -> Result<Kubeconfig> {
@@ -241,5 +290,19 @@ mod tests {
         assert!(files.error.as_deref().unwrap().contains("broken.yaml"));
         assert_eq!(files.merged().unwrap().contexts.len(), 1);
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn copies_the_cluster_of_a_context_with_a_proxy() {
+        let config: Kubeconfig = serde_saphyr::from_str(&kubeconfig("dev", "https://dev")).unwrap();
+        let proxied = with_proxy(&config, "dev", "socks5://127.0.0.1:4321").unwrap();
+        let json = serde_json::to_value(&proxied).unwrap();
+        assert_eq!(json["clusters"][0]["name"], "kubernetes");
+        let cluster = &json["clusters"][0]["cluster"];
+        assert_eq!(cluster["server"], "https://dev");
+        assert_eq!(cluster["proxy-url"], "socks5://127.0.0.1:4321");
+        // Only the cluster: credentials stay in the user's own files.
+        assert_eq!(json["users"], serde_json::json!([]));
+        assert!(with_proxy(&config, "missing", "socks5://127.0.0.1:1").is_err());
     }
 }
